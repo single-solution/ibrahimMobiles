@@ -132,7 +132,7 @@ export function NoticesSettings({ draft, saved, setField, onSaved, canUpdate }: 
 						onChange={(url) => setField("heroBackgroundVideoUrl", url)}
 						subjectKind="hero-bg"
 						label="Banner background video"
-						hint="Upload a video file or paste a CloudFront / Cloudflare R2 / MP4 video link."
+						hint="Upload a video file (1280×720 / 16:9 ratio recommended) or paste a CloudFront / Cloudflare R2 / MP4 video link."
 					/>
 					<div className="max-w-xs">
 						<TextField

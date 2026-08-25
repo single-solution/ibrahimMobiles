@@ -72,7 +72,8 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 			)}
 			style={{
 				background: DESKTOP_HERO_GRADIENT,
-				...(isContentLayout ? { minHeight: "clamp(500px, 52vw, 660px)" } : { minHeight: "calc(100dvh - var(--desktop-header-h))" }),
+				aspectRatio: "16 / 9",
+				minHeight: isContentLayout ? "clamp(460px, 56.25vw, 720px)" : "calc(100dvh - var(--desktop-header-h))",
 			}}
 		>
 			{bgVideoUrl ? (
@@ -95,15 +96,38 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 					>
 						<source src={bgVideoUrl} type="video/mp4" />
 					</video>
+					{/* Progressive peripheral blur: crisp, reduced-width center with heavy outer blur */}
+					<div
+						className="pointer-events-none absolute inset-0 z-[1] backdrop-blur-[16px]"
+						style={{
+							maskImage: "radial-gradient(ellipse 65% 50% at center, transparent 28%, rgba(0,0,0,0.4) 60%, black 90%)",
+							WebkitMaskImage: "radial-gradient(ellipse 65% 50% at center, transparent 28%, rgba(0,0,0,0.4) 60%, black 90%)",
+						}}
+					/>
+					{/* Left & Right Flank feathered edge blur */}
+					<div
+						className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-20 md:w-32 bg-gradient-to-r from-[var(--color-canvas)]/70 via-[var(--color-canvas)]/20 to-transparent backdrop-blur-[6px]"
+						style={{
+							maskImage: "linear-gradient(to right, black 30%, transparent 100%)",
+							WebkitMaskImage: "linear-gradient(to right, black 30%, transparent 100%)",
+						}}
+					/>
+					<div
+						className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-20 md:w-32 bg-gradient-to-l from-[var(--color-canvas)]/70 via-[var(--color-canvas)]/20 to-transparent backdrop-blur-[6px]"
+						style={{
+							maskImage: "linear-gradient(to left, black 30%, transparent 100%)",
+							WebkitMaskImage: "linear-gradient(to left, black 30%, transparent 100%)",
+						}}
+					/>
 					{/* Top edge subtle feather */}
-					<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-8 md:h-10 bg-gradient-to-b from-[var(--color-canvas)]/80 to-transparent backdrop-blur-[1.5px]" />
+					<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-10 md:h-14 bg-gradient-to-b from-[var(--color-canvas)]/90 via-[var(--color-canvas)]/40 to-transparent backdrop-blur-[4px]" />
 					{/* Middle soft contrast overlay */}
 					<div
-						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/25 via-transparent to-[var(--color-canvas)]/40"
+						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/20 via-transparent to-[var(--color-canvas)]/35"
 						style={{ opacity: Math.max(0.1, 1 - videoOpacity * 0.4) }}
 					/>
 					{/* Bottom edge subtle feather */}
-					<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-10 md:h-12 bg-gradient-to-t from-[var(--color-canvas)]/90 to-transparent backdrop-blur-[1.5px]" />
+					<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-12 md:h-16 bg-gradient-to-t from-[var(--color-canvas)]/95 via-[var(--color-canvas)]/50 to-transparent backdrop-blur-[4px]" />
 				</div>
 			) : null}
 
