@@ -76,7 +76,14 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 			}}
 		>
 			{bgVideoUrl ? (
-				<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none" aria-hidden="true">
+				<div
+					className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
+					aria-hidden="true"
+					style={{
+						maskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
+						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
+					}}
+				>
 					<video
 						src={bgVideoUrl}
 						autoPlay
@@ -96,26 +103,10 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 						<source src={bgVideoUrl} type="video/mp4" />
 					</video>
 
-					{/* Top edge progressive blur: heavy at top outside, 0 blur inner */}
-					<div
-						className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-12 md:h-20 backdrop-blur-[12px] md:backdrop-blur-[16px] bg-gradient-to-b from-[var(--color-canvas)]/70 to-transparent"
-						style={{
-							maskImage: "linear-gradient(to bottom, black 0%, transparent 100%)",
-							WebkitMaskImage: "linear-gradient(to bottom, black 0%, transparent 100%)",
-						}}
-					/>
 					{/* Middle soft contrast layer */}
 					<div
-						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/15 via-transparent to-[var(--color-canvas)]/30"
+						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/10 via-transparent to-[var(--color-canvas)]/25"
 						style={{ opacity: Math.max(0.1, 1 - videoOpacity * 0.4) }}
-					/>
-					{/* Bottom edge progressive blur: heavy at bottom outside, 0 blur inner */}
-					<div
-						className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-14 md:h-24 backdrop-blur-[12px] md:backdrop-blur-[16px] bg-gradient-to-t from-[var(--color-canvas)]/80 to-transparent"
-						style={{
-							maskImage: "linear-gradient(to top, black 0%, transparent 100%)",
-							WebkitMaskImage: "linear-gradient(to top, black 0%, transparent 100%)",
-						}}
 					/>
 				</div>
 			) : null}
