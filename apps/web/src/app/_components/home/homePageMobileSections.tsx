@@ -96,7 +96,7 @@ export function MobileHero({ heroProducts, settings, shopHref, showVisitStoreBut
 			)}
 			style={{
 				background: MOBILE_HERO_GRADIENT,
-				minHeight: "clamp(200px, 42vw, 315px)",
+				minHeight: "clamp(250px, 52.5vw, 395px)",
 			}}
 		>
 			{bgVideoUrl ? (
@@ -104,8 +104,8 @@ export function MobileHero({ heroProducts, settings, shopHref, showVisitStoreBut
 					className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
 					aria-hidden="true"
 					style={{
-						maskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
-						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
+						maskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
+						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
 					}}
 				>
 					<video

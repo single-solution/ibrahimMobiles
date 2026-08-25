@@ -72,7 +72,7 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 			)}
 			style={{
 				background: DESKTOP_HERO_GRADIENT,
-				minHeight: isContentLayout ? "clamp(360px, 42vw, 540px)" : "calc(100dvh - var(--desktop-header-h))",
+				minHeight: isContentLayout ? "clamp(450px, 52.5vw, 675px)" : "calc(100dvh - var(--desktop-header-h))",
 			}}
 		>
 			{bgVideoUrl ? (
@@ -80,8 +80,8 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 					className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
 					aria-hidden="true"
 					style={{
-						maskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
-						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 7%, black 92%, transparent 100%)",
+						maskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
+						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
 					}}
 				>
 					<video
