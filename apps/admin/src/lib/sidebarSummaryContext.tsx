@@ -14,6 +14,12 @@ const POLL_INTERVAL_MS = 30_000;
 
 const SidebarSummaryContext = createContext<SidebarSummary | null>(null);
 
+export function refreshSidebarSummary(): void {
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent("refresh-sidebar-summary"));
+	}
+}
+
 export function SidebarSummaryProvider({ children }: { children: ReactNode }) {
 	const [summary, setSummary] = useState<SidebarSummary | null>(null);
 
@@ -32,9 +38,12 @@ export function SidebarSummaryProvider({ children }: { children: ReactNode }) {
 		}
 
 		void load();
+		const handleRefresh = () => void load();
+		window.addEventListener("refresh-sidebar-summary", handleRefresh);
 		const timer = window.setInterval(() => void load(), POLL_INTERVAL_MS);
 		return () => {
 			cancelled = true;
+			window.removeEventListener("refresh-sidebar-summary", handleRefresh);
 			window.clearInterval(timer);
 		};
 	}, []);

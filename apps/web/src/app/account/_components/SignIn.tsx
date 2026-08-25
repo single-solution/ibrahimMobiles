@@ -14,7 +14,14 @@ export function SignIn() {
 	const { siteName } = useStoreSettings();
 	const { startNavigation } = useNavigationTransition();
 	const requestedNext = searchParams?.get("next");
-	const next = requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/account";
+	const next =
+		requestedNext &&
+		requestedNext.startsWith("/") &&
+		!requestedNext.startsWith("//") &&
+		!requestedNext.startsWith("/account/sign-in") &&
+		!requestedNext.startsWith("/account/sign-out")
+			? requestedNext
+			: "/account";
 
 	function handleVerified() {
 		window.location.href = next;

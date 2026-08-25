@@ -224,9 +224,10 @@ export function composeProductPageSeo({
 }
 
 export function composeCategorySeo({ category, settings, seo }: { category: CategorySeoRef; settings: SeoSettings; seo?: SeoMeta }): ResolvedSeoMeta {
-	const baseTitle = `Shop ${category.label}`;
+	const baseTitle = `${category.label} in Pakistan — Used & Brand New`;
 	const path = `/${category.slug}`;
-	const derivedDescription = category.description?.trim() || `Browse ${category.label.toLowerCase()} at ${resolveStoreName(settings)}.`;
+	const store = resolveStoreName(settings);
+	const derivedDescription = category.description?.trim() || `Buy certified ${category.label.toLowerCase()} in Pakistan with warranty and Cash on Delivery at ${store}. Inspected pre-owned and new stock from Hall Road, Lahore.`;
 
 	return {
 		title: resolveTitle(seo?.title, baseTitle, settings, {
@@ -274,8 +275,9 @@ export function composeOfferSeo({ offer, settings, seo }: { offer: Offer; settin
 }
 
 export function composeHomeSeo({ settings, seo }: { settings: SeoSettings; seo?: SeoMeta }): ResolvedSeoMeta {
-	const baseTitle = resolveStoreName(settings);
-	const derivedDescription = settings.siteTagline;
+	const store = resolveStoreName(settings);
+	const baseTitle = settings.siteTagline?.trim() ? `${store} — ${settings.siteTagline.trim()}` : store;
+	const derivedDescription = settings.defaultDescription?.trim() || `Buy certified pre-owned & brand new smartphones, gadgets, and accessories in Pakistan with warranty and nationwide Cash on Delivery at ${store} (Hall Road, Lahore).`;
 	return {
 		title: resolveTitle(seo?.title, baseTitle, settings),
 		description: resolveDescription(seo?.description, derivedDescription, settings.defaultDescription),

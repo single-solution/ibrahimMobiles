@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { Check, Copy, Globe, RefreshCw, ArrowUpRight } from "lucide-react";
+import { Button } from "@store/ui";
 
 import { applyTitleTemplate } from "@store/shared";
 
@@ -30,6 +32,9 @@ interface SeoGlobalDraft {
 	defaultDescription: string;
 	ogImageDefault: GalleryImage | null;
 	googleSiteVerification: string;
+	bingSiteVerification: string;
+	yandexSiteVerification: string;
+	facebookDomainVerification: string;
 	robotsDisallow: string;
 	organizationLegalName: string;
 	organizationPhone: string;
@@ -48,6 +53,9 @@ const DEFAULTS: SeoGlobalDraft = {
 	defaultDescription: "",
 	ogImageDefault: null,
 	googleSiteVerification: "",
+	bingSiteVerification: "",
+	yandexSiteVerification: "",
+	facebookDomainVerification: "",
 	robotsDisallow: "/admin\n/account\n/checkout\n/cart",
 	organizationLegalName: "",
 	organizationPhone: "",
@@ -105,6 +113,89 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 	const [saved, setSaved] = useState<SeoGlobalDraft>(DEFAULTS);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
+	const [reconciling, setReconciling] = useState(false);
+	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+	const siteUrl = (store.publicSiteUrl?.trim() || "https://www.ibrahimmobilestore.com").replace(/\/$/, "");
+
+	const endpoints = useMemo(
+		() => [
+			{
+				id: "sitemap",
+				label: "Sitemap (Google & Bing)",
+				url: `${siteUrl}/sitemap.xml`,
+				type: "XML Sitemap",
+				desc: "Submit to Google Search Console & Bing Webmaster Tools for index discovery.",
+				badge: "Search Engines",
+			},
+			{
+				id: "llms",
+				label: "AI Context Index (llms.txt)",
+				url: `${siteUrl}/llms.txt`,
+				type: "Markdown Standard",
+				desc: "Consumed by ChatGPT, Gemini, Claude, and Perplexity for store grounding.",
+				badge: "AI Engines",
+			},
+			{
+				id: "llms-full",
+				label: "AI Full Product Index",
+				url: `${siteUrl}/llms-full.txt`,
+				type: "Full Catalog Markdown",
+				desc: "Detailed device grades and live PKR prices for AI agents.",
+				badge: "AI Engines",
+			},
+			{
+				id: "google-feed",
+				label: "Google Shopping Feed",
+				url: `${siteUrl}/api/feeds/merchant?format=xml`,
+				type: "Google Merchant XML",
+				desc: "Paste in Google Merchant Center > Data Feeds (Scheduled Fetch).",
+				badge: "Google Shopping",
+			},
+			{
+				id: "meta-feed",
+				label: "Meta (FB / IG) & TikTok Feed",
+				url: `${siteUrl}/api/feeds/merchant?format=csv`,
+				type: "Commerce CSV",
+				desc: "Scheduled data feed for Facebook Commerce Manager and TikTok Catalog.",
+				badge: "Social Shopping",
+			},
+			{
+				id: "robots",
+				label: "Robots Crawl Policy",
+				url: `${siteUrl}/robots.txt`,
+				type: "Robots.txt",
+				desc: "Grants crawl access to 25+ AI crawlers and search spiders.",
+				badge: "Crawlers",
+			},
+		],
+		[siteUrl],
+	);
+
+	function copyToClipboard(text: string, id: string) {
+		void navigator.clipboard.writeText(text);
+		setCopiedKey(id);
+		toast.success("URL copied to clipboard");
+		setTimeout(() => setCopiedKey(null), 2500);
+	}
+
+	async function handleReconcileSeo() {
+		if (reconciling) return;
+		setReconciling(true);
+		try {
+			const result = await apiFetch<{
+				ok: boolean;
+				updated: number;
+				indexable: number;
+				deindexed: number;
+			}>("/api/seo/reconcile", { method: "POST" });
+			toast.success(`SEO Reconciled: ${result.indexable} active surfaces indexed (${result.updated} checked).`);
+		} catch (error) {
+			toast.danger(error instanceof Error ? error.message : "Failed to run SEO reconciliation");
+		} finally {
+			setReconciling(false);
+		}
+	}
 
 	useEffect(() => {
 		let cancelled = false;
@@ -123,6 +214,9 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 					defaultDescription: asString(map.get("seo.defaultDescription"), store.siteTagline),
 					ogImageDefault: storedImageFromSetting(map.get("seo.ogImageDefault")),
 					googleSiteVerification: asString(map.get("seo.googleSiteVerification")),
+					bingSiteVerification: asString(map.get("seo.bingSiteVerification")),
+					yandexSiteVerification: asString(map.get("seo.yandexSiteVerification")),
+					facebookDomainVerification: asString(map.get("seo.facebookDomainVerification")),
 					robotsDisallow: parseRobotsDisallow(map.get("seo.robotsDisallow")),
 					organizationLegalName: asString(map.get("seo.organization.legalName")),
 					organizationPhone: asString(map.get("seo.organization.contactPhone")),
@@ -201,6 +295,9 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 				persist("seo.defaultDescription", draft.defaultDescription.trim(), "seo"),
 				persist("seo.ogImageDefault", savedDraft.ogImageDefault, "seo"),
 				persist("seo.googleSiteVerification", draft.googleSiteVerification.trim(), "seo"),
+				persist("seo.bingSiteVerification", draft.bingSiteVerification.trim(), "seo"),
+				persist("seo.yandexSiteVerification", draft.yandexSiteVerification.trim(), "seo"),
+				persist("seo.facebookDomainVerification", draft.facebookDomainVerification.trim(), "seo"),
 				persist("seo.robotsDisallow", disallowPaths, "seo"),
 				persist("seo.organization.legalName", draft.organizationLegalName.trim(), "seo"),
 				persist("seo.organization.contactPhone", draft.organizationPhone.trim(), "seo"),
@@ -246,7 +343,98 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 				) : undefined
 			}
 		>
-			<div className="space-y-0">
+			<div className="space-y-6">
+				{/* Search Engines, AI & Catalog Feeds Integration Hub */}
+				<div className="rounded-[var(--radius-lg)] border border-[var(--color-ink-200)] bg-[var(--color-canvas)] p-5 shadow-sm">
+					<div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-ink-100)] pb-4">
+						<div>
+							<div className="flex items-center gap-2">
+								<Globe className="h-5 w-5 text-emerald-600" />
+								<h3 className="text-base font-bold text-[var(--color-ink-900)]">Search Engines, AI & Feeds Hub</h3>
+							</div>
+							<p className="mt-1 text-xs text-[var(--color-ink-500)]">
+								Live endpoints generated by your store for Google Search, Bing, ChatGPT, Gemini, Google Shopping, Facebook, and TikTok.
+							</p>
+						</div>
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							isLoading={reconciling}
+							onClick={() => void handleReconcileSeo()}
+							className="flex items-center gap-1.5"
+						>
+							<RefreshCw className={reconciling ? "animate-spin" : ""} size={14} />
+							<span>Run SEO Reconcile Now</span>
+						</Button>
+					</div>
+
+					<div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{endpoints.map((ep) => (
+							<div
+								key={ep.id}
+								className="flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-canvas-deep)]/40 p-3"
+							>
+								<div>
+									<div className="flex items-center justify-between gap-1">
+										<span className="text-xs font-bold text-[var(--color-ink-900)]">{ep.label}</span>
+										<span className="rounded bg-[var(--color-ink-100)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-ink-600)]">
+											{ep.badge}
+										</span>
+									</div>
+									<p className="mt-1 line-clamp-2 text-[11px] text-[var(--color-ink-500)]">{ep.desc}</p>
+								</div>
+								<div className="mt-3 flex items-center justify-between gap-1 border-t border-[var(--color-ink-100)]/60 pt-2">
+									<span className="truncate text-[11px] font-mono text-[var(--color-ink-600)]" title={ep.url}>
+										{ep.url.replace(siteUrl, "")}
+									</span>
+									<div className="flex shrink-0 items-center gap-1">
+										<button
+											type="button"
+											onClick={() => copyToClipboard(ep.url, ep.id)}
+											className="rounded p-1 text-[var(--color-ink-600)] hover:bg-[var(--color-canvas)] hover:text-[var(--color-ink-900)]"
+											title="Copy Full URL"
+										>
+											{copiedKey === ep.id ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+										</button>
+										<a
+											href={ep.url}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="rounded p-1 text-[var(--color-ink-600)] hover:bg-[var(--color-canvas)] hover:text-[var(--color-ink-900)]"
+											title="Open in new tab"
+										>
+											<ArrowUpRight size={14} />
+										</a>
+									</div>
+								</div>
+							</div>
+						))}
+					</div>
+
+					{/* Setup instructions box */}
+					<div className="mt-4 rounded-[var(--radius-md)] bg-emerald-50/70 p-3.5 text-xs text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-200">
+						<p className="font-semibold text-emerald-900 dark:text-emerald-100">🚀 Quick Setup Checklist for Client & Store Managers:</p>
+						<ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed">
+							<li>
+								<strong>Google Search Console:</strong> Add domain, verify with token below, then submit sitemap: <code className="font-mono">{siteUrl}/sitemap.xml</code>.
+							</li>
+							<li>
+								<strong>Bing Webmaster Tools:</strong> Sign in at bing.com/webmasters, click &quot;Import from Google Search Console&quot;, and verify with Bing token below.
+							</li>
+							<li>
+								<strong>Google Shopping (Merchant Center):</strong> Create Scheduled Feed pointing to <code className="font-mono">{siteUrl}/api/feeds/merchant?format=xml</code>.
+							</li>
+							<li>
+								<strong>Facebook / Instagram / TikTok Shop:</strong> Add Data Feed URL <code className="font-mono">{siteUrl}/api/feeds/merchant?format=csv</code> in Meta Commerce &amp; TikTok Catalog.
+							</li>
+							<li>
+								<strong>ChatGPT, Gemini &amp; AI Engines:</strong> Automatically read <code className="font-mono">{siteUrl}/llms.txt</code> to ground store knowledge, warranty, and pricing.
+							</li>
+						</ol>
+					</div>
+				</div>
+
 				<FormSection title="Global SEO" description="Defaults used when an entity has no per-page SEO overrides. Changes propagate to the storefront after save.">
 					<FormGrid>
 						<TextField
@@ -282,13 +470,38 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 						<p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-500)]">Default OG image</p>
 						<ImageUpload value={draft.ogImageDefault} onChange={(image) => setField("ogImageDefault", image)} altTextBase="Site OG image" />
 					</div>
-					<TextField
-						label="Google Search Console verification"
-						value={draft.googleSiteVerification}
-						onChange={(event) => setField("googleSiteVerification", event.target.value)}
-						placeholder="google-site-verification token"
-						disabled={readOnly}
-					/>
+					<FormGrid>
+						<TextField
+							label="Google Search Console verification"
+							value={draft.googleSiteVerification}
+							onChange={(event) => setField("googleSiteVerification", event.target.value)}
+							placeholder="google-site-verification token"
+							disabled={readOnly}
+						/>
+						<TextField
+							label="Bing / Yahoo / Copilot (msvalidate.01)"
+							value={draft.bingSiteVerification}
+							onChange={(event) => setField("bingSiteVerification", event.target.value)}
+							placeholder="Bing Webmaster verification token"
+							disabled={readOnly}
+						/>
+					</FormGrid>
+					<FormGrid>
+						<TextField
+							label="Yandex Webmaster verification"
+							value={draft.yandexSiteVerification}
+							onChange={(event) => setField("yandexSiteVerification", event.target.value)}
+							placeholder="Yandex verification token"
+							disabled={readOnly}
+						/>
+						<TextField
+							label="Facebook / Meta domain verification"
+							value={draft.facebookDomainVerification}
+							onChange={(event) => setField("facebookDomainVerification", event.target.value)}
+							placeholder="Meta domain verification token"
+							disabled={readOnly}
+						/>
+					</FormGrid>
 					<TextArea
 						label="Robots disallow paths (one per line)"
 						value={draft.robotsDisallow}

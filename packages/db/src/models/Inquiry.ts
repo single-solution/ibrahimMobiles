@@ -20,8 +20,12 @@ export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
  * counts.
  */
 export const SIGNED_IN_INQUIRY_FILTER = {
-	customerId: { $exists: true, $ne: null },
-} as const;
+	$or: [
+		{ customerId: { $exists: true, $ne: null } },
+		{ escalatedAt: { $exists: true, $ne: null } },
+		{ assistantMuted: true },
+	],
+};
 
 export const INQUIRY_MESSAGE_AUTHORS = ["customer", "agent", "assistant"] as const;
 export type InquiryMessageAuthor = (typeof INQUIRY_MESSAGE_AUTHORS)[number];

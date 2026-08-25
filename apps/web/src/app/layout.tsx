@@ -13,7 +13,7 @@ import { ChatSettingsProvider } from "@/lib/chat/chatSettingsContext";
 import { isOnlineCardCheckoutReady, toClientChatSettings } from "@store/shared";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
 import { firstCategoryHref } from "@/lib/catalog/productPaths";
-import { getGoogleSiteVerification } from "@/lib/seo/googleVerification";
+import { getAllEngineVerifications } from "@/lib/seo/googleVerification";
 import { StoreSettingsProvider } from "@/lib/core/storeSettingsContext";
 import { ReferenceProvider, type CategoryReference, type ReferenceData } from "@/lib/core/storefrontReferenceContext";
 import "./globals.css";
@@ -32,10 +32,10 @@ const oswald = Oswald({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-	const [{ siteName, siteTagline, brandFaviconLight, brandFaviconDark }, seoSettings, googleVerification, storefrontBaseUrl] = await Promise.all([
+	const [{ siteName, siteTagline, brandFaviconLight, brandFaviconDark }, seoSettings, engineVerifications, storefrontBaseUrl] = await Promise.all([
 		getStoreSettingsCached(),
 		getSeoSettings(),
-		getGoogleSiteVerification(),
+		getAllEngineVerifications(),
 		getStorefrontBaseUrl(),
 	]);
 	const defaultOg = seoSettings.defaultOgImageUrl || undefined;
@@ -59,6 +59,15 @@ export async function generateMetadata(): Promise<Metadata> {
 	} else {
 		iconDescriptors.push({ url: "/favicon.ico" });
 	}
+
+	const otherVerification: Record<string, string> = {};
+	if (engineVerifications.bing) {
+		otherVerification["msvalidate.01"] = engineVerifications.bing;
+	}
+	if (engineVerifications.facebook) {
+		otherVerification["facebook-domain-verification"] = engineVerifications.facebook;
+	}
+
 	return {
 		metadataBase: new URL(storefrontBaseUrl),
 		title: {
@@ -88,6 +97,13 @@ export async function generateMetadata(): Promise<Metadata> {
 		robots: {
 			index: true,
 			follow: true,
+			googleBot: {
+				index: true,
+				follow: true,
+				"max-video-preview": -1,
+				"max-image-preview": "large",
+				"max-snippet": -1,
+			},
 		},
 		icons: {
 			icon: iconDescriptors,
@@ -95,7 +111,11 @@ export async function generateMetadata(): Promise<Metadata> {
 		formatDetection: {
 			telephone: false,
 		},
-		verification: googleVerification ? { google: googleVerification } : undefined,
+		verification: {
+			google: engineVerifications.google || undefined,
+			yandex: engineVerifications.yandex || undefined,
+			other: Object.keys(otherVerification).length > 0 ? otherVerification : undefined,
+		},
 	};
 }
 

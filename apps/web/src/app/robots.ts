@@ -45,6 +45,50 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 				allow: "/",
 				disallow,
 			},
+			{
+				userAgent: [
+					// Google & Google AI (Gemini)
+					"Googlebot",
+					"Googlebot-Image",
+					"Google-Extended",
+					// OpenAI (ChatGPT & ChatGPT Search)
+					"GPTBot",
+					"OAI-SearchBot",
+					"ChatGPT-User",
+					// Anthropic (Claude)
+					"ClaudeBot",
+					"anthropic-ai",
+					"Claude-Web",
+					// Perplexity AI
+					"PerplexityBot",
+					// Microsoft Bing & Copilot / Yahoo / DuckDuckGo
+					"Bingbot",
+					"msnbot",
+					"DuckDuckBot",
+					// Apple & Apple Intelligence (Siri / Spotlight)
+					"Applebot",
+					"Applebot-Extended",
+					// Meta AI & Social
+					"Meta-ExternalAgent",
+					"FacebookBot",
+					// ByteDance / TikTok AI
+					"Bytespider",
+					// Other AI & International Search Engines
+					"cohere-ai",
+					"Diffbot",
+					"YouBot",
+					"YandexBot",
+					"Baiduspider",
+					"Sogou",
+					"NaverBot",
+					"Yeti",
+					"Qwantify",
+					"SeznamBot",
+					"PetalBot",
+				],
+				allow: "/",
+				disallow,
+			},
 		],
 		sitemap: `${base}/sitemap.xml`,
 	};

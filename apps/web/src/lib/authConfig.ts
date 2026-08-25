@@ -67,14 +67,23 @@ export const authConfig: NextAuthConfig = {
 					return true;
 				}
 				// `next` is attacker-controlled — only honour same-origin paths
-				// so we can't be turned into an open redirect.
+				// that do not loop back to sign-in/sign-out.
 				const requested = nextUrl.searchParams.get("next");
-				const safeNext = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/account";
+				const safeNext =
+					requested &&
+					requested.startsWith("/") &&
+					!requested.startsWith("//") &&
+					!requested.startsWith("/account/sign-in") &&
+					!requested.startsWith("/account/sign-out")
+						? requested
+						: "/account";
 				return Response.redirect(new URL(safeNext, nextUrl));
 			}
 			if (!isLoggedIn) {
 				const url = new URL("/account/sign-in", nextUrl);
-				url.searchParams.set("next", pathname);
+				if (pathname !== "/account/sign-in" && pathname !== "/account/sign-out") {
+					url.searchParams.set("next", pathname);
+				}
 				return Response.redirect(url);
 			}
 			return true;

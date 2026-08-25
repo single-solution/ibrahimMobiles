@@ -9,6 +9,7 @@ import { Inquiry, connectDB } from "@store/db";
 import { badRequest, isValidId, noContent, notFound } from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
+import { bustAdminCaches } from "@/lib/cached";
 import type { InquiryLean } from "@/lib/serializers/inquiry";
 
 interface RouteContext {
@@ -43,6 +44,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
 			arrayFilters: [{ "unread.author": "customer", "unread.readByTeamAt": { $exists: false } }],
 		},
 	);
+	bustAdminCaches();
 
 	return noContent();
 }

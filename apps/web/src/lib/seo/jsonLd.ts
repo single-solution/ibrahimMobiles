@@ -338,6 +338,10 @@ export function organizationJsonLd(
 		contactEmail?: string;
 		logoUrl?: string;
 		sameAs?: string[];
+		openingHours?: string;
+		priceRange?: string;
+		currenciesAccepted?: string;
+		paymentAccepted?: string;
 		address?: {
 			street?: string;
 			city?: string;
@@ -349,13 +353,21 @@ export function organizationJsonLd(
 ): Record<string, unknown> {
 	const jsonLd: Record<string, unknown> = {
 		"@context": "https://schema.org",
-		"@type": "Organization",
+		"@type": ["Store", "ElectronicsStore", "LocalBusiness", "Organization"],
 		name: settings.siteName,
 		url: settings.siteUrl,
 		description: settings.siteTagline,
+		currenciesAccepted: settings.currenciesAccepted || "PKR",
+		paymentAccepted: settings.paymentAccepted || "Cash on Delivery, Bank Transfer, Card",
+		priceRange: settings.priceRange || "PKR 5,000 - 500,000",
+		areaServed: {
+			"@type": "Country",
+			name: "Pakistan",
+		},
 	};
 	if (settings.logoUrl) {
 		jsonLd.logo = settings.logoUrl;
+		jsonLd.image = settings.logoUrl;
 	}
 	if (settings.sameAs && settings.sameAs.length > 0) {
 		jsonLd.sameAs = settings.sameAs;
@@ -364,21 +376,28 @@ export function organizationJsonLd(
 		jsonLd.address = {
 			"@type": "PostalAddress",
 			streetAddress: settings.address.street,
-			addressLocality: settings.address.city,
-			addressRegion: settings.address.region,
-			postalCode: settings.address.postalCode,
-			addressCountry: settings.address.country,
+			addressLocality: settings.address.city || "Lahore",
+			addressRegion: settings.address.region || "Punjab",
+			postalCode: settings.address.postalCode || "54000",
+			addressCountry: settings.address.country || "PK",
 		};
 	}
 	if (settings.contactPhone || settings.contactEmail) {
+		jsonLd.telephone = settings.contactPhone;
+		jsonLd.email = settings.contactEmail;
 		jsonLd.contactPoint = [
 			{
 				"@type": "ContactPoint",
 				contactType: "customer service",
 				telephone: settings.contactPhone,
 				email: settings.contactEmail,
+				areaServed: "PK",
+				availableLanguage: ["en", "ur"],
 			},
 		];
+	}
+	if (settings.openingHours) {
+		jsonLd.openingHours = settings.openingHours;
 	}
 	return jsonLd;
 }

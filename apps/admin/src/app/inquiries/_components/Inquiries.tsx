@@ -18,6 +18,7 @@ import type { AdminInquirySummary, AdminUser } from "@/types/models";
 import type { InquiriesPageAccess } from "@/app/inquiries/page";
 import type { PermissionKey } from "@/lib/permissionsCatalog";
 
+import { refreshSidebarSummary } from "@/lib/sidebarSummaryContext";
 import { InquiryConversationPanel } from "./inquiryConversationPanel";
 import { STATUS_LABELS, STATUS_TONE } from "./inquiriesStatus";
 
@@ -125,6 +126,7 @@ function InquiriesInner({ initial, access }: InquiriesProps) {
 	const handleInquiryRead = useCallback(
 		(id: string) => {
 			patchItem(id, { unreadByTeam: 0 });
+			refreshSidebarSummary();
 		},
 		[patchItem],
 	);
@@ -133,6 +135,7 @@ function InquiriesInner({ initial, access }: InquiriesProps) {
 	const refreshInquiryInList = useCallback(
 		(updated: AdminInquirySummary) => {
 			patchItem(updated.id, updated);
+			refreshSidebarSummary();
 		},
 		[patchItem],
 	);
