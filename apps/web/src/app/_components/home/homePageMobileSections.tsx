@@ -92,12 +92,11 @@ export function MobileHero({ heroProducts, settings, shopHref, showVisitStoreBut
 			className={classNames(
 				"relative flex w-full flex-col items-center overflow-hidden text-center",
 				!isContentLayout && "reveal-stagger",
-				isContentLayout ? "justify-end pb-6 pt-10 md:pb-8" : "justify-end pb-6 pt-10",
+				isContentLayout ? "justify-end pb-5 pt-8 md:pb-6" : "justify-end pb-5 pt-8",
 			)}
 			style={{
 				background: MOBILE_HERO_GRADIENT,
-				aspectRatio: "16 / 9",
-				minHeight: "clamp(260px, 56.25vw, 420px)",
+				minHeight: "clamp(200px, 42vw, 315px)",
 			}}
 		>
 			{bgVideoUrl ? (
@@ -120,38 +119,20 @@ export function MobileHero({ heroProducts, settings, shopHref, showVisitStoreBut
 					>
 						<source src={bgVideoUrl} type="video/mp4" />
 					</video>
-					{/* Progressive peripheral blur: crisp, reduced-width center with heavy outer blur */}
-					<div
-						className="pointer-events-none absolute inset-0 z-[1] backdrop-blur-[12px]"
-						style={{
-							maskImage: "radial-gradient(ellipse 65% 50% at center, transparent 28%, rgba(0,0,0,0.4) 60%, black 90%)",
-							WebkitMaskImage: "radial-gradient(ellipse 65% 50% at center, transparent 28%, rgba(0,0,0,0.4) 60%, black 90%)",
-						}}
-					/>
-					{/* Left & Right edge blur and canvas feathering */}
-					<div
-						className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-10 bg-gradient-to-r from-[var(--color-canvas)]/70 to-transparent backdrop-blur-[4px]"
-						style={{
-							maskImage: "linear-gradient(to right, black 30%, transparent 100%)",
-							WebkitMaskImage: "linear-gradient(to right, black 30%, transparent 100%)",
-						}}
-					/>
-					<div
-						className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-10 bg-gradient-to-l from-[var(--color-canvas)]/70 to-transparent backdrop-blur-[4px]"
-						style={{
-							maskImage: "linear-gradient(to left, black 30%, transparent 100%)",
-							WebkitMaskImage: "linear-gradient(to left, black 30%, transparent 100%)",
-						}}
-					/>
+
+					{/* Left & Right subtle edge fade to canvas */}
+					<div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-8 bg-gradient-to-r from-[var(--color-canvas)]/85 to-transparent" />
+					<div className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-8 bg-gradient-to-l from-[var(--color-canvas)]/85 to-transparent" />
+
 					{/* Top edge subtle feather */}
-					<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-8 bg-gradient-to-b from-[var(--color-canvas)]/80 to-transparent backdrop-blur-[3px]" />
-					{/* Middle soft contrast overlay */}
+					<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-6 bg-gradient-to-b from-[var(--color-canvas)]/80 to-transparent" />
+					{/* Middle soft contrast layer */}
 					<div
-						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/20 via-transparent to-[var(--color-canvas)]/35"
+						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/15 via-transparent to-[var(--color-canvas)]/30"
 						style={{ opacity: Math.max(0.1, 1 - videoOpacity * 0.4) }}
 					/>
 					{/* Bottom edge subtle feather */}
-					<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-10 bg-gradient-to-t from-[var(--color-canvas)]/90 to-transparent backdrop-blur-[3px]" />
+					<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-8 bg-gradient-to-t from-[var(--color-canvas)]/90 to-transparent" />
 				</div>
 			) : null}
 
