@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Check, Copy, Globe, RefreshCw, ArrowUpRight, Share2, ShieldCheck, Building2, Terminal } from "lucide-react";
+import { Check, Copy, Globe, RefreshCw, ArrowUpRight, ExternalLink } from "lucide-react";
 import { Button } from "@store/ui";
-
-import { applyTitleTemplate } from "@store/shared";
+import { applyTitleTemplate, type StoreSettings, STORE_SETTING_GROUPS } from "@store/shared";
 
 import { apiFetch } from "@/lib/api";
 import { storedImageFromSetting } from "@/lib/seo/useSeoSettings";
@@ -12,10 +11,10 @@ import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
 import { TextArea } from "@/components/forms/TextArea";
 import { ImageUpload } from "@/components/shared/uploads/ImageUpload";
+import { BrandImageUpload } from "@/components/shared/uploads/BrandImageUpload";
 import { type GalleryImage, uploadGalleryImages } from "@/components/shared/uploads/imageStaging";
-import { FormGrid, SettingsFormPanel, SettingsLoadingPanel, SettingsSaveFooter } from "@/app/settings/_components/settingsWorkspaceUi";
+import { FormGrid, SettingsFormPanel, SettingsLoadingPanel, SettingsSaveFooter, SettingsSaveHeader } from "@/app/settings/_components/settingsWorkspaceUi";
 import { useToast } from "@/components/ui/Toast";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 
 interface AdminSettingRow {
 	key: string;
@@ -36,18 +35,9 @@ interface SeoGlobalDraft {
 	yandexSiteVerification: string;
 	facebookDomainVerification: string;
 	robotsDisallow: string;
-	organizationLegalName: string;
-	organizationPhone: string;
-	organizationEmail: string;
-	organizationStreet: string;
-	organizationCity: string;
-	organizationRegion: string;
-	organizationPostalCode: string;
-	organizationCountry: string;
-	organizationSameAs: string;
 }
 
-const DEFAULTS: SeoGlobalDraft = {
+const SEO_DEFAULTS: SeoGlobalDraft = {
 	seoStoreName: "",
 	titleTemplate: "{title} | {storeName}",
 	defaultDescription: "",
@@ -57,73 +47,61 @@ const DEFAULTS: SeoGlobalDraft = {
 	yandexSiteVerification: "",
 	facebookDomainVerification: "",
 	robotsDisallow: "/admin\n/account\n/checkout\n/cart",
-	organizationLegalName: "",
-	organizationPhone: "",
-	organizationEmail: "",
-	organizationStreet: "",
-	organizationCity: "",
-	organizationRegion: "",
-	organizationPostalCode: "",
-	organizationCountry: "PK",
-	organizationSameAs: "",
 };
 
 function asString(value: unknown, fallback = ""): string {
 	return typeof value === "string" ? value : fallback;
 }
 
-function parseAddress(value: unknown): {
-	street: string;
-	city: string;
-	region: string;
-	postalCode: string;
-	country: string;
-} {
-	if (!value || typeof value !== "object") {
-		return { street: "", city: "", region: "", postalCode: "", country: "PK" };
-	}
-	const v = value as Record<string, unknown>;
-	return {
-		street: asString(v.street),
-		city: asString(v.city),
-		region: asString(v.region),
-		postalCode: asString(v.postalCode),
-		country: asString(v.country, "PK"),
-	};
-}
-
 function parseRobotsDisallow(value: unknown): string {
 	if (Array.isArray(value)) {
 		return value.filter((x): x is string => typeof x === "string").join("\n");
 	}
-	return DEFAULTS.robotsDisallow;
+	return SEO_DEFAULTS.robotsDisallow;
 }
 
-function parseSameAs(value: unknown): string {
-	if (Array.isArray(value)) {
-		return value.filter((x): x is string => typeof x === "string").join("\n");
-	}
-	return "";
+interface SeoSettingsTabProps {
+	draft: StoreSettings;
+	saved: StoreSettings;
+	setField<K extends keyof StoreSettings>(field: K, value: StoreSettings[K]): void;
+	onSaved(settings: StoreSettings): void;
+	canUpdate: boolean;
+	envFallbackStorefrontUrl?: string;
 }
 
-export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
+const STORE_FIELDS_TO_SAVE: ReadonlyArray<keyof StoreSettings> = [
+	...STORE_SETTING_GROUPS.urls,
+	...STORE_SETTING_GROUPS.branding,
+	...STORE_SETTING_GROUPS.contact,
+	...STORE_SETTING_GROUPS.address,
+	...STORE_SETTING_GROUPS.social,
+	...STORE_SETTING_GROUPS.marketing,
+];
+
+export function SeoSettingsTab({
+	draft: storeDraft,
+	saved: storeSaved,
+	setField: setStoreField,
+	onSaved: onStoreSaved,
+	canUpdate,
+	envFallbackStorefrontUrl = "https://www.ibrahimmobilestore.com",
+}: SeoSettingsTabProps) {
 	const toast = useToast();
-	const store = useStoreSettings();
-	const [draft, setDraft] = useState<SeoGlobalDraft>(DEFAULTS);
-	const [saved, setSaved] = useState<SeoGlobalDraft>(DEFAULTS);
+	const [seoDraft, setSeoDraft] = useState<SeoGlobalDraft>(SEO_DEFAULTS);
+	const [seoSaved, setSeoSaved] = useState<SeoGlobalDraft>(SEO_DEFAULTS);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [reconciling, setReconciling] = useState(false);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-	const siteUrl = (store.publicSiteUrl?.trim() || "https://www.ibrahimmobilestore.com").replace(/\/$/, "");
+	const effectiveSiteUrl = (storeDraft.publicSiteUrl?.trim() || envFallbackStorefrontUrl).replace(/\/$/, "");
 
 	const endpoints = useMemo(
 		() => [
 			{
 				id: "sitemap",
 				label: "Sitemap (Google & Bing)",
-				url: `${siteUrl}/sitemap.xml`,
+				url: `${effectiveSiteUrl}/sitemap.xml`,
 				type: "XML Sitemap",
 				desc: "Submit to Google Search Console & Bing Webmaster Tools for automated discovery.",
 				badge: "Search Engines",
@@ -131,7 +109,7 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			{
 				id: "llms",
 				label: "AI Context Index (llms.txt)",
-				url: `${siteUrl}/llms.txt`,
+				url: `${effectiveSiteUrl}/llms.txt`,
 				type: "Markdown Standard",
 				desc: "Consumed by ChatGPT, Gemini, Claude, and Perplexity for store facts & policies.",
 				badge: "AI Engines",
@@ -139,7 +117,7 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			{
 				id: "llms-full",
 				label: "AI Full Product Index",
-				url: `${siteUrl}/llms-full.txt`,
+				url: `${effectiveSiteUrl}/llms-full.txt`,
 				type: "Full Catalog Markdown",
 				desc: "Detailed phone grades and live PKR prices for AI conversational agents.",
 				badge: "AI Engines",
@@ -147,7 +125,7 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			{
 				id: "google-feed",
 				label: "Google Shopping Feed",
-				url: `${siteUrl}/api/feeds/merchant?format=xml`,
+				url: `${effectiveSiteUrl}/api/feeds/merchant?format=xml`,
 				type: "Google Merchant XML",
 				desc: "Paste in Google Merchant Center > Data Feeds (Daily Scheduled Fetch).",
 				badge: "Google Shopping",
@@ -155,7 +133,7 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			{
 				id: "meta-feed",
 				label: "Meta (FB / IG) & TikTok Feed",
-				url: `${siteUrl}/api/feeds/merchant?format=csv`,
+				url: `${effectiveSiteUrl}/api/feeds/merchant?format=csv`,
 				type: "Commerce CSV",
 				desc: "Scheduled data feed for Facebook Commerce Manager and TikTok Catalog.",
 				badge: "Social Shopping",
@@ -163,13 +141,13 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			{
 				id: "robots",
 				label: "Robots Crawl Policy",
-				url: `${siteUrl}/robots.txt`,
+				url: `${effectiveSiteUrl}/robots.txt`,
 				type: "Robots.txt",
 				desc: "Grants index access to 25+ AI bots and search engines while securing admin routes.",
 				badge: "Crawlers",
 			},
 		],
-		[siteUrl],
+		[effectiveSiteUrl],
 	);
 
 	function copyToClipboard(text: string, id: string) {
@@ -201,35 +179,22 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 		let cancelled = false;
 		async function load() {
 			try {
-				const [seoRes, brandingRes] = await Promise.all([
-					apiFetch<SettingsListResponse>("/api/settings?group=seo"),
-					apiFetch<SettingsListResponse>("/api/settings?group=branding"),
-				]);
+				const seoRes = await apiFetch<SettingsListResponse>("/api/settings?group=seo");
 				if (cancelled) return;
-				const map = new Map([...seoRes.items.map((row) => [row.key, row.value] as const), ...brandingRes.items.map((row) => [row.key, row.value] as const)]);
-				const addr = parseAddress(map.get("seo.organization.address"));
+				const map = new Map(seoRes.items.map((row) => [row.key, row.value] as const));
 				const state: SeoGlobalDraft = {
 					seoStoreName: asString(map.get("seo.storeName")),
-					titleTemplate: asString(map.get("seo.titleTemplate"), DEFAULTS.titleTemplate),
-					defaultDescription: asString(map.get("seo.defaultDescription"), store.siteTagline),
+					titleTemplate: asString(map.get("seo.titleTemplate"), SEO_DEFAULTS.titleTemplate),
+					defaultDescription: asString(map.get("seo.defaultDescription"), storeDraft.siteTagline),
 					ogImageDefault: storedImageFromSetting(map.get("seo.ogImageDefault")),
 					googleSiteVerification: asString(map.get("seo.googleSiteVerification")),
 					bingSiteVerification: asString(map.get("seo.bingSiteVerification")),
 					yandexSiteVerification: asString(map.get("seo.yandexSiteVerification")),
 					facebookDomainVerification: asString(map.get("seo.facebookDomainVerification")),
 					robotsDisallow: parseRobotsDisallow(map.get("seo.robotsDisallow")),
-					organizationLegalName: asString(map.get("seo.organization.legalName")),
-					organizationPhone: asString(map.get("seo.organization.contactPhone")),
-					organizationEmail: asString(map.get("seo.organization.contactEmail")),
-					organizationStreet: addr.street,
-					organizationCity: addr.city,
-					organizationRegion: addr.region,
-					organizationPostalCode: addr.postalCode,
-					organizationCountry: addr.country,
-					organizationSameAs: parseSameAs(map.get("seo.organization.sameAs")),
 				};
-				setDraft(state);
-				setSaved(state);
+				setSeoDraft(state);
+				setSeoSaved(state);
 			} catch (error) {
 				toast.danger(error instanceof Error ? error.message : "Failed to load SEO settings");
 			} finally {
@@ -240,22 +205,24 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [store.siteTagline, toast]);
+	}, [storeDraft.siteTagline, toast]);
 
-	const isDirty = JSON.stringify(draft) !== JSON.stringify(saved);
+	const isStoreDirty = STORE_FIELDS_TO_SAVE.some((f) => storeDraft[f] !== storeSaved[f]);
+	const isSeoDirty = JSON.stringify(seoDraft) !== JSON.stringify(seoSaved);
+	const isDirty = isStoreDirty || isSeoDirty;
 
 	const titlePreview = useMemo(() => {
-		const storeName = draft.seoStoreName.trim() || store.siteName;
-		return applyTitleTemplate(draft.titleTemplate, {
+		const storeName = seoDraft.seoStoreName.trim() || storeDraft.siteName;
+		return applyTitleTemplate(seoDraft.titleTemplate, {
 			title: "iPhone 15 Pro Max 256GB",
 			storeName,
 			brandName: "Apple",
 			categoryLabel: "Mobiles",
 		});
-	}, [draft.seoStoreName, draft.titleTemplate, store.siteName]);
+	}, [seoDraft.seoStoreName, seoDraft.titleTemplate, storeDraft.siteName]);
 
-	function setField<K extends keyof SeoGlobalDraft>(field: K, value: SeoGlobalDraft[K]) {
-		setDraft((current) => ({ ...current, [field]: value }));
+	function setSeoField<K extends keyof SeoGlobalDraft>(field: K, value: SeoGlobalDraft[K]) {
+		setSeoDraft((current) => ({ ...current, [field]: value }));
 	}
 
 	async function persist(key: string, value: unknown, group: string) {
@@ -266,82 +233,91 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 	}
 
 	async function handleSave() {
-		if (saving) return;
+		if (saving || !isDirty) return;
 		setSaving(true);
 		try {
-			const disallowPaths = draft.robotsDisallow
-				.split("\n")
-				.map((line) => line.trim())
-				.filter(Boolean)
-				.map((line) => (line.startsWith("/") ? line : `/${line}`));
-			const sameAs = draft.organizationSameAs
-				.split("\n")
-				.map((line) => line.trim())
-				.filter(Boolean);
-			const [storedOgImageDefault] = draft.ogImageDefault
-				? await uploadGalleryImages([draft.ogImageDefault], {
-						subjectKind: "seo",
-						subjectId: "default-og",
-					})
-				: [];
-			const savedDraft: SeoGlobalDraft = {
-				...draft,
-				ogImageDefault: storedOgImageDefault ?? null,
-			};
+			// 1. Save StoreSettings (branding, urls, contact, address, social, pixels)
+			if (isStoreDirty) {
+				const storePayload = Object.fromEntries(STORE_FIELDS_TO_SAVE.map((field) => [field, storeDraft[field]])) as Partial<StoreSettings>;
+				const res = await fetch("/api/settings/store", {
+					method: "PUT",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(storePayload),
+				});
+				if (!res.ok) {
+					const body = (await res.json().catch(() => ({}))) as { error?: string };
+					throw new Error(body.error ?? `Save failed (${res.status})`);
+				}
+				const body = (await res.json()) as { settings: StoreSettings };
+				onStoreSaved(body.settings);
+			}
 
-			await Promise.all([
-				persist("seo.storeName", draft.seoStoreName.trim(), "seo"),
-				persist("seo.titleTemplate", draft.titleTemplate.trim(), "seo"),
-				persist("seo.defaultDescription", draft.defaultDescription.trim(), "seo"),
-				persist("seo.ogImageDefault", savedDraft.ogImageDefault, "seo"),
-				persist("seo.googleSiteVerification", draft.googleSiteVerification.trim(), "seo"),
-				persist("seo.bingSiteVerification", draft.bingSiteVerification.trim(), "seo"),
-				persist("seo.yandexSiteVerification", draft.yandexSiteVerification.trim(), "seo"),
-				persist("seo.facebookDomainVerification", draft.facebookDomainVerification.trim(), "seo"),
-				persist("seo.robotsDisallow", disallowPaths, "seo"),
-				persist("seo.organization.legalName", draft.organizationLegalName.trim(), "seo"),
-				persist("seo.organization.contactPhone", draft.organizationPhone.trim(), "seo"),
-				persist("seo.organization.contactEmail", draft.organizationEmail.trim(), "seo"),
-				persist(
-					"seo.organization.address",
-					{
-						street: draft.organizationStreet.trim(),
-						city: draft.organizationCity.trim(),
-						region: draft.organizationRegion.trim(),
-						postalCode: draft.organizationPostalCode.trim(),
-						country: draft.organizationCountry.trim() || "PK",
-					},
-					"seo",
-				),
-				persist("seo.organization.sameAs", sameAs, "seo"),
-			]);
-			setDraft(savedDraft);
-			setSaved(savedDraft);
-			toast.success("SEO settings saved");
+			// 2. Save Global SEO & Verifications
+			if (isSeoDirty) {
+				const disallowPaths = seoDraft.robotsDisallow
+					.split("\n")
+					.map((line) => line.trim())
+					.filter(Boolean)
+					.map((line) => (line.startsWith("/") ? line : `/${line}`));
+
+				const [storedOgImageDefault] = seoDraft.ogImageDefault
+					? await uploadGalleryImages([seoDraft.ogImageDefault], {
+							subjectKind: "seo",
+							subjectId: "default-og",
+						})
+					: [];
+
+				const savedDraft: SeoGlobalDraft = {
+					...seoDraft,
+					ogImageDefault: storedOgImageDefault ?? null,
+				};
+
+				await Promise.all([
+					persist("seo.storeName", seoDraft.seoStoreName.trim(), "seo"),
+					persist("seo.titleTemplate", seoDraft.titleTemplate.trim(), "seo"),
+					persist("seo.defaultDescription", seoDraft.defaultDescription.trim(), "seo"),
+					persist("seo.ogImageDefault", savedDraft.ogImageDefault, "seo"),
+					persist("seo.googleSiteVerification", seoDraft.googleSiteVerification.trim(), "seo"),
+					persist("seo.bingSiteVerification", seoDraft.bingSiteVerification.trim(), "seo"),
+					persist("seo.yandexSiteVerification", seoDraft.yandexSiteVerification.trim(), "seo"),
+					persist("seo.facebookDomainVerification", seoDraft.facebookDomainVerification.trim(), "seo"),
+					persist("seo.robotsDisallow", disallowPaths, "seo"),
+				]);
+				setSeoDraft(savedDraft);
+				setSeoSaved(savedDraft);
+			}
+
+			toast.success("Store identity & SEO settings saved");
 		} catch (error) {
-			toast.danger(error instanceof Error ? error.message : "Failed to save SEO settings");
+			toast.danger(error instanceof Error ? error.message : "Failed to save settings");
 		} finally {
 			setSaving(false);
 		}
+	}
+
+	function handleDiscard() {
+		for (const field of STORE_FIELDS_TO_SAVE) {
+			setStoreField(field, storeSaved[field]);
+		}
+		setSeoDraft(seoSaved);
 	}
 
 	if (loading) {
 		return <SettingsLoadingPanel />;
 	}
 
+	const saveProps = {
+		onSave: () => void handleSave(),
+		onDiscard: handleDiscard,
+		showDiscard: isDirty,
+		saveLabel: saving ? "Saving…" : isDirty ? "Save Storefront & SEO" : "Saved",
+		hint: isDirty ? "You have unsaved changes." : "Up to date — live search engines and feeds reflect these settings.",
+	};
+
 	return (
 		<SettingsFormPanel
-			footer={
-				!readOnly ? (
-					<SettingsSaveFooter
-						onSave={() => void handleSave()}
-						onDiscard={() => setDraft(saved)}
-						showDiscard={isDirty}
-						saveLabel={saving ? "Saving…" : isDirty ? "Save SEO settings" : "Saved"}
-						hint={isDirty ? "You have unsaved SEO changes." : "Up to date — search and social previews update after save."}
-					/>
-				) : undefined
-			}
+			header={canUpdate && isDirty ? <SettingsSaveHeader {...saveProps} /> : undefined}
+			footer={canUpdate ? <SettingsSaveFooter {...saveProps} /> : undefined}
 		>
 			<div className="space-y-8">
 				{/* 1. Search Engines, AI & Catalog Feeds Integration Hub */}
@@ -386,7 +362,7 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 								</div>
 								<div className="mt-3 flex items-center justify-between gap-1 border-t border-[var(--color-ink-100)]/60 pt-2">
 									<span className="truncate text-[11px] font-mono text-[var(--color-ink-600)]" title={ep.url}>
-										{ep.url.replace(siteUrl, "")}
+										{ep.url.replace(effectiveSiteUrl, "")}
 									</span>
 									<div className="flex shrink-0 items-center gap-1">
 										<button
@@ -417,45 +393,118 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 						<p className="font-semibold text-emerald-900 dark:text-emerald-100">🚀 Quick Setup Checklist for Client & Store Managers:</p>
 						<ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed">
 							<li>
-								<strong>Google Search Console:</strong> Add domain, verify with token below, then submit sitemap: <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{siteUrl}/sitemap.xml</code>.
+								<strong>Google Search Console:</strong> Add domain, verify with token below, then submit sitemap: <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{effectiveSiteUrl}/sitemap.xml</code>.
 							</li>
 							<li>
 								<strong>Bing Webmaster Tools:</strong> Sign in at bing.com/webmasters, click &quot;Import from Google Search Console&quot;, and verify with Bing token below.
 							</li>
 							<li>
-								<strong>Google Shopping (Merchant Center):</strong> Create Scheduled Feed pointing to <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{siteUrl}/api/feeds/merchant?format=xml</code>.
+								<strong>Google Shopping (Merchant Center):</strong> Create Scheduled Feed pointing to <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{effectiveSiteUrl}/api/feeds/merchant?format=xml</code>.
 							</li>
 							<li>
-								<strong>Facebook / Instagram / TikTok Shop:</strong> Add Data Feed URL <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{siteUrl}/api/feeds/merchant?format=csv</code> in Meta Commerce &amp; TikTok Catalog.
+								<strong>Facebook / Instagram / TikTok Shop:</strong> Add Data Feed URL <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{effectiveSiteUrl}/api/feeds/merchant?format=csv</code> in Meta Commerce &amp; TikTok Catalog.
 							</li>
 							<li>
-								<strong>ChatGPT, Gemini &amp; AI Engines:</strong> Automatically read <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{siteUrl}/llms.txt</code> to ground store knowledge, warranty, and pricing.
+								<strong>ChatGPT, Gemini &amp; AI Engines:</strong> Automatically read <code className="rounded bg-emerald-100/70 px-1 py-0.5 font-mono dark:bg-emerald-900/40">{effectiveSiteUrl}/llms.txt</code> to ground store knowledge, warranty, and pricing.
 							</li>
 						</ol>
 					</div>
 				</div>
 
-				{/* 2. Global SEO & OpenGraph Card Layout (2 Columns) */}
-				<FormSection title="Metadata & Social Sharing" description="Default titles, descriptions, and share images used when a page has no custom override.">
+				{/* 2. Storefront Identity & Canonical URLs */}
+				<FormSection
+					title="Storefront Identity & Brand"
+					description="Site name, tagline, public domain URL, and brand logos used across the storefront, schema, and page headers."
+				>
+					<FormGrid>
+						<TextField
+							label="Site name"
+							value={storeDraft.siteName}
+							onChange={(event) => setStoreField("siteName", event.target.value)}
+							placeholder="e.g. Ibrahim Mobile Store"
+							hint="Appears in header, footer, page titles, and structured schema."
+							disabled={!canUpdate}
+						/>
+						<TextField
+							label="Public storefront URL"
+							value={storeDraft.publicSiteUrl}
+							onChange={(event) => setStoreField("publicSiteUrl", event.target.value)}
+							placeholder={envFallbackStorefrontUrl}
+							hint="Canonical base for sitemaps, OpenGraph links, and feeds."
+							disabled={!canUpdate}
+						/>
+					</FormGrid>
+
+					<TextArea
+						label="Site tagline"
+						rows={2}
+						value={storeDraft.siteTagline}
+						onChange={(event) => setStoreField("siteTagline", event.target.value)}
+						placeholder="One-liner explaining what your store sells (e.g. Preowned Mobiles & Gadgets in Pakistan)."
+						disabled={!canUpdate}
+					/>
+
+					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						<BrandImageUpload
+							label="Logo (Light surface)"
+							hint="Top header & login page."
+							value={storeDraft.brandLogoLight}
+							onChange={(val) => setStoreField("brandLogoLight", val)}
+							previewTone="light"
+							subjectKind="brand-logo-light"
+							disabled={!canUpdate}
+						/>
+						<BrandImageUpload
+							label="Logo (Dark surface)"
+							hint="Footer & dark headers."
+							value={storeDraft.brandLogoDark}
+							onChange={(val) => setStoreField("brandLogoDark", val)}
+							previewTone="dark"
+							subjectKind="brand-logo-dark"
+							disabled={!canUpdate}
+						/>
+						<BrandImageUpload
+							label="Favicon (Light theme)"
+							hint="Browser tab for light themes."
+							value={storeDraft.brandFaviconLight}
+							onChange={(val) => setStoreField("brandFaviconLight", val)}
+							previewTone="light"
+							subjectKind="brand-favicon-light"
+							disabled={!canUpdate}
+						/>
+						<BrandImageUpload
+							label="Favicon (Dark theme)"
+							hint="Browser tab for dark themes."
+							value={storeDraft.brandFaviconDark}
+							onChange={(val) => setStoreField("brandFaviconDark", val)}
+							previewTone="dark"
+							subjectKind="brand-favicon-dark"
+							disabled={!canUpdate}
+						/>
+					</div>
+				</FormSection>
+
+				{/* 3. Global SEO & OpenGraph Card Layout (2 Columns) */}
+				<FormSection title="Metadata & Social Sharing Defaults" description="Default titles, descriptions, and share images used when a page has no custom override.">
 					<div className="grid gap-6 lg:grid-cols-12">
 						{/* Left column: Text fields (7 cols) */}
 						<div className="space-y-4 lg:col-span-7">
 							<FormGrid>
 								<TextField
-									label="SEO store name"
-									value={draft.seoStoreName}
-									onChange={(event) => setField("seoStoreName", event.target.value)}
-									placeholder={store.siteName}
-									hint="Blank uses site name from Store settings."
-									disabled={readOnly}
+									label="SEO store name override"
+									value={seoDraft.seoStoreName}
+									onChange={(event) => setSeoField("seoStoreName", event.target.value)}
+									placeholder={storeDraft.siteName}
+									hint="Blank uses the site name from Store identity above."
+									disabled={!canUpdate}
 								/>
 								<TextField
 									label="Title template"
-									value={draft.titleTemplate}
-									onChange={(event) => setField("titleTemplate", event.target.value)}
+									value={seoDraft.titleTemplate}
+									onChange={(event) => setSeoField("titleTemplate", event.target.value)}
 									placeholder="{title} | {storeName}"
 									hint="{title}, {storeName}, {brandName}, {categoryLabel}"
-									disabled={readOnly}
+									disabled={!canUpdate}
 								/>
 							</FormGrid>
 
@@ -466,12 +515,12 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 
 							<TextArea
 								label="Default meta description"
-								value={draft.defaultDescription}
-								onChange={(event) => setField("defaultDescription", event.target.value)}
+								value={seoDraft.defaultDescription}
+								onChange={(event) => setSeoField("defaultDescription", event.target.value)}
 								rows={3}
 								placeholder="One or two sentences shown in search results when a page doesn't define its own description."
 								hint="Target 150–160 characters for optimal Google and AI snippet display."
-								disabled={readOnly}
+								disabled={!canUpdate}
 							/>
 						</div>
 
@@ -484,8 +533,8 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 								</div>
 								<div className="max-w-full">
 									<ImageUpload
-										value={draft.ogImageDefault}
-										onChange={(image) => setField("ogImageDefault", image)}
+										value={seoDraft.ogImageDefault}
+										onChange={(image) => setSeoField("ogImageDefault", image)}
 										aspect="wide"
 										altTextBase="Site OG Image"
 										hint="Shown on WhatsApp, Facebook, Twitter, and LinkedIn link cards."
@@ -496,153 +545,219 @@ export function SeoSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 					</div>
 				</FormSection>
 
-				{/* 3. Multi-Platform Webmaster & Domain Verifications (2x2 Grid) */}
+				{/* 4. Physical Location & Contact (Schema.org LocalBusiness) */}
 				<FormSection
-					title="Search Engine & Platform Verifications"
+					title="Physical Location & Contact (LocalBusiness Schema)"
+					description="Support phone, WhatsApp, and physical outlet address printed on the storefront footer, PDPs, and emitted as Google LocalBusiness structured data."
+				>
+					<div className="space-y-4">
+						<FormGrid>
+							<TextField
+								label="Sales & support phone"
+								value={storeDraft.supportPhone}
+								onChange={(event) => setStoreField("supportPhone", event.target.value)}
+								placeholder="+92 311 4512735"
+								inputMode="tel"
+								autoComplete="tel"
+								disabled={!canUpdate}
+							/>
+							<TextField
+								label="Customer WhatsApp"
+								value={storeDraft.whatsappNumber}
+								onChange={(event) => setStoreField("whatsappNumber", event.target.value)}
+								placeholder="+92 311 4512735"
+								hint="Used for click-to-chat links across the storefront."
+								disabled={!canUpdate}
+							/>
+						</FormGrid>
+
+						<FormGrid>
+							<TextField
+								label="Support email"
+								type="email"
+								value={storeDraft.supportEmail}
+								onChange={(event) => setStoreField("supportEmail", event.target.value)}
+								placeholder="info@ibrahim-mobiles.com"
+								inputMode="email"
+								autoComplete="email"
+								disabled={!canUpdate}
+							/>
+							<TextField
+								label="Landline phone (Optional)"
+								value={storeDraft.supportLandline}
+								onChange={(event) => setStoreField("supportLandline", event.target.value)}
+								placeholder="+92 42 37240000"
+								disabled={!canUpdate}
+							/>
+						</FormGrid>
+
+						<FormGrid>
+							<TextField
+								label="Store address (Street & shop number)"
+								value={storeDraft.storeAddressLine1}
+								onChange={(event) => setStoreField("storeAddressLine1", event.target.value)}
+								placeholder="Shop no LG 42 Lower Ground, Hall Road"
+								autoComplete="address-line1"
+								disabled={!canUpdate}
+							/>
+							<TextField
+								label="Store address (City, province, postal code)"
+								value={storeDraft.storeAddressLine2}
+								onChange={(event) => setStoreField("storeAddressLine2", event.target.value)}
+								placeholder="Garhi Shahu, Lahore, 54000, Pakistan"
+								autoComplete="address-line2"
+								disabled={!canUpdate}
+							/>
+						</FormGrid>
+
+						<TextField
+							label="Store opening hours"
+							value={storeDraft.storeHours}
+							onChange={(event) => setStoreField("storeHours", event.target.value)}
+							placeholder="Mon–Sat · 11:00 AM – 10:00 PM (PKT)"
+							hint="Shown in the footer, contact section, and parsed for Schema openingHours."
+							disabled={!canUpdate}
+						/>
+					</div>
+				</FormSection>
+
+				{/* 5. Social Profile Links & Marketing Tracking Pixels */}
+				<FormSection
+					title="Social Profiles & Tracking Pixels"
+					description="Social profiles shown across the storefront footer/chat and tracking pixels injected for ad attribution (Meta, Google, TikTok)."
+				>
+					<div className="space-y-4">
+						<FormGrid>
+							<TextField
+								label="Facebook page URL"
+								value={storeDraft.socialFacebook}
+								onChange={(event) => setStoreField("socialFacebook", event.target.value)}
+								placeholder="https://facebook.com/ibrahimmobiles"
+								disabled={!canUpdate}
+							/>
+							<TextField
+								label="Instagram profile URL"
+								value={storeDraft.socialInstagram}
+								onChange={(event) => setStoreField("socialInstagram", event.target.value)}
+								placeholder="https://instagram.com/ibrahimmobiles"
+								disabled={!canUpdate}
+							/>
+						</FormGrid>
+
+						<FormGrid>
+							<TextField
+								label="TikTok profile URL"
+								value={storeDraft.socialTiktok}
+								onChange={(event) => setStoreField("socialTiktok", event.target.value)}
+								placeholder="https://tiktok.com/@ibrahimmobiles"
+								disabled={!canUpdate}
+							/>
+							<TextField
+								label="YouTube channel URL"
+								value={storeDraft.socialYoutube}
+								onChange={(event) => setStoreField("socialYoutube", event.target.value)}
+								placeholder="https://youtube.com/@ibrahimmobiles"
+								disabled={!canUpdate}
+							/>
+						</FormGrid>
+
+						<TextField
+							label="Google Maps store link"
+							value={storeDraft.socialGoogleMaps}
+							onChange={(event) => setStoreField("socialGoogleMaps", event.target.value)}
+							placeholder="https://maps.google.com/?q=..."
+							hint="Linked in the footer and local business contact blocks."
+							disabled={!canUpdate}
+						/>
+
+						<div className="border-t border-[var(--color-ink-100)] pt-4">
+							<p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--color-ink-700)]">Marketing & Attribution Pixels</p>
+							<div className="grid gap-4 sm:grid-cols-2">
+								<TextField
+									label="Meta (Facebook) Pixel ID"
+									value={storeDraft.metaPixelId}
+									onChange={(event) => setStoreField("metaPixelId", event.target.value)}
+									placeholder="e.g. 123456789012345"
+									hint="Numeric ID from Meta Events Manager."
+									disabled={!canUpdate}
+								/>
+								<TextField
+									label="TikTok Pixel ID"
+									value={storeDraft.tiktokPixelId}
+									onChange={(event) => setStoreField("tiktokPixelId", event.target.value)}
+									placeholder="e.g. CXXXXXXXXXXXXXXXXX"
+									hint="From TikTok Ads Manager."
+									disabled={!canUpdate}
+								/>
+								<TextField
+									label="Google Analytics 4 (GA4) ID"
+									value={storeDraft.googleAnalyticsId}
+									onChange={(event) => setStoreField("googleAnalyticsId", event.target.value)}
+									placeholder="e.g. G-XXXXXXXXXX"
+									disabled={!canUpdate}
+								/>
+								<TextField
+									label="Google Tag Manager (GTM) ID"
+									value={storeDraft.googleTagManagerId}
+									onChange={(event) => setStoreField("googleTagManagerId", event.target.value)}
+									placeholder="e.g. GTM-XXXXXXX"
+									disabled={!canUpdate}
+								/>
+							</div>
+						</div>
+					</div>
+				</FormSection>
+
+				{/* 6. Multi-Platform Webmaster & Domain Verifications (2x2 Grid) */}
+				<FormSection
+					title="Search Engine & Domain Verifications"
 					description="Verification tokens for search consoles and social advertising platforms. These emit meta verification tags in your storefront HTML."
 				>
 					<div className="grid gap-4 sm:grid-cols-2">
 						<TextField
 							label="Google Search Console verification"
-							value={draft.googleSiteVerification}
-							onChange={(event) => setField("googleSiteVerification", event.target.value)}
+							value={seoDraft.googleSiteVerification}
+							onChange={(event) => setSeoField("googleSiteVerification", event.target.value)}
 							placeholder="google-site-verification token"
-							disabled={readOnly}
+							disabled={!canUpdate}
 						/>
 						<TextField
 							label="Bing / Yahoo / Copilot (msvalidate.01)"
-							value={draft.bingSiteVerification}
-							onChange={(event) => setField("bingSiteVerification", event.target.value)}
+							value={seoDraft.bingSiteVerification}
+							onChange={(event) => setSeoField("bingSiteVerification", event.target.value)}
 							placeholder="Bing Webmaster verification token"
-							disabled={readOnly}
+							disabled={!canUpdate}
 						/>
 						<TextField
 							label="Yandex Webmaster verification"
-							value={draft.yandexSiteVerification}
-							onChange={(event) => setField("yandexSiteVerification", event.target.value)}
+							value={seoDraft.yandexSiteVerification}
+							onChange={(event) => setSeoField("yandexSiteVerification", event.target.value)}
 							placeholder="Yandex verification token"
-							disabled={readOnly}
+							disabled={!canUpdate}
 						/>
 						<TextField
 							label="Facebook / Meta domain verification"
-							value={draft.facebookDomainVerification}
-							onChange={(event) => setField("facebookDomainVerification", event.target.value)}
+							value={seoDraft.facebookDomainVerification}
+							onChange={(event) => setSeoField("facebookDomainVerification", event.target.value)}
 							placeholder="Meta domain verification token"
-							disabled={readOnly}
+							disabled={!canUpdate}
 						/>
 					</div>
 				</FormSection>
 
-				{/* 4. Structured Data & Organization / Store Schema (Clean 2-Column Grids) */}
-				<FormSection
-					title="Organization & Local Store (Schema.org JSON-LD)"
-					description="Structured data for Google Local pack and AI entity grounding. Leave blank to automatically inherit values from your Contact & Store settings."
-				>
-					<div className="space-y-4">
-						<FormGrid>
-							<TextField
-								label="Legal business name"
-								value={draft.organizationLegalName}
-								onChange={(event) => setField("organizationLegalName", event.target.value)}
-								placeholder="e.g. Ibrahim Mobile Store"
-								disabled={readOnly}
-							/>
-							<TextField
-								label="Country code"
-								value={draft.organizationCountry}
-								onChange={(event) => setField("organizationCountry", event.target.value)}
-								placeholder="PK"
-								hint="Two-letter ISO country code (e.g. PK)."
-								autoComplete="country"
-								disabled={readOnly}
-							/>
-						</FormGrid>
-
-						<FormGrid>
-							<TextField
-								label="Customer service phone"
-								value={draft.organizationPhone}
-								onChange={(event) => setField("organizationPhone", event.target.value)}
-								placeholder="+92 311 4512735"
-								inputMode="tel"
-								autoComplete="tel"
-								disabled={readOnly}
-							/>
-							<TextField
-								label="Support email"
-								type="email"
-								value={draft.organizationEmail}
-								onChange={(event) => setField("organizationEmail", event.target.value)}
-								placeholder="info@ibrahim-mobiles.com"
-								inputMode="email"
-								autoComplete="email"
-								disabled={readOnly}
-							/>
-						</FormGrid>
-
-						<FormGrid>
-							<TextField
-								label="Outlet street address"
-								value={draft.organizationStreet}
-								onChange={(event) => setField("organizationStreet", event.target.value)}
-								placeholder="Shop no LG 42 Lower Ground, Hall Road"
-								autoComplete="address-line1"
-								disabled={readOnly}
-							/>
-							<TextField
-								label="City"
-								value={draft.organizationCity}
-								onChange={(event) => setField("organizationCity", event.target.value)}
-								placeholder="Lahore"
-								autoComplete="address-level2"
-								disabled={readOnly}
-							/>
-						</FormGrid>
-
-						<FormGrid>
-							<TextField
-								label="Province / Region"
-								value={draft.organizationRegion}
-								onChange={(event) => setField("organizationRegion", event.target.value)}
-								placeholder="Punjab"
-								autoComplete="address-level1"
-								disabled={readOnly}
-							/>
-							<TextField
-								label="Postal code"
-								value={draft.organizationPostalCode}
-								onChange={(event) => setField("organizationPostalCode", event.target.value)}
-								placeholder="54000"
-								autoComplete="postal-code"
-								disabled={readOnly}
-							/>
-						</FormGrid>
-
-						<TextArea
-							label="Social entity profiles (sameAs, one URL per line)"
-							value={draft.organizationSameAs}
-							onChange={(event) => setField("organizationSameAs", event.target.value)}
-							rows={3}
-							placeholder="https://facebook.com/ibrahimmobiles&#10;https://instagram.com/ibrahimmobiles&#10;https://tiktok.com/@ibrahimmobiles"
-							hint="One URL per line. Injected into Google Organization schema for knowledge graph verification."
-							disabled={readOnly}
-						/>
-					</div>
-				</FormSection>
-
-				{/* 5. Crawl Policy / Robots.txt Disallow Rules */}
+				{/* 7. Crawl Policy / Robots.txt Disallow Rules */}
 				<FormSection
 					title="Crawl Policy (robots.txt)"
 					description="Paths to block from public search engine crawlers. Route handlers under /api/ are always blocked automatically."
 				>
 					<TextArea
 						label="Disallow paths (one per line)"
-						value={draft.robotsDisallow}
-						onChange={(event) => setField("robotsDisallow", event.target.value)}
+						value={seoDraft.robotsDisallow}
+						onChange={(event) => setSeoField("robotsDisallow", event.target.value)}
 						rows={4}
 						placeholder="/admin&#10;/account&#10;/checkout&#10;/cart"
 						hint="Each line becomes a Disallow rule in robots.txt. All major AI search bots are permitted by default."
-						disabled={readOnly}
+						disabled={!canUpdate}
 					/>
 				</FormSection>
 			</div>

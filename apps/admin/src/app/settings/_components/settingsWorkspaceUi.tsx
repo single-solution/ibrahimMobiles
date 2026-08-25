@@ -22,80 +22,54 @@ export interface SettingsNavGroup {
 
 export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 	{
-		id: "general",
-		label: "General",
+		id: "storefront",
+		label: "Storefront & SEO",
 		tabs: [
 			{
-				id: "urls",
-				label: "Site URLs",
-				description: "Public storefront address used for SEO, sitemaps, canonical links, and admin product links.",
+				id: "seo",
+				label: "Store Identity & SEO",
+				description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
 			},
 			{
-				id: "store",
-				label: "Store details",
-				description: "Site name, tagline, and brand logos shown across the storefront and chat.",
+				id: "policies",
+				label: "Policies & Guarantees",
+				description: "Warranty periods, money-back guarantees, return & refund terms, and privacy policies.",
 			},
 			{
-				id: "contact",
-				label: "Contact",
-				description: "Support phone, email, WhatsApp, and the physical outlet address on the site.",
+				id: "notices",
+				label: "Home Banner & Notices",
+				description: "Hero headlines, background video, animated products, and store alerts.",
+			},
+			{
+				id: "chat",
+				label: "Chat Widget",
+				description: "Floating support chat, welcome messages, and automated replies.",
 			},
 		],
 	},
 	{
 		id: "commerce",
-		label: "Commerce",
+		label: "Commerce & Operations",
 		tabs: [
 			{
 				id: "payments",
-				label: "Payments",
-				description: "Toggle card and cash-on-delivery at checkout, COD surcharge %, and optional chip notes per method.",
+				label: "Payments & Bank",
+				description: "Toggle cash-on-delivery and online card payments, bank transfer details, and checkout surcharges.",
 			},
 			{
 				id: "delivery",
-				label: "Delivery",
-				description: "Free-delivery threshold applied at checkout.",
-			},
-			{
-				id: "notices",
-				label: "Home banner & notices",
-				description: "Hero headlines, background video, animated products, and store alerts.",
+				label: "Delivery Rules",
+				description: "Free-delivery threshold and courier rates applied at checkout.",
 			},
 			{
 				id: "loyalty",
-				label: "Loyalty",
-				description: "Earn rate and bonus points shown on account and checkout.",
-			},
-			{
-				id: "policies",
-				label: "Policies",
-				description: "Money-back window and default warranty surfaced on product pages.",
+				label: "Loyalty Program",
+				description: "Earn rate and bonus points shown on customer accounts and checkout.",
 			},
 			{
 				id: "inventory",
-				label: "Inventory",
+				label: "Inventory Alerts",
 				description: "Stock alert threshold that drives the dashboard low-stock KPI and the bell-menu warning.",
-			},
-		],
-	},
-	{
-		id: "storefront",
-		label: "Storefront",
-		tabs: [
-			{
-				id: "seo",
-				label: "SEO",
-				description: "Global meta defaults, Open Graph image, and organization structured data.",
-			},
-			{
-				id: "chat",
-				label: "Chat widget",
-				description: "Floating support chat, welcome messages, and automated replies.",
-			},
-			{
-				id: "integrations",
-				label: "Integrations",
-				description: "Social profile links shown across the storefront and tracking pixels (Meta, Google Analytics, Tag Manager, TikTok) injected into every page.",
 			},
 		],
 	},
@@ -105,21 +79,87 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 		tabs: [
 			{
 				id: "cleanup",
-				label: "Data cleanup",
+				label: "Data Cleanup",
 				description: "Bulk-delete test or legacy records. Store settings are never removed.",
 			},
 		],
 	},
 ];
 
-const TAB_META = new Map(SETTINGS_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab.id, tab] as const)));
+const ALL_KNOWN_TABS: Record<string, SettingsTabMeta> = {
+	seo: {
+		id: "seo",
+		label: "Store Identity & SEO",
+		description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
+	},
+	store: {
+		id: "seo",
+		label: "Store Identity & SEO",
+		description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
+	},
+	urls: {
+		id: "seo",
+		label: "Store Identity & SEO",
+		description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
+	},
+	contact: {
+		id: "seo",
+		label: "Store Identity & SEO",
+		description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
+	},
+	integrations: {
+		id: "seo",
+		label: "Store Identity & SEO",
+		description: "Feeds, AI index, public URLs, brand logos, contact details, social profiles, tracking pixels, meta defaults, and search engine verifications.",
+	},
+	policies: {
+		id: "policies",
+		label: "Policies & Guarantees",
+		description: "Warranty periods, money-back guarantees, return & refund terms, and privacy policies.",
+	},
+	notices: {
+		id: "notices",
+		label: "Home Banner & Notices",
+		description: "Hero headlines, background video, animated products, and store alerts.",
+	},
+	chat: {
+		id: "chat",
+		label: "Chat Widget",
+		description: "Floating support chat, welcome messages, and automated replies.",
+	},
+	payments: {
+		id: "payments",
+		label: "Payments & Bank",
+		description: "Toggle cash-on-delivery and online card payments, bank transfer details, and checkout surcharges.",
+	},
+	delivery: {
+		id: "delivery",
+		label: "Delivery Rules",
+		description: "Free-delivery threshold and courier rates applied at checkout.",
+	},
+	loyalty: {
+		id: "loyalty",
+		label: "Loyalty Program",
+		description: "Earn rate and bonus points shown on customer accounts and checkout.",
+	},
+	inventory: {
+		id: "inventory",
+		label: "Inventory Alerts",
+		description: "Stock alert threshold that drives the dashboard low-stock KPI and the bell-menu warning.",
+	},
+	cleanup: {
+		id: "cleanup",
+		label: "Data Cleanup",
+		description: "Bulk-delete test or legacy records. Store settings are never removed.",
+	},
+};
 
 export function getSettingsTabMeta(id: SettingsTabId): SettingsTabMeta {
-	return TAB_META.get(id) ?? { id, label: id, description: "" };
+	return ALL_KNOWN_TABS[id] ?? { id, label: id, description: "" };
 }
 
 export function isSettingsTabId(value: string | null): value is SettingsTabId {
-	return value !== null && TAB_META.has(value as SettingsTabId);
+	return value !== null && value in ALL_KNOWN_TABS;
 }
 
 export function SettingsNavItem({ label, isActive, onClick }: { label: string; isActive: boolean; onClick: () => void }) {
@@ -239,17 +279,18 @@ export function FormGrid({ cols = 2, children }: { cols?: 2 | 3; children: React
 }
 
 /**
- * Scrollable form body with optional sticky save footer inside the panel.
+ * Scrollable form body with optional top action header and bottom sticky footer inside the panel.
  *
  * Always stretches to the full width of the settings tab area so dense
  * surfaces like chat assistant settings and SEO previews can use
  * every available pixel. The form card itself caps individual fields with
  * `max-w-prose` to keep short inputs from spanning huge monitors.
  */
-export function SettingsFormPanel({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function SettingsFormPanel({ children, header, footer }: { children: ReactNode; header?: ReactNode; footer?: ReactNode }) {
 	return (
 		<div className="w-full p-4 md:p-5">
 			<div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
+				{header}
 				<div className="px-4 md:px-6">{children}</div>
 				{footer}
 			</div>
@@ -257,7 +298,7 @@ export function SettingsFormPanel({ children, footer }: { children: ReactNode; f
 	);
 }
 
-export function SettingsSaveFooter({
+export function SettingsSaveActionBar({
 	onSave,
 	onDiscard,
 	saveLabel = "Save changes",
@@ -265,6 +306,7 @@ export function SettingsSaveFooter({
 	hint,
 	showDiscard,
 	dirtyCount,
+	position = "bottom",
 }: {
 	onSave: () => void;
 	onDiscard?: () => void;
@@ -272,16 +314,22 @@ export function SettingsSaveFooter({
 	discardLabel?: string;
 	hint?: string;
 	showDiscard?: boolean;
-	/** When provided, replaces the generic dirty hint with a concrete count. */
 	dirtyCount?: number;
+	position?: "top" | "bottom";
 }) {
 	const computedHint =
 		hint ??
 		(dirtyCount && dirtyCount > 0
 			? `${dirtyCount} unsaved ${dirtyCount === 1 ? "change" : "changes"} on this tab.`
 			: "Up to date — changes appear on the storefront within about a minute.");
+	const isTop = position === "top";
 	return (
-		<div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-ink-100)] bg-[var(--color-canvas)] px-3 py-2 md:gap-3 md:px-6 md:py-3">
+		<div
+			className={classNames(
+				"flex flex-wrap items-center justify-between gap-2 bg-[var(--color-canvas)] px-3 py-2.5 md:gap-3 md:px-6 md:py-3",
+				isTop ? "border-b border-[var(--color-ink-100)]" : "sticky bottom-0 border-t border-[var(--color-ink-100)]",
+			)}
+		>
 			<p className="text-[10.5px] text-[var(--color-ink-500)] md:text-[11px]">{computedHint}</p>
 			<div className="flex items-center gap-2">
 				{showDiscard && onDiscard ? (
@@ -295,6 +343,30 @@ export function SettingsSaveFooter({
 			</div>
 		</div>
 	);
+}
+
+export function SettingsSaveFooter(props: {
+	onSave: () => void;
+	onDiscard?: () => void;
+	saveLabel?: string;
+	discardLabel?: string;
+	hint?: string;
+	showDiscard?: boolean;
+	dirtyCount?: number;
+}) {
+	return <SettingsSaveActionBar {...props} position="bottom" />;
+}
+
+export function SettingsSaveHeader(props: {
+	onSave: () => void;
+	onDiscard?: () => void;
+	saveLabel?: string;
+	discardLabel?: string;
+	hint?: string;
+	showDiscard?: boolean;
+	dirtyCount?: number;
+}) {
+	return <SettingsSaveActionBar {...props} position="top" />;
 }
 
 export function SettingsLoadingPanel() {

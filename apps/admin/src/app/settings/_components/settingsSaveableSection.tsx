@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { StoreSettings } from "@store/shared";
 import { TextField } from "@/components/forms/TextField";
-import { SettingsFormPanel, SettingsSaveFooter } from "@/app/settings/_components/settingsWorkspaceUi";
+import { SettingsFormPanel, SettingsSaveFooter, SettingsSaveHeader } from "@/app/settings/_components/settingsWorkspaceUi";
 import { useToast } from "@/components/ui/Toast";
 
 interface SaveableSectionProps {
@@ -54,23 +54,24 @@ export function SaveableSection({ fields, draft, saved, setField, onSaved, canUp
 		}
 	}
 
+	function handleDiscard() {
+		for (const field of fields) {
+			setField(field, saved[field]);
+		}
+	}
+
+	const saveProps = {
+		onSave: handleSave,
+		onDiscard: handleDiscard,
+		showDiscard: isDirty,
+		saveLabel: isSaving ? "Saving…" : isDirty ? "Save changes" : "Saved",
+		dirtyCount,
+	};
+
 	return (
 		<SettingsFormPanel
-			footer={
-				canUpdate ? (
-					<SettingsSaveFooter
-						onSave={handleSave}
-						onDiscard={() => {
-							for (const field of fields) {
-								setField(field, saved[field]);
-							}
-						}}
-						showDiscard={isDirty}
-						saveLabel={isSaving ? "Saving…" : isDirty ? "Save changes" : "Saved"}
-						dirtyCount={dirtyCount}
-					/>
-				) : undefined
-			}
+			header={canUpdate && isDirty ? <SettingsSaveHeader {...saveProps} /> : undefined}
+			footer={canUpdate ? <SettingsSaveFooter {...saveProps} /> : undefined}
 		>
 			{hero ? <div className="pt-4 md:pt-5">{hero}</div> : null}
 			{children}

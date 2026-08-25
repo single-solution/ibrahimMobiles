@@ -9,16 +9,12 @@ import type { StoreSettings } from "@store/shared";
 import { SettingsCleanup } from "@/app/settings/_components/SettingsCleanup";
 import { ChatSettingsTab } from "@/app/settings/_components/ChatSettingsTab";
 import { SeoSettingsTab } from "@/app/settings/_components/SeoSettingsTab";
-import { ContactSettings } from "@/app/settings/_components/settingsContactTab";
 import { DeliverySettings } from "@/app/settings/_components/settingsDeliveryTab";
 import { NoticesSettings } from "@/app/settings/_components/settingsNoticesTab";
-import { IntegrationsSettings } from "@/app/settings/_components/settingsIntegrationsTab";
 import { InventorySettings } from "@/app/settings/_components/settingsInventoryTab";
 import { LoyaltySettings } from "@/app/settings/_components/settingsLoyaltyTab";
 import { PaymentSettings } from "@/app/settings/_components/settingsPaymentsTab";
 import { PolicySettings } from "@/app/settings/_components/settingsPoliciesTab";
-import { StoreDetailsSettings } from "@/app/settings/_components/settingsStoreTab";
-import { SiteUrlsSettings } from "@/app/settings/_components/settingsUrlsTab";
 import {
 	getSettingsTabMeta,
 	isSettingsTabId,
@@ -55,7 +51,7 @@ function SettingsInner({ initialSettings, envFallbackStorefrontUrl }: SettingsPr
 
 	const [savedSettings, setSavedSettings] = useState<StoreSettings>(initialSettings);
 	const [draft, setDraft] = useState<StoreSettings>(initialSettings);
-	const [activeTab, setActiveTab] = useState<SettingsTabId>("store");
+	const [activeTab, setActiveTab] = useState<SettingsTabId>("seo");
 
 	const navGroups = useMemo(
 		() =>
@@ -79,14 +75,14 @@ function SettingsInner({ initialSettings, envFallbackStorefrontUrl }: SettingsPr
 			const fromUrl = searchParams.get("tab");
 			if (isSettingsTabId(fromUrl)) {
 				if (fromUrl === "cleanup" && !canCleanup) {
-					setActiveTab("store");
+					setActiveTab("seo");
 					return;
 				}
 				setActiveTab(fromUrl);
 				return;
 			}
 			if (!flatTabs.some((tab) => tab.id === activeTab)) {
-				setActiveTab(flatTabs[0]?.id ?? "store");
+				setActiveTab(flatTabs[0]?.id ?? "seo");
 			}
 		});
 	}, [activeTab, canCleanup, flatTabs, searchParams]);
@@ -99,27 +95,29 @@ function SettingsInner({ initialSettings, envFallbackStorefrontUrl }: SettingsPr
 		startNavigation(() => router.replace(url, { scroll: false }));
 	}
 
+	const unifiedSeoTab = (
+		<SeoSettingsTab
+			draft={draft}
+			saved={savedSettings}
+			setField={setField}
+			onSaved={setSavedSettings}
+			canUpdate={canUpdate}
+			envFallbackStorefrontUrl={envFallbackStorefrontUrl}
+		/>
+	);
+
 	const tabContent: Record<SettingsTabId, ReactNode> = {
-		urls: (
-			<SiteUrlsSettings
-				draft={draft}
-				saved={savedSettings}
-				setField={setField}
-				onSaved={setSavedSettings}
-				canUpdate={canUpdate}
-				envFallbackStorefrontUrl={envFallbackStorefrontUrl}
-			/>
-		),
-		store: <StoreDetailsSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		contact: <ContactSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
+		seo: unifiedSeoTab,
+		urls: unifiedSeoTab,
+		store: unifiedSeoTab,
+		contact: unifiedSeoTab,
+		integrations: unifiedSeoTab,
+		policies: <PolicySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
+		notices: <NoticesSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
 		payments: <PaymentSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
 		delivery: <DeliverySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		notices: <NoticesSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		inventory: <InventorySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		integrations: <IntegrationsSettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		policies: <PolicySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
 		loyalty: <LoyaltySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
-		seo: <SeoSettingsTab readOnly={!canUpdate} />,
+		inventory: <InventorySettings draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} />,
 		chat: <ChatSettingsTab readOnly={!canUpdate} />,
 		cleanup: <SettingsCleanup />,
 	};
