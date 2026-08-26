@@ -46,7 +46,7 @@ export function ShopProductGrid({ products, categoryLabel, priorityCount = DEFAU
 	return (
 		<div className={`reveal-scroll-list ${gridClassName}${isListingSwap ? " listing-swap" : ""}`}>
 			{products.map((product, index) => (
-				<div key={product.id} className="reveal reveal-rise reveal-scroll h-full">
+				<div key={product.id} className={`reveal reveal-rise reveal-scroll h-full ${index >= priorityCount ? "cv-auto-sm" : ""}`}>
 					<ProductCard product={product} catalogProduct={product} priority={index < priorityCount} />
 				</div>
 			))}

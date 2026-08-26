@@ -91,6 +91,7 @@ export function ProductImage({
 				sizes={sizes}
 				priority={priority}
 				loading={priority ? "eager" : "lazy"}
+				decoding={priority ? "sync" : "async"}
 				quality={quality}
 				placeholder={image.blurDataURL ? "blur" : undefined}
 				blurDataURL={image.blurDataURL || undefined}

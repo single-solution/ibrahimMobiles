@@ -38,8 +38,24 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 			{ threshold: 0.05 },
 		);
 
+		const handleModal = (event: Event) => {
+			const customEvent = event as CustomEvent<{ open: boolean }>;
+			if (customEvent.detail?.open) {
+				video.pause();
+			} else {
+				const rect = container.getBoundingClientRect();
+				if (rect.bottom > 0 && rect.top < window.innerHeight) {
+					void video.play().catch(() => {});
+				}
+			}
+		};
+
+		window.addEventListener("storefront:video-modal", handleModal);
 		observer.observe(container);
-		return () => observer.disconnect();
+		return () => {
+			window.removeEventListener("storefront:video-modal", handleModal);
+			observer.disconnect();
+		};
 	}, [cleanUrl]);
 
 	if (!cleanUrl) return null;

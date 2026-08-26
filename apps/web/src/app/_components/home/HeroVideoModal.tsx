@@ -22,13 +22,23 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 		if (!isOpen) {
 			return;
 		}
+
+		// Notify background video to pause
+		window.dispatchEvent(new CustomEvent("storefront:video-modal", { detail: { open: true } }));
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+
 		function handleKeyDown(event: KeyboardEvent) {
 			if (event.key === "Escape") {
 				onClose();
 			}
 		}
 		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
+		return () => {
+			window.removeEventListener("keydown", handleKeyDown);
+			document.body.style.overflow = previousOverflow;
+			window.dispatchEvent(new CustomEvent("storefront:video-modal", { detail: { open: false } }));
+		};
 	}, [isOpen, onClose]);
 
 	if (!isOpen || !isHydrated) {
@@ -40,8 +50,8 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 
 	const modalContent = (
 		<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal,1000)] flex items-center justify-center p-4">
-			<button type="button" aria-label="Close video modal" onClick={onClose} className="absolute inset-0 bg-black/80 backdrop-blur-md transition-opacity animate-sheet-fade" />
-			<div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--color-ink-200)] bg-[var(--color-surface)] shadow-2xl animate-dialog-in">
+			<button type="button" aria-label="Close video modal" onClick={onClose} className="absolute inset-0 bg-black/85 transition-opacity animate-sheet-fade" />
+			<div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--color-ink-200)] bg-[var(--color-surface)] shadow-2xl animate-dialog-in transform-gpu">
 				{/* Header */}
 				<div className="flex shrink-0 items-center justify-between border-b border-[var(--color-ink-100)] px-5 py-3.5">
 					<div className="flex items-center gap-2">
@@ -67,7 +77,8 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 								controls
 								autoPlay
 								playsInline
-								className="h-full w-full object-contain"
+								preload="auto"
+								className="h-full w-full object-contain transform-gpu"
 							/>
 						) : (
 							<iframe
