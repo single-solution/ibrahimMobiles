@@ -20,6 +20,7 @@ import { HOME_FEATURED_CATEGORY_COUNT, formatCategorySectionTitle, getHomeCatego
 import { homeCategoryHref } from "@/lib/catalog/homeCategoryHref";
 import type { HomePageCategory } from "@/lib/core/pageData";
 
+import { HeroBackgroundVideo } from "@/app/_components/home/HeroBackgroundVideo";
 import { HeroVideoButtons } from "@/app/_components/home/HeroVideoButtons";
 
 export const DESKTOP_CATEGORY_STAGGER_MS = 100;
@@ -75,41 +76,7 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 				minHeight: isContentLayout ? "clamp(450px, 52.5vw, 675px)" : "calc(100dvh - var(--desktop-header-h))",
 			}}
 		>
-			{bgVideoUrl ? (
-				<div
-					className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
-					aria-hidden="true"
-					style={{
-						maskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
-						WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 2.5%, black 97.5%, transparent 100%)",
-					}}
-				>
-					<video
-						src={bgVideoUrl}
-						autoPlay
-						muted
-						loop
-						playsInline
-						preload="auto"
-						disablePictureInPicture
-						disableRemotePlayback
-						tabIndex={-1}
-						style={{
-							opacity: videoOpacity,
-							filter: "contrast(1.04) brightness(1.02) saturate(1.04)",
-						}}
-						className="h-full w-full object-cover transform-gpu will-change-transform transition-opacity duration-300"
-					>
-						<source src={bgVideoUrl} type="video/mp4" />
-					</video>
-
-					{/* Middle soft contrast layer */}
-					<div
-						className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/10 via-transparent to-[var(--color-canvas)]/25"
-						style={{ opacity: Math.max(0.1, 1 - videoOpacity * 0.4) }}
-					/>
-				</div>
-			) : null}
+			{bgVideoUrl ? <HeroBackgroundVideo videoUrl={bgVideoUrl} opacity={videoOpacity} /> : null}
 
 			<div
 				className={classNames(

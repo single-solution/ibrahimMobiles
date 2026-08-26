@@ -109,13 +109,11 @@ export function MagneticHover({ children, strength = 0.28, maxOffset = 10, field
 		field.addEventListener("pointermove", handleMove, { passive: true });
 		field.addEventListener("pointerleave", handleLeave, { passive: true });
 		window.addEventListener("resize", refreshRect, { passive: true });
-		window.addEventListener("scroll", refreshRect, { passive: true });
 		return () => {
 			field.removeEventListener("pointerenter", handleEnter);
 			field.removeEventListener("pointermove", handleMove);
 			field.removeEventListener("pointerleave", handleLeave);
 			window.removeEventListener("resize", refreshRect);
-			window.removeEventListener("scroll", refreshRect);
 			if (frame != null) {
 				window.cancelAnimationFrame(frame);
 			}
