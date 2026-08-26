@@ -23,19 +23,34 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 		const container = containerRef.current;
 		if (!video || !container || !cleanUrl) return;
 
+		// Enforce hardware-accelerated autoplay properties at DOM level
+		video.muted = true;
+		video.defaultMuted = true;
+		video.playsInline = true;
+
+		const startPlayback = () => {
+			const promise = video.play();
+			if (promise !== undefined) {
+				promise.catch(() => {
+					video.muted = true;
+					void video.play().catch(() => {});
+				});
+			}
+		};
+
+		startPlayback();
+
 		const observer = new IntersectionObserver(
 			(entries) => {
 				const entry = entries[0];
 				if (!entry) return;
 				if (entry.isIntersecting) {
-					void video.play().catch(() => {
-						// Autoplay handled by browser policies
-					});
+					startPlayback();
 				} else {
 					video.pause();
 				}
 			},
-			{ threshold: 0.05 },
+			{ rootMargin: "200px 0px" },
 		);
 
 		const handleModal = (event: Event) => {
@@ -44,8 +59,8 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 				video.pause();
 			} else {
 				const rect = container.getBoundingClientRect();
-				if (rect.bottom > 0 && rect.top < window.innerHeight) {
-					void video.play().catch(() => {});
+				if (rect.bottom > -200 && rect.top < window.innerHeight + 200) {
+					startPlayback();
 				}
 			}
 		};
@@ -73,17 +88,16 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 				muted
 				loop
 				playsInline
-				preload="metadata"
+				preload="auto"
 				disablePictureInPicture
 				disableRemotePlayback
 				tabIndex={-1}
 				style={{
 					opacity,
+					transform: "translateZ(0)",
 				}}
-				className="h-full w-full object-cover transform-gpu"
-			>
-				<source src={cleanUrl} type="video/mp4" />
-			</video>
+				className="h-full w-full object-cover will-change-transform"
+			/>
 
 			{/* Soft contrast layer */}
 			<div

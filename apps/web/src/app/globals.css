@@ -297,17 +297,17 @@
 	0%,
 	5% {
 		opacity: 0;
-		transform: translateY(10px);
+		transform: translate3d(0, 10px, 0);
 	}
 	15%,
 	35% {
 		opacity: 0.55;
-		transform: translateY(0);
+		transform: translate3d(0, 0, 0);
 	}
 	45%,
 	100% {
 		opacity: 0;
-		transform: translateY(-10px);
+		transform: translate3d(0, -10px, 0);
 	}
 }
 
@@ -319,23 +319,24 @@
 	/* Glyphs and antialiasing paint past the layout box — inset avoids edge clipping. */
 	padding-inline: 0.2em;
 	box-decoration-break: clone;
+	transform: translateZ(0);
 }
 
 @keyframes hero-product-pop {
 	0%,
 	5% {
 		opacity: 0;
-		transform: translate(-50%, calc(-50% + 12px));
+		transform: translate3d(-50%, calc(-50% + 12px), 0);
 	}
 	15%,
 	35% {
 		opacity: 0.28;
-		transform: translate(-50%, -50%);
+		transform: translate3d(-50%, -50%, 0);
 	}
 	45%,
 	100% {
 		opacity: 0;
-		transform: translate(-50%, calc(-50% - 12px));
+		transform: translate3d(-50%, calc(-50% - 12px), 0);
 	}
 }
 
