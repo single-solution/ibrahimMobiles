@@ -73,7 +73,7 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 			)}
 			style={{
 				background: DESKTOP_HERO_GRADIENT,
-				minHeight: isContentLayout ? "clamp(450px, 52.5vw, 675px)" : "calc(100dvh - var(--desktop-header-h))",
+				minHeight: isContentLayout ? "clamp(250px, 52.5vw, 675px)" : "calc(100dvh - var(--desktop-header-h))",
 			}}
 		>
 			{bgVideoUrl ? <HeroBackgroundVideo videoUrl={bgVideoUrl} opacity={videoOpacity} /> : null}
@@ -81,22 +81,36 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 			<div
 				className={classNames(
 					"relative z-10 flex w-full flex-col items-center justify-end text-center",
-					!isContentLayout && "reveal-stagger gap-6",
-					isContentLayout ? `${SHOP_CATEGORY_PAGE_CLASS} justify-end` : "mx-auto max-w-5xl px-6",
+					!isContentLayout && "reveal-stagger gap-4 md:gap-6",
+					isContentLayout ? `${SHOP_CATEGORY_PAGE_CLASS} justify-end` : "mx-auto max-w-5xl px-4 md:px-6",
 				)}
 				style={isContentLayout ? undefined : { minHeight: "calc(100dvh - var(--desktop-header-h))" }}
 			>
 				<div className={classNames("w-full overflow-hidden px-0.5 py-1.5", !isContentLayout && "reveal")}>
-					<HeroHeadlineWithTrendingProducts
-						productNames={productNames}
-						variant="desktop"
-						density={isContentLayout ? "compact" : "default"}
-						line1={settings?.heroHeadlineLine1}
-						line1Hidden={settings?.heroHeadlineLine1Hidden}
-						line2={settings?.heroHeadlineLine2}
-						line2Hidden={settings?.heroHeadlineLine2Hidden}
-						floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
-					/>
+					<div className="md:hidden">
+						<HeroHeadlineWithTrendingProducts
+							productNames={productNames}
+							variant="mobile"
+							density={isContentLayout ? "compact" : "default"}
+							line1={settings?.heroHeadlineLine1}
+							line1Hidden={settings?.heroHeadlineLine1Hidden}
+							line2={settings?.heroHeadlineLine2}
+							line2Hidden={settings?.heroHeadlineLine2Hidden}
+							floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
+						/>
+					</div>
+					<div className="hidden md:block">
+						<HeroHeadlineWithTrendingProducts
+							productNames={productNames}
+							variant="desktop"
+							density={isContentLayout ? "compact" : "default"}
+							line1={settings?.heroHeadlineLine1}
+							line1Hidden={settings?.heroHeadlineLine1Hidden}
+							line2={settings?.heroHeadlineLine2}
+							line2Hidden={settings?.heroHeadlineLine2Hidden}
+							floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
+						/>
+					</div>
 				</div>
 
 				{isContentLayout && heroDeals.length > 0 ? (

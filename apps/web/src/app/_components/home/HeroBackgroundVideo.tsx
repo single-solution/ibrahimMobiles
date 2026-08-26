@@ -49,10 +49,6 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 			ref={containerRef}
 			className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
 			aria-hidden="true"
-			style={{
-				maskImage: "linear-gradient(to bottom, transparent 0%, black 1.5%, black 98.5%, transparent 100%)",
-				WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 1.5%, black 98.5%, transparent 100%)",
-			}}
 		>
 			<video
 				ref={videoRef}
@@ -73,11 +69,17 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 				<source src={cleanUrl} type="video/mp4" />
 			</video>
 
+			{/* Top edge subtle feather */}
+			<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-3 md:h-4 bg-gradient-to-b from-[var(--color-canvas)] to-transparent" />
+
 			{/* Soft contrast layer */}
 			<div
 				className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/10 via-transparent to-[var(--color-canvas)]/25"
 				style={{ opacity: Math.max(0.1, 1 - opacity * 0.4) }}
 			/>
+
+			{/* Bottom edge subtle feather */}
+			<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-4 md:h-6 bg-gradient-to-t from-[var(--color-canvas)] to-transparent" />
 		</div>
 	);
 }

@@ -1,5 +1,4 @@
 import { DesktopHero } from "@/app/_components/home/homePageDesktopSections";
-import { MobileHero } from "@/app/_components/home/homePageMobileSections";
 import { shopHrefFromCategories } from "@/lib/catalog/productPaths";
 import { getStoreSettingsCached } from "@/lib/core/cached";
 import { getHomeHeroData, getShopHeroData, loadHomeCategoryTiles } from "@/lib/core/pageData";
@@ -21,31 +20,15 @@ export async function ShopIntroHero({ excludeCategorySlug }: ShopIntroHeroProps 
 	const shopHref = shopHrefFromCategories(categories);
 
 	return (
-		<>
-			<div className="md:hidden">
-				<MobileHero
-					heroProducts={heroProducts}
-					settings={settings}
-					shopHref={shopHref}
-					layout="content"
-					showVisitStoreButton={false}
-					showWeAreDifferentCue={false}
-					showHowWeWorkButton={true}
-					heroDeals={heroDeals}
-				/>
-			</div>
-			<div className="hidden md:block">
-				<DesktopHero
-					heroProducts={heroProducts}
-					settings={settings}
-					shopHref={shopHref}
-					layout="content"
-					showVisitStoreButton={false}
-					showWeAreDifferentCue={false}
-					showHowWeWorkButton={true}
-					heroDeals={heroDeals}
-				/>
-			</div>
-		</>
+		<DesktopHero
+			heroProducts={heroProducts}
+			settings={settings}
+			shopHref={shopHref}
+			layout="content"
+			showVisitStoreButton={false}
+			showWeAreDifferentCue={false}
+			showHowWeWorkButton={true}
+			heroDeals={heroDeals}
+		/>
 	);
 }
