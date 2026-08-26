@@ -105,13 +105,13 @@ export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority
 		<Link
 			href={href}
 			className="group block h-full focus:outline-none"
-			onMouseEnter={() => slideCycle.setIsActive(true)}
-			onMouseLeave={() => slideCycle.setIsActive(false)}
-			onBlur={() => slideCycle.setIsActive(false)}
+			onMouseEnter={() => slideCycle.setPaused(true)}
+			onMouseLeave={() => slideCycle.setPaused(false)}
+			onBlur={() => slideCycle.setPaused(false)}
 			onPointerDown={prefetchHandlers.onPointerDown}
 			onTouchStart={prefetchHandlers.onTouchStart}
 			onFocus={() => {
-				slideCycle.setIsActive(true);
+				slideCycle.setPaused(true);
 				prefetchHandlers.onFocus?.();
 			}}
 		>

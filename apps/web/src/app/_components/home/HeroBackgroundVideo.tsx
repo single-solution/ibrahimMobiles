@@ -69,9 +69,6 @@ export function HeroBackgroundVideo({ videoUrl, opacity = 0.85 }: HeroBackground
 				<source src={cleanUrl} type="video/mp4" />
 			</video>
 
-			{/* Top edge subtle feather */}
-			<div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-3 md:h-4 bg-gradient-to-b from-[var(--color-canvas)] to-transparent" />
-
 			{/* Soft contrast layer */}
 			<div
 				className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[var(--color-canvas)]/10 via-transparent to-[var(--color-canvas)]/25"

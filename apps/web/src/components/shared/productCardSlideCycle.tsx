@@ -159,26 +159,33 @@ export function ProductCardTitleChipCycle({ slides, activeIndex }: { slides: Pro
 export function useSlideCycle(slideCount: number, cycleKey: string, enabled: boolean) {
 	const prefersReducedMotion = usePrefersReducedMotion();
 	const [index, setIndex] = useState(0);
-	const [isActive, setIsActive] = useState(false);
-	const shouldAnimate = enabled && !prefersReducedMotion && slideCount > 1 && isActive;
+	const [paused, setPaused] = useState(false);
+	const staggerMs = useMemo(() => hashCycleOffset(cycleKey, GRADE_CYCLE_MS), [cycleKey]);
+	const shouldAnimate = enabled && !prefersReducedMotion && slideCount > 1 && !paused;
 
 	useEffect(() => {
 		if (!shouldAnimate) {
-			setIndex(0);
 			return;
 		}
 
-		const intervalId = setInterval(() => {
-			setIndex((current) => (current + 1) % slideCount);
-		}, GRADE_CYCLE_MS);
+		let intervalId: ReturnType<typeof setInterval> | undefined;
+		const timeoutId = setTimeout(() => {
+			intervalId = setInterval(() => {
+				setIndex((current) => (current + 1) % slideCount);
+			}, GRADE_CYCLE_MS);
+		}, staggerMs);
 
-		return () => clearInterval(intervalId);
-	}, [shouldAnimate, slideCount]);
+		return () => {
+			clearTimeout(timeoutId);
+			if (intervalId) {
+				clearInterval(intervalId);
+			}
+		};
+	}, [shouldAnimate, slideCount, staggerMs]);
 
 	return {
 		activeIndex: prefersReducedMotion ? 0 : index,
-		setIsActive,
-		setPaused: (paused: boolean) => setIsActive(!paused),
+		setPaused,
 	};
 }
 
