@@ -12,6 +12,8 @@ import type { AccountAddress, AccountCustomer } from "@/lib/core/account";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 import { useCart } from "@/lib/cart/useCart";
+import { cartLinesToConversionItems, trackConversion } from "@/lib/analytics/conversions";
+import { stashPendingPurchase } from "@/components/telemetry/ConversionBeacons";
 import {
 	CheckoutHeader,
 	CheckoutSignInPanel,
@@ -30,8 +32,10 @@ import { useStoreSettings } from "@store/ui";
 
 const EMPTY_ADDRESS: AddressFormState = {
 	street: "",
+	area: "",
 	city: "",
 	postalCode: "",
+	recipientPhone: "",
 };
 
 /** Profiles without a city store this placeholder — never prefill it. */
@@ -48,14 +52,18 @@ interface CheckoutProps {
 	customer: AccountCustomer | null;
 }
 
-function addressToForm(address: AccountAddress | undefined, profileCity: string | undefined): AddressFormState {
+function addressToForm(address: AccountAddress | undefined, profileCity: string | undefined, accountPhone?: string): AddressFormState {
 	if (!address) {
 		return { ...EMPTY_ADDRESS, city: usableCity(profileCity) };
 	}
+	// A saved recipient phone only matters when it differs from the account phone.
+	const savedPhone = address.phoneNumber?.trim() ?? "";
 	return {
 		street: address.street ?? "",
+		area: address.area ?? "",
 		city: usableCity(address.city) || usableCity(profileCity),
 		postalCode: address.postalCode ?? "",
+		recipientPhone: savedPhone && savedPhone !== accountPhone?.trim() ? savedPhone : "",
 	};
 }
 
@@ -79,7 +87,13 @@ export function Checkout({ customer }: CheckoutProps) {
 	const [fullName, setFullName] = useState(customer?.name ?? "");
 	const [phoneNumber, setPhoneNumber] = useState(customer?.phoneNumber ?? "");
 	const [delivery, setDelivery] = useState<DeliveryMethod>("pickup");
-	const [address, setAddress] = useState<AddressFormState>(() => addressToForm(defaultAddress, customer?.city));
+	const [address, setAddress] = useState<AddressFormState>(() => addressToForm(defaultAddress, customer?.city, customer?.phoneNumber));
+	const [savedAddressId, setSavedAddressId] = useState<string>(defaultAddress?.id ?? "");
+	const handleSelectSavedAddress = (id: string) => {
+		setSavedAddressId(id);
+		const picked = customer?.addresses.find((candidate) => candidate.id === id);
+		setAddress(addressToForm(picked, customer?.city, customer?.phoneNumber));
+	};
 	const [isPlacing, setIsPlacing] = useState<boolean>(false);
 	const [shouldRedeemLoyalty, setShouldRedeemLoyalty] = useState<boolean>(false);
 	const [loyaltyBalance, setLoyaltyBalance] = useState<number>(0);
@@ -141,6 +155,39 @@ export function Checkout({ customer }: CheckoutProps) {
 	const hasPaymentMethod = enabledPaymentMethods.length > 0;
 
 	const isValid = !cart.isEmpty && fullName.trim().length > 1 && phoneNumber.trim().length >= 7 && isAddressValid && isPricingReady && hasPaymentMethod;
+	// The submit button stays enabled while fields are incomplete so a submit can
+	// announce the problems and focus the first invalid field (A20).
+	const canAttemptSubmit = !cart.isEmpty && isPricingReady && hasPaymentMethod;
+	const [fieldErrors, setFieldErrors] = useState<{ fullName?: string; street?: string; city?: string }>({});
+	const fullNameRef = useRef<HTMLInputElement>(null);
+	const streetRef = useRef<HTMLInputElement>(null);
+	const cityRef = useRef<HTMLInputElement>(null);
+
+	/** Returns true when the form fields are valid; otherwise shows errors and focuses the first invalid field. */
+	const validateFields = (): boolean => {
+		const nextErrors = {
+			fullName: fullName.trim().length > 1 ? undefined : "Enter the full name for this order.",
+			street: delivery === "pickup" || address.street.trim().length >= 2 ? undefined : "Enter the delivery address (house, street, area).",
+			city: delivery === "pickup" || address.city.trim().length >= MIN_CITY_CHARS ? undefined : "Enter the delivery city.",
+		};
+		setFieldErrors(nextErrors);
+		const firstInvalid = nextErrors.fullName ? fullNameRef : nextErrors.street ? streetRef : nextErrors.city ? cityRef : null;
+		if (firstInvalid) {
+			firstInvalid.current?.focus();
+			return false;
+		}
+		return true;
+	};
+
+	// InitiateCheckout once per checkout visit (signed-in, non-empty cart).
+	const hasTrackedCheckoutRef = useRef(false);
+	useEffect(() => {
+		if (hasTrackedCheckoutRef.current || !customer?.id || cart.isEmpty) {
+			return;
+		}
+		hasTrackedCheckoutRef.current = true;
+		trackConversion({ name: "initiate_checkout", items: cartLinesToConversionItems(getCartSnapshot().items) });
+	}, [customer?.id, cart.isEmpty]);
 
 	const lookupLoyalty = async () => {
 		try {
@@ -170,7 +217,10 @@ export function Checkout({ customer }: CheckoutProps) {
 	}, [customer?.id]);
 
 	const handlePlaceOrder = async () => {
-		if (!isValid || isPlacing || isReconciling) {
+		if (isPlacing || isReconciling || !validateFields()) {
+			return;
+		}
+		if (!isValid) {
 			return;
 		}
 		setErrorMessage(null);
@@ -203,8 +253,10 @@ export function Checkout({ customer }: CheckoutProps) {
 							? {
 									recipientName: fullName,
 									street: address.street || undefined,
+									area: address.area.trim() || undefined,
 									city: address.city.trim() || undefined,
 									postalCode: address.postalCode.trim() || undefined,
+									phoneNumber: address.recipientPhone.trim() || undefined,
 								}
 							: undefined,
 					items: freshItems.map((line) => ({
@@ -243,6 +295,7 @@ export function Checkout({ customer }: CheckoutProps) {
 				pointsRedeemed?: number;
 			};
 
+			stashPendingPurchase(data.orderNumber, cartLinesToConversionItems(freshItems));
 			cart.clear();
 			const params = new URLSearchParams({
 				order: data.orderNumber,
@@ -291,6 +344,7 @@ export function Checkout({ customer }: CheckoutProps) {
 
 	return (
 		<form
+			noValidate
 			onSubmit={(e) => {
 				e.preventDefault();
 				void handlePlaceOrder();
@@ -306,10 +360,29 @@ export function Checkout({ customer }: CheckoutProps) {
 			<div className="mt-5 grid gap-6 md:mt-8 md:grid-cols-[1fr_360px] lg:grid-cols-[1fr_400px] lg:gap-8">
 				<div className="reveal-stagger space-y-3 md:space-y-4">
 					<div className="reveal">
-						<ContactPanel fullName={fullName} phoneNumber={phoneNumber} onFullName={setFullName} isPlacing={isPlacing} />
+						<ContactPanel
+							fullName={fullName}
+							phoneNumber={phoneNumber}
+							onFullName={setFullName}
+							isPlacing={isPlacing}
+							fullNameError={fieldErrors.fullName}
+							fullNameRef={fullNameRef}
+						/>
 					</div>
 					<div className="reveal">
-						<DeliveryPanel delivery={delivery} onChange={setDelivery} address={address} onAddressChange={setAddress} isPlacing={isPlacing} />
+						<DeliveryPanel
+							delivery={delivery}
+							onChange={setDelivery}
+							address={address}
+							onAddressChange={setAddress}
+							isPlacing={isPlacing}
+							savedAddresses={customer.addresses}
+							selectedSavedAddressId={savedAddressId}
+							onSelectSavedAddress={handleSelectSavedAddress}
+							fieldErrors={fieldErrors}
+							streetRef={streetRef}
+							cityRef={cityRef}
+						/>
 					</div>
 					<div className="reveal">
 						<PaymentPanel payment={payment} onChange={setPayment} isPlacing={isPlacing} totalRupees={totals.totalRupees} paymentSurchargeRupees={totals.paymentSurchargeRupees} />
@@ -334,7 +407,7 @@ export function Checkout({ customer }: CheckoutProps) {
 							payment={payment}
 							delivery={delivery}
 							isPlacing={isPlacing || isReconciling}
-							isValid={isValid && !isReconciling}
+							isValid={canAttemptSubmit && !isReconciling}
 							pointsEarnedOnThisOrder={pointsEarnedOnThisOrder}
 							pointsRedeemed={cappedPointsToUse}
 							errorMessage={errorMessage}

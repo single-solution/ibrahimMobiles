@@ -18,6 +18,8 @@ export interface VariantDraft {
 	/** Force sold out on storefront without changing `quantity`. */
 	forceOutOfStock: boolean;
 	warrantyDays: number | null;
+	/** Optional unit cost for margin reports (admin-only; `null` = not set). */
+	costRupees?: number | null;
 	attributes: Record<string, string>;
 	attributeDisplay?: Record<string, string>;
 	/** Multiple global option values for one attribute on this variant (e.g. 3 colors). */
@@ -67,6 +69,8 @@ export interface ProductValidationOk {
 			quantity: number;
 			forceOutOfStock: boolean;
 			warrantyDays?: number;
+			/** `null` clears a stored cost. */
+			costRupees?: number | null;
 			attributes: VariantAttributesMap;
 			attributeDisplay?: Record<string, string>;
 		}>;

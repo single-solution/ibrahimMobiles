@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 	// One conversation per customer: reuse the existing thread if there is one.
 	const existing = await InquiryModel.findOne({ customerId }).sort({ lastMessageAt: -1 }).lean<InquiryLean>();
 	if (existing) {
-		return created(toThreadLatestPage(existing));
+		return created(await toThreadLatestPage(existing));
 	}
 
 	const customer = await Customer.findById(actor.id).select({ name: 1, phoneNumber: 1 }).lean<{ name: string; phoneNumber: string }>();
@@ -96,7 +96,9 @@ export async function POST(request: Request) {
 			lastMessageAuthor: "assistant",
 			unreadByCustomer: 0,
 			unreadByTeam: 0,
-			messages: [],
+			// New threads keep their messages in the InquiryMessage collection.
+			messageCount: 0,
+			messagesMigratedAt: now,
 		});
 
 		const lean = await InquiryModel.findById(doc._id).lean<InquiryLean>();
@@ -104,14 +106,14 @@ export async function POST(request: Request) {
 			return serverError("Thread vanished after creation.");
 		}
 
-		return created(toThreadLatestPage(lean));
+		return created(await toThreadLatestPage(lean));
 	} catch (error) {
 		// Two concurrent first-opens race past the reuse check; the unique
 		// `customerId` index rejects the loser — fall back to the winner's thread.
 		if (isMongoDuplicateKeyError(error)) {
 			const winner = await InquiryModel.findOne({ customerId }).lean<InquiryLean>();
 			if (winner) {
-				return created(toThreadLatestPage(winner));
+				return created(await toThreadLatestPage(winner));
 			}
 		}
 		logger.error({ error }, "Failed to start customer chat thread");

@@ -6,14 +6,21 @@
  * the catalog hostage. Each such order carries `reservationExpiresAt`; the
  * `/api/cron/expire-orders` job cancels the ones past it through the normal
  * transition pipeline (releasing stock, offer usage and redeemed points).
+ *
+ * Cash-on-delivery orders waiting for staff confirmation
+ * (`awaiting-confirmation`) carry the same deadline, set from the admin
+ * `codConfirmationHours` setting (default 24, 0 = never) — the same cron
+ * cancels unconfirmed COD orders so a no-show customer never locks stock.
  */
 
-import { logger } from "@store/shared";
+import { logger, resolveCodConfirmationHours, UNCONFIRMED_ORDER_STATUSES } from "@store/shared";
 
-import { Order } from "./models";
+import { Order, type OrderStatus } from "./models";
 import { claimOrderStatusTransition } from "./orderStatusClaim";
 import { applyOrderTransition, type OrderTransitionActor } from "./orderTransitions";
 import { fireOrderEventNotifications } from "./orderEventNotifications";
+import type { StockLine } from "./inventory";
+import { dispatchStockAlertsForReleasedStock } from "./stockAlerts";
 
 /** Default hold for an unpaid bank-transfer order. */
 export const DEFAULT_ORDER_RESERVATION_HOURS = 48;
@@ -42,30 +49,49 @@ export function computeReservationExpiresAt(placedAt: Date = new Date()): Date {
 	return new Date(placedAt.getTime() + resolveOrderReservationHours() * MS_PER_HOUR);
 }
 
+/**
+ * Confirmation deadline for a COD order placed at `placedAt`, from the admin
+ * `codConfirmationHours` setting. `undefined` when auto-expiry is off (0).
+ */
+export function computeCodConfirmationExpiresAt(placedAt: Date, codConfirmationHours: number): Date | undefined {
+	const hours = resolveCodConfirmationHours(codConfirmationHours);
+	if (hours <= 0) {
+		return undefined;
+	}
+	return new Date(placedAt.getTime() + hours * MS_PER_HOUR);
+}
+
+const EXPIRY_NOTES: Record<(typeof UNCONFIRMED_ORDER_STATUSES)[number], string> = {
+	"pending-payment": "Cancelled automatically — payment was not received before the reservation expired.",
+	"awaiting-confirmation": "Cancelled automatically — the cash-on-delivery order was not confirmed in time.",
+};
+
 export interface ExpirePendingOrdersResult {
 	scanned: number;
 	cancelled: number;
 	failed: number;
 }
 
-/** Cancel `pending-payment` orders whose reservation has lapsed. */
+/** Cancel unconfirmed (`pending-payment` / `awaiting-confirmation`) orders whose reservation has lapsed. */
 export async function expirePendingPaymentOrders(options: { now?: Date; limit?: number } = {}): Promise<ExpirePendingOrdersResult> {
 	const now = options.now ?? new Date();
 	const limit = options.limit ?? DEFAULT_EXPIRY_BATCH_SIZE;
-	const candidates = await Order.find({ status: "pending-payment", reservationExpiresAt: { $lte: now } })
+	const candidates = await Order.find({ status: { $in: [...UNCONFIRMED_ORDER_STATUSES] }, reservationExpiresAt: { $lte: now } })
 		.sort({ reservationExpiresAt: 1, _id: 1 })
 		.limit(limit)
-		.select("_id")
-		.lean();
+		.select("_id status")
+		.lean<Array<{ _id: unknown; status: OrderStatus }>>();
 
 	const result: ExpirePendingOrdersResult = { scanned: candidates.length, cancelled: 0, failed: 0 };
+	const releasedStock: StockLine[] = [];
 	for (const candidate of candidates) {
 		try {
+			const fromStatus = candidate.status === "awaiting-confirmation" ? "awaiting-confirmation" : "pending-payment";
 			const claimed = await claimOrderStatusTransition({
-				orderId: candidate._id,
-				fromStatuses: ["pending-payment"],
+				orderId: String(candidate._id),
+				fromStatuses: [fromStatus],
 				toStatus: "cancelled",
-				timelineNote: "Cancelled automatically — payment was not received before the reservation expired.",
+				timelineNote: EXPIRY_NOTES[fromStatus],
 				// Re-check the deadline inside the claim so an order staff just
 				// confirmed (or whose hold was extended) is never cancelled.
 				additionalFilter: { reservationExpiresAt: { $lte: now } },
@@ -73,25 +99,28 @@ export async function expirePendingPaymentOrders(options: { now?: Date; limit?: 
 			if (!claimed) {
 				continue;
 			}
-			await applyOrderTransition({
+			const transition = await applyOrderTransition({
 				order: claimed,
-				previousStatus: "pending-payment",
+				previousStatus: fromStatus,
 				nextStatus: "cancelled",
 				actor: SYSTEM_ACTOR,
 			});
+			releasedStock.push(...transition.releasedStock);
 			result.cancelled += 1;
 			await fireOrderEventNotifications({
 				event: "cancelled",
 				order: claimed,
-				previousStatus: "pending-payment",
+				previousStatus: fromStatus,
 				nextStatus: "cancelled",
 			}).catch((error: unknown) => {
 				logger.warn({ error, orderNumber: claimed.orderNumber }, "Expired-order notification failed");
 			});
 		} catch (error) {
 			result.failed += 1;
-			logger.error({ error, orderId: String(candidate._id) }, "Failed to expire pending-payment order");
+			logger.error({ error, orderId: String(candidate._id) }, "Failed to expire unconfirmed order");
 		}
 	}
+	// Back-in-stock alerts for the units the expired holds returned (one pass per product).
+	await dispatchStockAlertsForReleasedStock(releasedStock);
 	return result;
 }

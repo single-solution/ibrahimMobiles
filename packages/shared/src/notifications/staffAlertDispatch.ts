@@ -1,4 +1,5 @@
 import { logger } from "../logger";
+import { maskEmail } from "../mask";
 
 import { sendOutboundEmail } from "./smtpEmail";
 
@@ -11,9 +12,10 @@ export async function dispatchStaffEmailAlerts(input: { recipients: string[]; su
 
 	await Promise.all(
 		unique.map(async (to) => {
-			const sent = await sendOutboundEmail({ to, subject: input.subject, text: input.body });
+			// Failed sends are queued in the notification outbox and retried by cron.
+			const sent = await sendOutboundEmail({ to, subject: input.subject, text: input.body, queueOnFailure: true, kind: "staff-alert" });
 			if (!sent) {
-				logger.warn({ to, ...input.context }, "Staff email alert skipped or failed");
+				logger.warn({ to: maskEmail(to), ...input.context }, "Staff email alert skipped or failed");
 			}
 		}),
 	);

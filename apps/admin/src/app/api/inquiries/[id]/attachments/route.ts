@@ -23,7 +23,7 @@
  * All content is sniffed against magic bytes before it is trusted.
  */
 
-import { Inquiry, connectDB } from "@store/db";
+import { Inquiry, appendInquiryMessage, connectDB } from "@store/db";
 import {
 	assertContentTypeMatches,
 	badRequest,
@@ -293,19 +293,17 @@ async function appendAttachmentMessage(existing: InquiryLean, actor: VerifiedUse
 	const isImage = attachment.kind === "image";
 	const previewBody = body || (attachment.kind === "image" ? "(image)" : `(${attachment.filename})`);
 
-	await Inquiry.updateOne(
-		{ _id: existing._id },
+	await appendInquiryMessage(
+		existing,
 		{
-			$push: {
-				messages: {
-					author: "agent",
-					authorName: actor.name,
-					authorUserId: actor.id,
-					body: body || (isImage ? "📷" : "📎"),
-					attachments: [attachment],
-					createdAt: now,
-				},
-			},
+			author: "agent",
+			authorName: actor.name,
+			authorUserId: actor.id,
+			body: body || (isImage ? "📷" : "📎"),
+			attachments: [attachment],
+			createdAt: now,
+		},
+		{
 			$set: {
 				lastMessageAt: now,
 				lastMessagePreview: previewBody.slice(0, MSG_PREVIEW_MAX_LENGTH),
@@ -331,5 +329,5 @@ async function appendAttachmentMessage(existing: InquiryLean, actor: VerifiedUse
 		resourceLabel: label,
 		detail: "Sent attachment",
 	});
-	return created(toInquiryLatestPage(refreshed));
+	return created(await toInquiryLatestPage(refreshed));
 }

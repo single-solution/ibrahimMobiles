@@ -5,10 +5,11 @@ import type { OrderPaymentMethod } from "../checkout/paymentInstructions";
 
 import { dispatchStaffEmailAlerts } from "./staffAlertDispatch";
 
-export type OrderNotifyEvent = "placed" | "status_changed" | "payment_confirmed" | "cancelled";
+export type OrderNotifyEvent = "placed" | "status_changed" | "payment_confirmed" | "cancelled" | "payment_proof";
 
 const STATUS_LABELS: Record<string, string> = {
 	"pending-payment": "Pending payment",
+	"awaiting-confirmation": "Awaiting COD confirmation",
 	confirmed: "Confirmed",
 	packed: "Packed",
 	dispatched: "Dispatched",
@@ -31,6 +32,8 @@ export interface OrderEventNotifyInput {
 	siteName: string;
 	adminSiteUrl?: string;
 	staffEmails: string[];
+	/** Extra line for the staff email, e.g. the customer's transfer reference. */
+	note?: string;
 }
 
 function statusLabel(status: string): string {
@@ -45,6 +48,8 @@ function eventHeadline(input: OrderEventNotifyInput): string {
 			return `Payment received · ${input.orderNumber}`;
 		case "cancelled":
 			return `Order cancelled · ${input.orderNumber}`;
+		case "payment_proof":
+			return `Payment proof uploaded · ${input.orderNumber}`;
 		case "status_changed":
 			return `Order ${input.orderNumber} → ${statusLabel(input.nextStatus)}`;
 		default:
@@ -65,6 +70,7 @@ function buildStaffBody(input: OrderEventNotifyInput): string {
 		`Status: ${statusLabel(input.nextStatus)}`,
 		`Payment: ${paymentLabel}`,
 		`Total: ${formatPrice(input.totalRupees)}`,
+		input.note ? input.note : "",
 		"",
 		`Customer: ${input.customerName || "Customer"}`,
 		input.customerPhone ? `Phone: ${input.customerPhone}` : "",

@@ -1,10 +1,11 @@
-import { STORE_TIME_ZONE } from "@store/shared";
+import { ORDER_NET_REVENUE_EXPR, revenueStatusMatch, STORE_TIME_ZONE } from "@store/shared";
 
 import { toInquiryResponse, type InquiryLean } from "@/lib/serializers/inquiry";
 import type { AdminInquiry } from "@/types/models";
-import { connectDB, Customer, getStoreSettings, Inquiry, LoyaltyAccount, Order, Product, SIGNED_IN_INQUIRY_FILTER } from "@store/db";
+import { connectDB, Customer, Inquiry, LoyaltyAccount, Order, SIGNED_IN_INQUIRY_FILTER } from "@store/db";
 
 import { changePercent, aggregateOrderRange, type DailyRevenueRow, type OrderStatusBucket } from "./dashboardAggregations";
+import { DEFAULT_LOW_STOCK_THRESHOLD, loadVariantStockSummary, resolveLowStockThreshold } from "./inventoryStats";
 import { addStoreDays, addStoreMonths, DAYS_PER_WEEK, startOfDay, startOfMonth, startOfWeek, toStoreDateKey } from "./dashboardDateBounds";
 
 export interface DashboardKpis {
@@ -44,7 +45,7 @@ export interface DashboardKpis {
 	};
 }
 
-const PENDING_STATUSES: readonly string[] = ["pending-payment"];
+const PENDING_STATUSES: readonly string[] = ["pending-payment", "awaiting-confirmation"];
 const CONFIRMED_STATUSES: readonly string[] = ["confirmed"];
 const DISPATCHED_STATUSES: readonly string[] = ["dispatched"];
 
@@ -53,24 +54,11 @@ const DAILY_SERIES_DAYS = 30;
 /** How many of the most recent inquiries to surface in the dashboard sidebar. */
 const RECENT_INQUIRIES_LIMIT = 8;
 /**
- * Default low-stock alert threshold used when admin settings haven't been
- * loaded yet (or when a deploy boots before any setting has been saved).
- * The runtime value is `StoreSettings.lowStockThreshold` — the constant is
- * kept exported so unit tests and skeleton hints have a stable fallback.
+ * Default low-stock alert threshold used when admin settings can't be read.
+ * The runtime value is `StoreSettings.lowStockThreshold` — kept exported so
+ * skeleton hints and Shop Health have a stable fallback.
  */
-export const LOW_STOCK_VARIANT_THRESHOLD = 2;
-
-async function resolveLowStockThreshold(): Promise<number> {
-	try {
-		const settings = await getStoreSettings();
-		if (Number.isFinite(settings?.lowStockThreshold) && (settings?.lowStockThreshold ?? -1) >= 0) {
-			return Math.floor(settings!.lowStockThreshold);
-		}
-	} catch {
-		// Best-effort — never let a settings hiccup take down the dashboard.
-	}
-	return LOW_STOCK_VARIANT_THRESHOLD;
-}
+export const LOW_STOCK_VARIANT_THRESHOLD = DEFAULT_LOW_STOCK_THRESHOLD;
 
 export async function loadDashboardKpis(): Promise<DashboardKpis> {
 	await connectDB();
@@ -95,7 +83,7 @@ export async function loadDashboardKpis(): Promise<DashboardKpis> {
 		lastMonthAgg,
 		statusBuckets,
 		moneyBackThisMonth,
-		productAgg,
+		stockSummary,
 		openInquiries,
 		openInquiriesLastWeek,
 		customerCount,
@@ -112,63 +100,7 @@ export async function loadDashboardKpis(): Promise<DashboardKpis> {
 		aggregateOrderRange(lastMonthStart, monthStart),
 		Order.aggregate<OrderStatusBucket>([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
 		Order.countDocuments({ status: "refunded", placedAt: { $gte: monthStart } }),
-		Product.aggregate<{
-			_id: null;
-			modelsListed: number;
-			unitsInStock: number;
-			lowStockVariants: number;
-		}>([
-			{ $match: { isArchived: { $ne: true } } },
-			{
-				$project: {
-					variantsActive: {
-						$filter: {
-							input: "$variants",
-							as: "variant",
-							cond: { $ne: ["$$variant.isArchived", true] },
-						},
-					},
-				},
-			},
-			{
-				$project: {
-					modelCount: { $literal: 1 },
-					inStock: {
-						$size: {
-							$filter: {
-								input: "$variantsActive",
-								as: "variant",
-								cond: { $eq: ["$$variant.isInStock", true] },
-							},
-						},
-					},
-					lowStock: {
-						$size: {
-							$filter: {
-								input: "$variantsActive",
-								as: "variant",
-								cond: {
-									$and: [
-										{ $eq: ["$$variant.isInStock", true] },
-										{
-											$lte: [{ $ifNull: ["$$variant.stockCount", 0] }, lowStockThreshold],
-										},
-									],
-								},
-							},
-						},
-					},
-				},
-			},
-			{
-				$group: {
-					_id: null,
-					modelsListed: { $sum: "$modelCount" },
-					unitsInStock: { $sum: "$inStock" },
-					lowStockVariants: { $sum: "$lowStock" },
-				},
-			},
-		]),
+		loadVariantStockSummary(lowStockThreshold),
 		Inquiry.countDocuments({
 			...SIGNED_IN_INQUIRY_FILTER,
 			status: { $in: ["open", "awaiting-customer"] },
@@ -183,7 +115,7 @@ export async function loadDashboardKpis(): Promise<DashboardKpis> {
 		LoyaltyAccount.countDocuments({}),
 		LoyaltyAccount.countDocuments({ createdAt: { $lt: monthStart } }),
 		Order.aggregate<{ _id: null; units: number }>([
-			{ $match: { placedAt: { $gte: monthStart } } },
+			{ $match: { ...revenueStatusMatch(), placedAt: { $gte: monthStart } } },
 			{ $unwind: "$items" },
 			{
 				$group: {
@@ -201,12 +133,7 @@ export async function loadDashboardKpis(): Promise<DashboardKpis> {
 
 	const sumStatuses = (statuses: readonly string[]) => statuses.reduce((total, status) => total + (statusMap.get(status) ?? 0), 0);
 
-	const productStats = productAgg[0] ?? {
-		_id: null,
-		modelsListed: 0,
-		unitsInStock: 0,
-		lowStockVariants: 0,
-	};
+	const productStats = stockSummary;
 
 	return {
 		ordersToday: todayAgg.count,
@@ -259,13 +186,13 @@ export async function loadDashboardDailyRevenue(): Promise<{ date: string; rupee
 	const dailySeriesStart = addStoreDays(todayStart, -(DAILY_SERIES_DAYS - 1));
 
 	const dailyRevenueRows = await Order.aggregate<DailyRevenueRow>([
-		{ $match: { placedAt: { $gte: dailySeriesStart } } },
+		{ $match: { ...revenueStatusMatch(), placedAt: { $gte: dailySeriesStart } } },
 		{
 			$group: {
 				_id: {
 					$dateToString: { date: "$placedAt", format: "%Y-%m-%d", timezone: STORE_TIME_ZONE },
 				},
-				rupees: { $sum: "$totals.totalRupees" },
+				rupees: { $sum: ORDER_NET_REVENUE_EXPR },
 			},
 		},
 		{ $sort: { _id: 1 } },
@@ -287,6 +214,7 @@ export async function loadDashboardDailyRevenue(): Promise<{ date: string; rupee
  */
 export async function loadDashboardRecentInquiries(): Promise<AdminInquiry[]> {
 	await connectDB();
-	const docs = await Inquiry.find(SIGNED_IN_INQUIRY_FILTER).sort({ lastMessageAt: -1 }).limit(RECENT_INQUIRIES_LIMIT).lean<InquiryLean[]>();
+	// Summaries only — skip the legacy embedded `messages` array.
+	const docs = await Inquiry.find(SIGNED_IN_INQUIRY_FILTER).select({ messages: 0 }).sort({ lastMessageAt: -1 }).limit(RECENT_INQUIRIES_LIMIT).lean<InquiryLean[]>();
 	return docs.map((doc) => toInquiryResponse(doc));
 }

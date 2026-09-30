@@ -13,9 +13,14 @@
  *   - **Customer identity comes from the session.** The client can submit a
  *     display name/address, but never chooses the customer record. The
  *     profile is only updated once the order has been placed.
- *   - **Unpaid orders don't hold stock forever.** Bank-transfer orders get a
- *     `reservationExpiresAt` (see `/api/cron/expire-orders`) and a customer
- *     can have at most `MAX_OPEN_PENDING_PAYMENT_ORDERS` unpaid at once.
+ *   - **Unconfirmed orders don't hold stock forever.** Bank-transfer orders
+ *     (and COD orders with an advance) get a `reservationExpiresAt`; plain COD
+ *     orders start `awaiting-confirmation` with a `codConfirmationHours`
+ *     deadline (see `/api/cron/expire-orders`). A customer can hold at most
+ *     `MAX_OPEN_UNCONFIRMED_ORDERS` of either kind at once.
+ *   - **COD safety.** Blocked customers can't order; COD respects the
+ *     `codMaxOrderRupees` cap and the optional advance / repeat-RTO rules
+ *     (`resolveCodCheckout` in `@store/shared`).
  *   - **Body & rate limits.** parseBody enforces a fixed body cap;
  *     enforcePublicRateLimit caps placements per signed-in customer within the
  *     short-burst window (see SHORT_BURST_WINDOW_MS).
@@ -45,11 +50,14 @@ import {
 	badRequest,
 	conflict,
 	created,
+	forbidden,
 	getPaymentMethods,
+	hasBankTransferDetailsConfigured,
 	isValidationError,
 	logger,
 	orderPaymentToCheckoutId,
 	parseBody,
+	resolveCodCheckout,
 	serverError,
 	SHORT_BURST_WINDOW_MS,
 	toActiveOffer,
@@ -62,14 +70,14 @@ import { enforceSameOrigin } from "@/lib/api/sameOrigin";
 import { applyCatalogVisibility, resolveCatalogVisibility } from "@/lib/core/queries";
 import { scheduleOrderPlacedNotifications, scheduleSoldOutCatalogRefresh } from "@/lib/orders/notifications";
 import {
-	countOpenPendingPaymentOrders,
+	countOpenUnconfirmedOrders,
 	findOrderByIdempotencyKey,
-	initialStatusFor,
 	placeOrder,
 	PlacementRejected,
 	syncCustomerProfileAfterOrder,
 	type ExistingOrderSummary,
 } from "@/lib/orders/placement";
+import { loadGradeLabelsForItems } from "@/lib/orders/gradeLabels";
 import { priceOrder } from "@/lib/orders/pricing";
 import { resolveOrderItems, type CatalogProduct } from "@/lib/orders/resolveItems";
 import {
@@ -91,8 +99,8 @@ import { getVerifiedCustomer } from "@/lib/server/customerSession";
 
 /** Max order placements per IP+phone per `SHORT_BURST_WINDOW_MS`. */
 const MAX_ORDERS_PER_WINDOW = 5;
-/** Max unpaid (`pending-payment`) orders one customer may hold at once — each one reserves stock. */
-const MAX_OPEN_PENDING_PAYMENT_ORDERS = 3;
+/** Max unconfirmed (`pending-payment` + `awaiting-confirmation`) orders one customer may hold at once — each one reserves stock. */
+const MAX_OPEN_UNCONFIRMED_ORDERS = 3;
 
 function existingOrderResponse(order: ExistingOrderSummary) {
 	return created({
@@ -165,6 +173,11 @@ export async function POST(request: Request) {
 	if (!existingCustomer) {
 		return unauthorized();
 	}
+	if (existingCustomer.isBlocked) {
+		const { whatsappNumber } = await getStoreSettings();
+		const contact = whatsappNumber ? ` on WhatsApp at +${whatsappNumber}` : " on WhatsApp";
+		return forbidden(`We can't accept online orders from this account right now. Please message us${contact} and we'll help you place your order.`);
+	}
 
 	const customerNameInput = typeof body.customer?.name === "string" && body.customer.name.trim().length > 0 ? body.customer.name : existingCustomer.name;
 	const nameResult = validateString(customerNameInput, {
@@ -222,11 +235,9 @@ export async function POST(request: Request) {
 		return badRequest("This payment method is not available right now.");
 	}
 
-	if (payment === "bank-transfer") {
-		const openPendingOrders = await countOpenPendingPaymentOrders(existingCustomer._id);
-		if (openPendingOrders >= MAX_OPEN_PENDING_PAYMENT_ORDERS) {
-			return conflict(`You already have ${openPendingOrders} orders waiting for payment. Complete or cancel one from your account before placing another.`);
-		}
+	const openUnconfirmedOrders = await countOpenUnconfirmedOrders(existingCustomer._id);
+	if (openUnconfirmedOrders >= MAX_OPEN_UNCONFIRMED_ORDERS) {
+		return conflict(`You already have ${openUnconfirmedOrders} orders waiting for payment or confirmation. Complete or cancel one from your account before placing another.`);
 	}
 
 	const pointsRedeemed = parseRedeemPoints(body.loyalty?.redeemPoints);
@@ -256,6 +267,20 @@ export async function POST(request: Request) {
 		return badRequest(pricing.error);
 	}
 
+	let codAdvanceRupees = 0;
+	if (payment === "cod") {
+		const codDecision = resolveCodCheckout({
+			totalRupees: pricing.totals.totalRupees,
+			settings,
+			returnToOriginCount: existingCustomer.returnToOriginCount,
+			canCollectAdvance: hasBankTransferDetailsConfigured(settings),
+		});
+		if (!codDecision.ok) {
+			return conflict(codDecision.message);
+		}
+		codAdvanceRupees = codDecision.advanceRupees;
+	}
+
 	let placedOrder;
 	try {
 		placedOrder = await placeOrder({
@@ -267,6 +292,9 @@ export async function POST(request: Request) {
 			address,
 			pricing,
 			idempotencyKey,
+			gradeLabels: await loadGradeLabelsForItems(resolvedItems),
+			codAdvanceRupees,
+			codConfirmationHours: settings.codConfirmationHours,
 		});
 	} catch (error) {
 		if (error instanceof PlacementRejected) {
@@ -293,7 +321,7 @@ export async function POST(request: Request) {
 		addresses: address ? mergeCheckoutAddress(existingCustomer.addresses ?? [], address) : undefined,
 	});
 
-	scheduleOrderPlacedNotifications(placedOrder, initialStatusFor(payment));
+	scheduleOrderPlacedNotifications(placedOrder, placedOrder.status);
 	scheduleSoldOutCatalogRefresh(placedOrder);
 
 	return created({
@@ -302,6 +330,7 @@ export async function POST(request: Request) {
 		totalRupees: pricing.totals.totalRupees,
 		pointsEarned: pricing.pointsEarned,
 		pointsRedeemed: pricing.pointsRedeemed,
+		...(codAdvanceRupees > 0 ? { codAdvanceRupees } : {}),
 		...(pricing.droppedOfferLocks.length > 0 ? { droppedOfferLocks: pricing.droppedOfferLocks } : {}),
 	});
 }

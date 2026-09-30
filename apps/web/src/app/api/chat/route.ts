@@ -80,6 +80,7 @@ export async function GET(request: Request) {
 	if (customer) {
 		await claimGuestThreadsFromCookie(customer.id);
 		const docs = await InquiryModel.find({ customerId: new Types.ObjectId(customer.id) })
+			.select({ messages: 0 })
 			.sort({ lastMessageAt: -1 })
 			.limit(30)
 			.lean<InquiryLean[]>();
@@ -111,6 +112,7 @@ export async function GET(request: Request) {
 	}
 
 	const docs = await InquiryModel.find(filters.length === 1 ? filters[0] : { $or: filters })
+		.select({ messages: 0 })
 		.sort({ lastMessageAt: -1 })
 		.limit(30)
 		.lean<InquiryLean[]>();

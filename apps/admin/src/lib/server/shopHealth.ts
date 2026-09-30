@@ -138,9 +138,9 @@ async function loadProductHealth(lowStockThreshold: number): Promise<ProductHeal
 				],
 				// Featured but archived — surfaces on home but can't be opened.
 				productsArchivedButFeatured: [{ $match: { isFeatured: true, isArchived: true } }, { $count: "n" }],
-				// Variant-level stock counts. Source of truth is `variants.quantity`
-				// — see `apps/web/src/lib/productSummary.ts`. Out-of-stock = quantity
-				// ≤ 0; low-stock = 0 < quantity ≤ threshold.
+				// Variant-level stock counts — same definition as `inventoryStock.ts`:
+				// out-of-stock = forced sold out or quantity ≤ 0; low-stock = sellable
+				// and 0 < quantity ≤ threshold.
 				stockBuckets: [
 					{ $match: { isActive: true, isArchived: { $ne: true } } },
 					{ $unwind: "$variants" },
@@ -149,7 +149,7 @@ async function loadProductHealth(lowStockThreshold: number): Promise<ProductHeal
 							_id: null,
 							variantsOutOfStock: {
 								$sum: {
-									$cond: [{ $lte: [{ $ifNull: ["$variants.quantity", 0] }, 0] }, 1, 0],
+									$cond: [{ $or: [{ $eq: ["$variants.forceOutOfStock", true] }, { $lte: [{ $ifNull: ["$variants.quantity", 0] }, 0] }] }, 1, 0],
 								},
 							},
 							variantsLowStock: {
@@ -157,6 +157,7 @@ async function loadProductHealth(lowStockThreshold: number): Promise<ProductHeal
 									$cond: [
 										{
 											$and: [
+												{ $ne: ["$variants.forceOutOfStock", true] },
 												{ $gt: [{ $ifNull: ["$variants.quantity", 0] }, 0] },
 												{
 													$lte: [{ $ifNull: ["$variants.quantity", 0] }, lowStockThreshold],

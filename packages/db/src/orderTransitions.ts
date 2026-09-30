@@ -22,10 +22,10 @@
 
 import mongoose, { type Types } from "mongoose";
 
-import { logger } from "@store/shared";
+import { isUnconfirmedOrderStatus, logger } from "@store/shared";
 
-import { LoyaltyAccount, Order, type OrderDoc, type OrderStatus } from "./models";
-import { releaseStock } from "./inventory";
+import { Customer, LoyaltyAccount, Order, type OrderDoc, type OrderStatus } from "./models";
+import { releaseStock, type StockLine } from "./inventory";
 import { releaseOfferUsageForOrder } from "./offerUsage";
 
 const STOCK_RELEASE_STATUSES: OrderStatus[] = ["cancelled", "refunded", "returned"];
@@ -56,12 +56,21 @@ interface TransitionOptions {
 	actor: OrderTransitionActor;
 }
 
-export async function applyOrderTransition(options: TransitionOptions): Promise<void> {
+export interface OrderTransitionResult {
+	/**
+	 * Lines this transition put back into variant stock (empty when nothing
+	 * was released). Pass them to `dispatchStockAlertsForReleasedStock` from
+	 * `after()` / the end of a cron batch so back-in-stock alerts go out.
+	 */
+	releasedStock: StockLine[];
+}
+
+export async function applyOrderTransition(options: TransitionOptions): Promise<OrderTransitionResult> {
 	const { order, previousStatus, nextStatus, actor } = options;
 	if (previousStatus === nextStatus) {
-		return;
+		return { releasedStock: [] };
 	}
-	await applySideEffectsForStatus(order, nextStatus, actor);
+	return applySideEffectsForStatus(order, nextStatus, actor);
 }
 
 /**
@@ -72,12 +81,12 @@ export async function applyOrderTransition(options: TransitionOptions): Promise<
  * reverse any earned points). Safe to call on already-cancelled/refunded
  * orders: every step is idempotent.
  */
-export async function applyOrderDeletionSideEffects(options: { order: OrderDoc; actor: OrderTransitionActor }): Promise<void> {
+export async function applyOrderDeletionSideEffects(options: { order: OrderDoc; actor: OrderTransitionActor }): Promise<OrderTransitionResult> {
 	const { order, actor } = options;
 	if (FULFILLED_STATUSES.includes(order.status) || hasBeenDelivered(order)) {
-		return;
+		return { releasedStock: [] };
 	}
-	await applySideEffectsForStatus(order, "cancelled", actor);
+	return applySideEffectsForStatus(order, "cancelled", actor);
 }
 
 /**
@@ -108,8 +117,9 @@ export async function releaseReservedInventoryForAllOrders(): Promise<number> {
 	return released;
 }
 
-async function applySideEffectsForStatus(order: OrderDoc, nextStatus: OrderStatus, actor: OrderTransitionActor) {
-	if (nextStatus !== "pending-payment" && order.reservationExpiresAt) {
+async function applySideEffectsForStatus(order: OrderDoc, nextStatus: OrderStatus, actor: OrderTransitionActor): Promise<OrderTransitionResult> {
+	let releasedStock: StockLine[] = [];
+	if (!isUnconfirmedOrderStatus(nextStatus) && order.reservationExpiresAt) {
 		await Order.updateOne({ _id: order._id }, { $unset: { reservationExpiresAt: "" } }).catch((error: unknown) => {
 			logger.warn({ error, orderNumber: order.orderNumber }, "Failed to clear reservation expiry");
 		});
@@ -120,7 +130,7 @@ async function applySideEffectsForStatus(order: OrderDoc, nextStatus: OrderStatu
 		await consumeReservedInventory(order);
 	}
 	if (STOCK_RELEASE_STATUSES.includes(nextStatus)) {
-		await releaseStockForOrder(order, nextStatus);
+		releasedStock = await releaseStockForOrder(order, nextStatus);
 	}
 	if (OFFER_USAGE_RELEASE_STATUSES.includes(nextStatus)) {
 		await releaseOfferUsageForOrder(order._id);
@@ -133,6 +143,30 @@ async function applySideEffectsForStatus(order: OrderDoc, nextStatus: OrderStatu
 	}
 	if (REDEEM_REFUND_STATUSES.includes(nextStatus)) {
 		await refundRedeemedPoints(order, nextStatus, actor);
+	}
+	if (nextStatus === "returned" && order.returnReason === "rto") {
+		await countReturnToOrigin(order);
+	}
+	return { releasedStock };
+}
+
+/**
+ * Return-to-origin: the parcel came back undelivered. Bump the customer's
+ * `returnToOriginCount` exactly once per order (claimed via `rtoCounted`) —
+ * it drives the admin RTO flag and the optional "require COD advance" rule.
+ */
+async function countReturnToOrigin(order: OrderDoc) {
+	const claimed = await Order.findOneAndUpdate({ _id: order._id, returnReason: "rto", rtoCounted: { $ne: true } }, { $set: { rtoCounted: true } }).lean();
+	if (!claimed) {
+		return;
+	}
+	order.rtoCounted = true;
+	try {
+		await Customer.updateOne({ _id: order.customerId }, { $inc: { returnToOriginCount: 1 } });
+	} catch (error) {
+		await Order.updateOne({ _id: order._id }, { $unset: { rtoCounted: "" } }).catch(() => undefined);
+		order.rtoCounted = undefined;
+		logger.error({ error, orderNumber: order.orderNumber }, "Failed to count return-to-origin for customer");
 	}
 }
 
@@ -152,26 +186,26 @@ async function consumeReservedInventory(order: OrderDoc) {
 	}
 }
 
-async function releaseStockForOrder(order: OrderDoc, nextStatus: OrderStatus) {
+async function releaseStockForOrder(order: OrderDoc, nextStatus: OrderStatus): Promise<StockLine[]> {
 	const claimed = await Order.findOneAndUpdate({ _id: order._id, inventoryReserved: true }, { $set: { inventoryReserved: false } }).lean();
 	if (!claimed) {
-		return;
+		return [];
 	}
 	order.inventoryReserved = false;
 
 	// Legacy delivered orders may still carry `inventoryReserved: true` — the
 	// flag is cleared above, but sold/returned goods are never auto-restocked.
 	if (nextStatus === "returned" || hasBeenDelivered(claimed as unknown as OrderDoc)) {
-		return;
+		return [];
 	}
 
-	await releaseStock(
-		order.items.map((line) => ({
-			productId: line.productId,
-			variantId: line.variantId,
-			quantity: line.quantity,
-		})),
-	);
+	const lines: StockLine[] = order.items.map((line) => ({
+		productId: line.productId,
+		variantId: line.variantId,
+		quantity: line.quantity,
+	}));
+	await releaseStock(lines);
+	return lines;
 }
 
 async function creditEarnedPoints(order: OrderDoc, actor: OrderTransitionActor) {

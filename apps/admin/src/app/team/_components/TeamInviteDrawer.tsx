@@ -8,14 +8,14 @@ import { SelectField } from "@/components/forms/SelectField";
 import { Switch } from "@/components/forms/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api";
-import { FIELD_LIMITS, STORE_PHONE_EXAMPLE } from "@store/shared";
+import { FIELD_LIMITS, STORE_PHONE_EXAMPLE, NEW_PASSWORD_MIN_CHARS } from "@store/shared";
 import { ROLE_OPTIONS, ROLE_TAGLINE, ROLE_LABEL } from "@/lib/roleCatalog";
 import type { AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 
 const EMAIL_MAX_CHARS = 320;
 const PASSWORD_MAX_CHARS = 128;
-const PASSWORD_MIN_CHARS = 8;
+const PASSWORD_MIN_CHARS = NEW_PASSWORD_MIN_CHARS;
 const TEAM_NAME_MAX_CHARS = FIELD_LIMITS.shortText;
 
 interface TeamInviteDrawerProps {
@@ -143,7 +143,7 @@ export function TeamInviteDrawer({ isOpen, isCurrentUserSuperAdmin, onClose, onC
 					required
 					minLength={PASSWORD_MIN_CHARS}
 					maxLength={PASSWORD_MAX_CHARS}
-					placeholder="At least 8 characters"
+					placeholder={`At least ${PASSWORD_MIN_CHARS} characters`}
 					autoComplete="new-password"
 					hint="Share this securely. Must be 8+ chars with at least one letter and one number."
 				/>

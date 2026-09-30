@@ -9,10 +9,15 @@ import { VideoUpload } from "@/components/shared/uploads/VideoUpload";
 import { useToast } from "@/components/ui/Toast";
 import { WorkspaceDetailHeader } from "@/components/shared/workspaceUi";
 import { apiFetch } from "@/lib/api";
-import { getPaymentMethodLabel, isLoyaltyEarnCredited, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { formatStoreDateTime, getPaymentMethodLabel, isLoyaltyEarnCredited, toInternationalDigits } from "@store/shared";
 import { Button, ButtonLink } from "@store/ui";
-import type { AdminOrder, AdminOrderEditPayload, AdminActivityEntry } from "@/types/models";
+import type { AdminOrder, AdminOrderEditPayload, AdminActivityEntry, AdminCustomerRisk } from "@/types/models";
+import { CustomerRiskBadges } from "@/components/shared/CustomerRiskBadges";
+import { useAdminPermissions } from "@/lib/permissionsContext";
+import { OrderPaymentsSection, RefundStateBadge, type PaymentPrefill } from "./OrderPaymentsSection";
+import { OrderReturnReasonDialog, type OrderReturnReasonChoice } from "./OrderReturnReasonDialog";
 import { OrderEditModal } from "./OrderEditModal";
+import { OrderFulfilmentSection } from "./OrderFulfilmentSection";
 import { BankTransferConfirmPanel } from "./BankTransferConfirmPanel";
 import { OrderActivityTimeline, OrderLineItemsSection } from "./OrderDetailSections";
 import { OrderStatusStepper } from "./OrderStatusStepper";
@@ -32,6 +37,12 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 	const [isSavingEdit, setIsSavingEdit] = useState(false);
 
 	const [confirmCancel, setConfirmCancel] = useState(false);
+	const [customerRisk, setCustomerRisk] = useState<AdminCustomerRisk | undefined>(undefined);
+	const [paymentPrefill, setPaymentPrefill] = useState<PaymentPrefill | null>(null);
+	const [isReturnReasonOpen, setIsReturnReasonOpen] = useState(false);
+	const { can } = useAdminPermissions();
+	const canRecordPayment = can("payments_record");
+	const canRefund = can("order_refund");
 
 	const reloadActivity = useCallback(async (id: string) => {
 		try {
@@ -52,6 +63,7 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 				]);
 				if (cancelled) return;
 				setOrder(fetchedOrder);
+				setCustomerRisk(fetchedOrder?.customerRisk);
 				setActivity(fetchedActivity?.items ?? []);
 				setStatus(fetchedOrder?.status ?? "");
 				setDispatchVideoUrl(fetchedOrder?.dispatchVideoUrl ?? "");
@@ -67,8 +79,12 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 		};
 	}, [orderId, onBack, toast]);
 
-	async function handleStatusChange(newStatus: string) {
+	async function handleStatusChange(newStatus: string, returnReason?: OrderReturnReasonChoice) {
 		if (!order) return;
+		if (newStatus === "returned" && !returnReason) {
+			setIsReturnReasonOpen(true);
+			return;
+		}
 		if (newStatus === "packed" && !dispatchVideoUrl.trim()) {
 			setStatus("packed");
 			toast.info("Please enter a dispatch video URL below to complete packing.");
@@ -82,7 +98,7 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 		try {
 			const updated = await apiFetch<AdminOrder>(`/api/orders/${order.id}`, {
 				method: "PUT",
-				json: { status: newStatus },
+				json: { status: newStatus, ...(returnReason ? { returnReason } : {}) },
 			});
 			setOrder(updated);
 			void reloadActivity(order.id);
@@ -157,8 +173,13 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 				onBack={onBack}
 				backLabel="Back to orders"
 				title={order.orderNumber}
-				subtitle={`${new Date(order.placedAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })} · ${getPaymentMethodLabel(order.payment)} · ${order.delivery}`}
-				badge={<StatusPill tone={STATUS_TONE[order.status] ?? "neutral"}>{STATUS_LABELS[order.status] ?? order.status}</StatusPill>}
+				subtitle={`${formatStoreDateTime(order.placedAt)} · ${getPaymentMethodLabel(order.payment)} · ${order.delivery}`}
+				badge={
+					<span className="inline-flex flex-wrap items-center gap-1">
+						<StatusPill tone={STATUS_TONE[order.status] ?? "neutral"}>{STATUS_LABELS[order.status] ?? order.status}</StatusPill>
+						<RefundStateBadge order={order} />
+					</span>
+				}
 			/>
 
 			<div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-5">
@@ -178,8 +199,38 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 						)}
 					</section>
 
-					{order.payment === "bank-transfer" && order.status === "pending-payment" ? (
-						<BankTransferConfirmPanel orderNumber={order.orderNumber} totalRupees={order.totals.totalRupees} bankTransferDetails={order.bankTransferDetails} />
+					{order.status === "pending-payment" && (order.payment === "bank-transfer" || (order.payment === "cod" && (order.codAdvanceRupees ?? 0) > 0)) ? (
+						<BankTransferConfirmPanel
+							orderNumber={order.orderNumber}
+							totalRupees={order.payment === "cod" ? (order.codAdvanceRupees ?? 0) : Math.max(0, order.totals.totalRupees - (order.money?.paidRupees ?? 0))}
+							bankTransferDetails={order.bankTransferDetails}
+							title={order.payment === "cod" ? "Awaiting COD advance" : undefined}
+							paymentProof={order.paymentProof}
+							onRecordPayment={
+								canRecordPayment && canUpdate
+									? () =>
+											setPaymentPrefill({
+												amount: order.payment === "cod" ? (order.codAdvanceRupees ?? 0) : Math.max(0, order.totals.totalRupees - (order.money?.paidRupees ?? 0)),
+												method: "bank-transfer",
+												reference: order.paymentProof?.reference,
+												proofUrl: order.paymentProof?.url,
+												note: order.payment === "cod" ? "COD advance" : undefined,
+												confirmOrder: true,
+												title: order.payment === "cod" ? "Record COD advance" : "Record bank transfer",
+											})
+									: undefined
+							}
+						/>
+					) : null}
+
+					{order.status === "awaiting-confirmation" ? (
+						<section className="rounded-[var(--radius-md)] border border-[var(--color-warn-200)] bg-[var(--color-warn-50)] p-4 text-sm">
+							<p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-warn-800)]">Cash on delivery · confirm with customer</p>
+							<p className="mt-1 text-[13px] text-[var(--color-ink-700)]">
+								Call or WhatsApp the customer to confirm the order and address, then move it to Confirmed. Unconfirmed COD orders are cancelled automatically after the confirmation
+								window (Settings → Payments → COD safety).
+							</p>
+						</section>
 					) : null}
 
 					<section className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4 sm:grid-cols-2 relative">
@@ -192,7 +243,10 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 						</div>
 						<div>
 							<p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]">Customer</p>
-							<p className="mt-1 text-sm font-semibold text-[var(--color-ink-900)]">{order.customer.name}</p>
+							<p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-[var(--color-ink-900)]">
+								{order.customer.name}
+								<CustomerRiskBadges risk={customerRisk} />
+							</p>
 							<p className="text-xs text-[var(--color-ink-600)]">
 								{[order.customer.city, order.customer.phoneNumber].filter((part) => part && part.trim() !== LEGACY_CITY_PLACEHOLDER).join(" · ")}
 							</p>
@@ -222,6 +276,29 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 
 					<OrderLineItemsSection order={order} />
 
+					<OrderFulfilmentSection
+						order={order}
+						canUpdate={canUpdate}
+						onUpdated={(updated) => {
+							setOrder(updated);
+							void reloadActivity(updated.id);
+						}}
+					/>
+
+					<OrderPaymentsSection
+						order={order}
+						canRecordPayment={canRecordPayment && canUpdate}
+						canRefund={canRefund}
+						prefill={paymentPrefill}
+						onPrefillConsumed={() => setPaymentPrefill(null)}
+						onUpdated={(updated) => {
+							setOrder(updated);
+							setStatus(updated.status);
+							void reloadActivity(updated.id);
+							router.refresh();
+						}}
+					/>
+
 					{activity.length > 0 ? <OrderActivityTimeline activity={activity} /> : null}
 				</div>
 			</div>
@@ -245,9 +322,7 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 							size="sm"
 							leadingIcon={<MessageCircle size={12} />}
 							onClick={() => {
-								const num = order.customer.phoneNumber.replace(/\D/g, "");
-								const waNum = num.startsWith("0") ? "92" + num.slice(1) : num;
-								window.open(`https://wa.me/${waNum}`, "_blank");
+								window.open(`https://wa.me/${toInternationalDigits(order.customer.phoneNumber)}`, "_blank");
 							}}
 						>
 							WhatsApp Customer
@@ -258,7 +333,7 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 							</ButtonLink>
 						) : null}
 					</div>
-					{canUpdate && !["cancelled", "refunded", "returned", "delivered"].includes(order.status) ? (
+					{canUpdate && !["cancelled", "refunded", "returned", "delivered", "dispatched"].includes(order.status) ? (
 						<Button variant="danger" size="sm" type="button" onClick={() => setConfirmCancel(true)} isLoading={isSavingStatus} leadingIcon={<Trash2 size={12} />}>
 							Cancel order
 						</Button>
@@ -277,6 +352,18 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 					isSaving={isSavingEdit}
 				/>
 			)}
+
+			{isReturnReasonOpen ? (
+				<OrderReturnReasonDialog
+					isOpen
+					status={order.status}
+					onCancel={() => setIsReturnReasonOpen(false)}
+					onConfirm={(reason) => {
+						setIsReturnReasonOpen(false);
+						void handleStatusChange("returned", reason);
+					}}
+				/>
+			) : null}
 
 			<ConfirmDialog
 				isOpen={confirmCancel}

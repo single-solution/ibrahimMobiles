@@ -7,8 +7,8 @@
  * requires the explicit permission.
  *
  * Side effects:
- *   - Push new message with `author: "agent"` and the replying user's
- *     id + name for denormalised display.
+ *   - Append an `InquiryMessage` with `author: "agent"` and the replying
+ *     user's id + name for denormalised display (`appendInquiryMessage`).
  *   - `lastMessage*` updated; `unreadByCustomer` += 1; `unreadByTeam`
  *     reset to 0 since the team just touched the thread.
  *   - When the thread was `open`, flip to `awaiting-customer` so the
@@ -17,7 +17,7 @@
  *     (first-reply ownership).
  */
 
-import { Inquiry, connectDB, handleMongoError } from "@store/db";
+import { Inquiry, appendInquiryMessage, connectDB, handleMongoError, type InquirySummaryUpdate } from "@store/db";
 import { badRequest, CHAT_MESSAGE_BODY_MAX, created, isFieldError, isValidId, notFound, parseBody, validateMessageBody } from "@store/shared";
 
 import { inquiryStatusPatchAfterMessage } from "@store/shared";
@@ -60,16 +60,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 		const MSG_PREVIEW_MAX_LENGTH = 280;
 		const now = new Date();
 		const keepManualBotPause = inquiry.assistantMuteReason === "manual";
-		const update: Record<string, unknown> = {
-			$push: {
-				messages: {
-					author: "agent",
-					authorName: actor.name,
-					authorUserId: actor.id,
-					body: bodyResult,
-					createdAt: now,
-				},
-			},
+		const update: InquirySummaryUpdate = {
 			$set: {
 				lastMessageAt: now,
 				lastMessagePreview: bodyResult.slice(0, MSG_PREVIEW_MAX_LENGTH),
@@ -90,7 +81,17 @@ export async function POST(request: Request, { params }: RouteContext) {
 			$inc: { unreadByCustomer: 1 },
 		};
 
-		await Inquiry.updateOne({ _id: id }, update);
+		await appendInquiryMessage(
+			inquiry,
+			{
+				author: "agent",
+				authorName: actor.name,
+				authorUserId: actor.id,
+				body: bodyResult,
+				createdAt: now,
+			},
+			update,
+		);
 		const refreshed = await Inquiry.findById(id).lean<InquiryLean>();
 		if (!refreshed) return notFound("Inquiry not found");
 
@@ -104,7 +105,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			detail: "Replied",
 		});
 
-		return created(toInquiryLatestPage(refreshed));
+		return created(await toInquiryLatestPage(refreshed));
 	} catch (error) {
 		return handleMongoError(error);
 	}

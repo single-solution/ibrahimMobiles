@@ -1,7 +1,7 @@
 "use client";
 
 import { Banknote, Building2, Percent } from "lucide-react";
-import { STORE_SETTING_GROUPS } from "@store/shared";
+import { STORE_CURRENCY_SYMBOL, STORE_SETTING_GROUPS } from "@store/shared";
 import { FormSection } from "@/components/forms/FormSection";
 import { Switch } from "@/components/forms/Switch";
 import { TextField } from "@/components/forms/TextField";
@@ -9,7 +9,7 @@ import { FormGrid, SettingsTabHero, type SettingsHeroMetric } from "@/app/settin
 import { NumberField, SaveableSection } from "@/app/settings/_components/settingsSaveableSection";
 import type { SectionProps } from "@/app/settings/_components/settingsSectionProps";
 
-const OFFLINE_PAYMENT_FIELDS = STORE_SETTING_GROUPS.payments;
+const OFFLINE_PAYMENT_FIELDS = [...STORE_SETTING_GROUPS.payments, ...STORE_SETTING_GROUPS.codSafety];
 
 export function PaymentSettings({ draft, saved, setField, onSaved, canUpdate }: SectionProps) {
 	const enabledCount = [draft.paymentBankTransferEnabled, draft.paymentCodEnabled].filter(Boolean).length;
@@ -109,6 +109,71 @@ export function PaymentSettings({ draft, saved, setField, onSaved, canUpdate }: 
 						hint="Shown on the COD chip and added to the order total at checkout."
 						disabled={!canUpdate}
 						containerClassName="w-full"
+					/>
+				</FormGrid>
+			</FormSection>
+
+			<FormSection
+				title="COD safety"
+				description="Limit the risk of refused parcels (return to origin). Cash orders wait for staff to confirm them by call or WhatsApp before they are packed."
+			>
+				<FormGrid>
+					<NumberField
+						label="Max COD order total"
+						value={draft.codMaxOrderRupees}
+						onChange={(value) => setField("codMaxOrderRupees", value)}
+						trailingAddon={STORE_CURRENCY_SYMBOL}
+						placeholder="0"
+						hint="Orders above this must use bank transfer. 0 = no cap."
+						disabled={!canUpdate}
+						containerClassName="w-full"
+					/>
+					<NumberField
+						label="Confirm COD orders within"
+						value={draft.codConfirmationHours}
+						onChange={(value) => setField("codConfirmationHours", value)}
+						trailingAddon="hours"
+						placeholder="24"
+						hint="Unconfirmed cash orders are cancelled after this and their stock released. 0 = never."
+						disabled={!canUpdate}
+						containerClassName="w-full"
+					/>
+					<NumberField
+						label="COD advance (flat)"
+						value={draft.codAdvanceRupees}
+						onChange={(value) => setField("codAdvanceRupees", value)}
+						trailingAddon={STORE_CURRENCY_SYMBOL}
+						placeholder="0"
+						hint="Paid by bank transfer before dispatch; the rest in cash. Wins over the %. 0 = none."
+						disabled={!canUpdate}
+						containerClassName="w-full"
+					/>
+					<NumberField
+						label="COD advance (% of total)"
+						value={draft.codAdvancePercent}
+						onChange={(value) => setField("codAdvancePercent", value)}
+						trailingAddon="%"
+						placeholder="0"
+						hint="Used when no flat advance is set. Needs bank details above. 0 = none."
+						disabled={!canUpdate}
+						containerClassName="w-full"
+					/>
+					<NumberField
+						label="Flag customers after"
+						value={draft.rtoWarningThreshold}
+						onChange={(value) => setField("rtoWarningThreshold", value)}
+						trailingAddon="RTOs"
+						placeholder="2"
+						hint="Customers with this many returned-to-origin orders get a warning badge. 0 = off."
+						disabled={!canUpdate}
+						containerClassName="w-full"
+					/>
+					<Switch
+						label="Require advance from flagged customers"
+						description="Flagged customers must pay the COD advance above — or pay by bank transfer if no advance is set."
+						checked={draft.rtoRequireAdvance}
+						onCheckedChange={(value) => setField("rtoRequireAdvance", value)}
+						disabled={!canUpdate}
 					/>
 				</FormGrid>
 			</FormSection>

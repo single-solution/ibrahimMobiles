@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import { classNames } from "@store/shared";
 
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "size"> {
@@ -16,6 +16,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 	{ label, icon, error, isMonospace, inputSize = "md", rounded = "md", variant = "default", isLoading, className, ...props },
 	ref,
 ) {
+	const generatedId = useId();
+	const inputId = props.id ?? generatedId;
+	const errorId = `${inputId}-error`;
+	const describedBy = [props["aria-describedby"], error ? errorId : null].filter(Boolean).join(" ") || undefined;
 	return (
 		<label className={classNames("block w-full", className)}>
 			{label && (
@@ -29,6 +33,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 				<input
 					ref={ref}
 					{...props}
+					id={inputId}
+					aria-invalid={error ? true : props["aria-invalid"]}
+					aria-describedby={describedBy}
 					disabled={props.disabled}
 					className={classNames(
 						"w-full border transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[var(--color-canvas-deep)] disabled:text-[var(--color-ink-500)]",
@@ -59,7 +66,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 				)}
 			</span>
 			{error && (
-				<span role="alert" className="mt-1.5 block text-[12.5px] font-medium text-[var(--color-danger-700)]">
+				<span id={errorId} role="alert" className="mt-1.5 block text-[12.5px] font-medium text-[var(--color-danger-700)]">
 					{error}
 				</span>
 			)}

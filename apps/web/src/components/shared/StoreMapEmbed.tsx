@@ -1,5 +1,3 @@
-"use client";
-
 import { MapPin } from "lucide-react";
 import type { StoreSettings } from "@store/shared";
 

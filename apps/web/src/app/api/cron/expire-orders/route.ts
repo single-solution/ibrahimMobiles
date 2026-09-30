@@ -1,7 +1,7 @@
 import { connectDB, expirePendingPaymentOrders } from "@store/db";
 import { logger } from "@store/shared";
 
-import { isCronRequestAuthorized } from "@/lib/api/cronAuth";
+import { withCronRun } from "@/lib/api/cronRun";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,11 +18,7 @@ export const maxDuration = 60;
  * re-checked), so overlapping or repeated runs never cancel twice, and a run
  * with nothing due is a single indexed query.
  */
-export async function GET(request: Request) {
-	if (!isCronRequestAuthorized(request)) {
-		return new Response("Unauthorized", { status: 401 });
-	}
-
+export const GET = withCronRun("expire-orders", async (): Promise<Response> => {
 	try {
 		await connectDB();
 		const result = await expirePendingPaymentOrders();
@@ -34,4 +30,4 @@ export async function GET(request: Request) {
 		logger.error({ error }, "cron/expire-orders: failed");
 		return Response.json({ ok: false, error: "Expiry run failed" }, { status: 500 });
 	}
-}
+});

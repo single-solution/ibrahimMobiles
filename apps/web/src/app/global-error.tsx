@@ -7,6 +7,9 @@
  * longer rely on the broken layout. Keep styling inline — no Tailwind — so
  * this always renders even when the rest of the app's import graph fails.
  */
+import { useEffect } from "react";
+
+import { reportBoundaryError } from "@store/shared";
 import { resolvePublicErrorDisplay } from "@/lib/errors/publicErrorMessage";
 
 interface GlobalErrorProps {
@@ -24,6 +27,10 @@ interface GlobalErrorProps {
      #e1ff51 -> --color-accent-500 */
 export default function GlobalError({ error, reset }: GlobalErrorProps) {
 	const copy = resolvePublicErrorDisplay(error);
+
+	useEffect(() => {
+		reportBoundaryError(error, "global-boundary");
+	}, [error]);
 
 	return (
 		<html lang="en">

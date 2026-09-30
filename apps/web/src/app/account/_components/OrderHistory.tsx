@@ -11,9 +11,18 @@ import type { OrderStatus } from "@store/db";
 
 type FilterId = "all" | "active" | "delivered" | "cancelled";
 
-const ACTIVE_STATUSES: OrderStatus[] = ["pending-payment", "confirmed", "packed", "dispatched"];
+/** Orders rendered per page — "Show more" reveals the next page. */
+const ORDER_PAGE_SIZE = 10;
+
+const ACTIVE_STATUSES: OrderStatus[] = ["pending-payment", "awaiting-confirmation", "confirmed", "packed", "dispatched"];
 const TONE: Record<OrderStatus, { toneBg: string; toneFg: string; toneDot: string; nextLabel?: string }> = {
 	"pending-payment": { toneBg: "bg-[var(--color-warn-50)]", toneFg: "text-[var(--color-warn-800)]", toneDot: "bg-[var(--color-warn-500)]", nextLabel: "Awaiting payment" },
+	"awaiting-confirmation": {
+		toneBg: "bg-[var(--color-warn-50)]",
+		toneFg: "text-[var(--color-warn-800)]",
+		toneDot: "bg-[var(--color-warn-500)]",
+		nextLabel: "We'll call to confirm",
+	},
 	confirmed: { toneBg: "bg-[var(--color-info-50)]", toneFg: "text-[var(--color-info-800)]", toneDot: "bg-[var(--color-info-500)]", nextLabel: "Packing" },
 	dispatched: { toneBg: "bg-[var(--color-accent-100)]", toneFg: "text-[var(--color-accent-800)]", toneDot: "bg-[var(--color-accent-600)]", nextLabel: "On the way" },
 	packed: { toneBg: "bg-[var(--color-accent-100)]", toneFg: "text-[var(--color-accent-800)]", toneDot: "bg-[var(--color-accent-600)]", nextLabel: "Dispatching soon" },
@@ -36,6 +45,7 @@ interface OrderHistoryProps {
 
 export function OrderHistory({ orders }: OrderHistoryProps) {
 	const [filter, setFilter] = useState<FilterId>("all");
+	const [visibleCount, setVisibleCount] = useState(ORDER_PAGE_SIZE);
 
 	const filtered = useMemo(() => {
 		const filterDef = FILTERS.find((definition) => definition.id === filter);
@@ -73,7 +83,10 @@ export function OrderHistory({ orders }: OrderHistoryProps) {
 						<button
 							key={definition.id}
 							type="button"
-							onClick={() => setFilter(definition.id)}
+							onClick={() => {
+								setFilter(definition.id);
+								setVisibleCount(ORDER_PAGE_SIZE);
+							}}
 							className={classNames(
 								"tap inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
 								isActive
@@ -99,13 +112,29 @@ export function OrderHistory({ orders }: OrderHistoryProps) {
 				{filtered.length === 0 ? (
 					<Empty filter={filter} onClearFilter={() => setFilter("all")} />
 				) : (
-					<ul className="reveal-scroll-list space-y-3">
-						{filtered.map((order) => (
-							<li key={order.id} className="reveal reveal-scroll reveal-rise">
-								<OrderRow order={order} />
-							</li>
-						))}
-					</ul>
+					<>
+						<ul className="reveal-scroll-list space-y-3">
+							{filtered.slice(0, visibleCount).map((order) => (
+								<li key={order.id} className="reveal reveal-scroll reveal-rise">
+									<OrderRow order={order} />
+								</li>
+							))}
+						</ul>
+						{filtered.length > visibleCount ? (
+							<div className="mt-4 flex flex-col items-center gap-1.5">
+								<button
+									type="button"
+									onClick={() => setVisibleCount((count) => count + ORDER_PAGE_SIZE)}
+									className="tap focus-ring inline-flex h-9 items-center rounded-[var(--radius-full)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-ink-800)] hover:bg-[var(--color-canvas-deep)]"
+								>
+									Show more orders
+								</button>
+								<p className="text-[11.5px] text-[var(--color-ink-500)]">
+									Showing {Math.min(visibleCount, filtered.length)} of {filtered.length}
+								</p>
+							</div>
+						) : null}
+					</>
 				)}
 			</div>
 		</div>
@@ -119,11 +148,11 @@ interface OrderRowProps {
 function OrderRow({ order }: OrderRowProps) {
 	const tone = TONE[order.status];
 	const nextLabel =
-		order.status === "pending-payment" && order.payment === "bank-transfer"
-			? "Send payment screenshot"
-			: order.status === "pending-payment" && order.payment === "card"
-				? "Message us to pay"
-				: tone.nextLabel;
+		order.status === "pending-payment" && (order.payment === "bank-transfer" || order.payment === "cod")
+			? order.paymentProof
+				? "Verifying your payment"
+				: "Send payment screenshot"
+			: tone.nextLabel;
 	const firstItem = order.items[0];
 	const extraCount = Math.max(0, order.items.length - 1);
 

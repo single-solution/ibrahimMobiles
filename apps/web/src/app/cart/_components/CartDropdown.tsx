@@ -14,7 +14,7 @@ import { catalogRootHref, productHref } from "@/lib/catalog/productPaths";
 import { useCart } from "@/lib/cart/useCart";
 import { useCartOfferPricing } from "@/lib/pricing/useCartOfferPricing";
 import { usePresence } from "@/components/shared/motion/usePresence";
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 import { useToast } from "@/components/ui/Toast";
 import type { CartItem } from "@/lib/cart/types";
 import type { DiscountApplication } from "@store/shared";

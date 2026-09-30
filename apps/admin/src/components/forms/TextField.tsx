@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { classNames } from "@store/shared";
 
@@ -16,7 +16,12 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function TextField({ label, hint, errorText, leadingIcon, trailingAddon, containerClassName, id, className, type, showPasswordToggle = true, ...rest }: TextFieldProps) {
-	const inputId = id ?? `field-${label.toLowerCase().replace(/\s+/g, "-")}`;
+	// `useId` (not a label slug) so two fields with the same label never share an id.
+	const generatedId = useId();
+	const inputId = id ?? generatedId;
+	const messageId = `${inputId}-message`;
+	const hasMessage = Boolean(hint || errorText);
+	const describedBy = [rest["aria-describedby"], hasMessage ? messageId : null].filter(Boolean).join(" ") || undefined;
 	const isPasswordField = type === "password";
 	const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 	const resolvedType = isPasswordField && isPasswordVisible ? "text" : type;
@@ -37,6 +42,8 @@ export function TextField({ label, hint, errorText, leadingIcon, trailingAddon, 
 					id={inputId}
 					type={resolvedType}
 					{...rest}
+					aria-invalid={errorText ? true : rest["aria-invalid"]}
+					aria-describedby={describedBy}
 					className={classNames(
 						"h-full min-w-0 flex-1 bg-transparent text-[13px] text-[var(--color-ink-900)] placeholder:text-[var(--color-ink-400)] focus:outline-none md:text-sm",
 						className,
@@ -57,7 +64,9 @@ export function TextField({ label, hint, errorText, leadingIcon, trailingAddon, 
 				{Boolean(trailingAddon) && <span className="shrink-0 text-xs font-medium text-[var(--color-ink-500)]">{trailingAddon}</span>}
 			</div>
 			{Boolean(hint || errorText) && (
-				<p className={classNames("text-[10.5px] md:text-[11px]", errorText ? "text-danger-500" : "text-[var(--color-ink-500)]")}>{errorText ?? hint}</p>
+				<p id={messageId} className={classNames("text-[10.5px] md:text-[11px]", errorText ? "text-danger-500" : "text-[var(--color-ink-500)]")}>
+					{errorText ?? hint}
+				</p>
 			)}
 		</div>
 	);

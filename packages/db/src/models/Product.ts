@@ -3,6 +3,7 @@ import mongoose, { Schema, type HydratedDocument, type Model } from "mongoose";
 import { slugify } from "@store/shared";
 import type { SeoMeta, StoredImage } from "@store/shared";
 
+import { applyProductPriceSummaryHooks } from "../productPriceSummary";
 import { seoSchema } from "../schemas/seoSchema";
 import { storedImageSchema } from "../schemas/storedImageSchema";
 
@@ -48,6 +49,17 @@ export interface VariantAttributes {
 	 * Attribute.options). Keys match `attributes` keys.
 	 */
 	attributeDisplay?: Record<string, string>;
+	/**
+	 * Optional unit cost (what the store paid) for gross-margin reports.
+	 * ADMIN-ONLY — storefront serializers whitelist fields and never emit it.
+	 */
+	costRupees?: number;
+	/**
+	 * Last time units were added (quantity increased by an admin edit / CSV
+	 * import). Stock-age reports fall back to the variant `_id` timestamp
+	 * (creation) when unset.
+	 */
+	restockedAt?: Date;
 }
 
 export interface ProductAttributes {
@@ -84,6 +96,19 @@ export interface ProductAttributes {
 	 * and rankings survive slug edits. Maintained by the admin update route.
 	 */
 	previousSlugs?: string[];
+	/**
+	 * Denormalised min / max `variants[].priceRupees` for the indexed storefront
+	 * price sort. Maintained by `applyProductPriceSummaryHooks` — never write directly.
+	 */
+	minPriceRupees?: number;
+	maxPriceRupees?: number;
+	/**
+	 * Denormalised mean of APPROVED review ratings (one decimal) and their
+	 * count — recomputed on every moderation (`recomputeProductRating`).
+	 * Absent / 0 count = no ratings; never shown or marked up otherwise.
+	 */
+	ratingAverage?: number;
+	ratingCount?: number;
 }
 
 const variantSchema = new Schema<VariantAttributes>(
@@ -108,6 +133,8 @@ const variantSchema = new Schema<VariantAttributes>(
 			type: Schema.Types.Mixed,
 			default: undefined,
 		},
+		costRupees: { type: Number, min: 0 },
+		restockedAt: { type: Date },
 	},
 	{ _id: true, timestamps: false },
 );
@@ -123,7 +150,6 @@ const productSchema = new Schema<ProductAttributes>(
 			lowercase: true,
 			trim: true,
 			maxlength: PRODUCT_SLUG_MAX_LENGTH,
-			index: true,
 		},
 		name: { type: String, required: true, trim: true, maxlength: 120 },
 		brandSlug: {
@@ -132,7 +158,6 @@ const productSchema = new Schema<ProductAttributes>(
 			lowercase: true,
 			trim: true,
 			maxlength: 64,
-			index: true,
 		},
 		categorySlug: {
 			type: String,
@@ -140,7 +165,6 @@ const productSchema = new Schema<ProductAttributes>(
 			lowercase: true,
 			trim: true,
 			maxlength: 64,
-			index: true,
 		},
 		isFeatured: { type: Boolean, required: true, default: false },
 		isActive: { type: Boolean, required: true, default: true },
@@ -175,9 +199,15 @@ const productSchema = new Schema<ProductAttributes>(
 			type: [{ type: String, lowercase: true, trim: true, maxlength: PRODUCT_SLUG_MAX_LENGTH }],
 			default: undefined,
 		},
+		minPriceRupees: { type: Number, min: 0 },
+		maxPriceRupees: { type: Number, min: 0 },
+		ratingAverage: { type: Number, min: 0, max: 5 },
+		ratingCount: { type: Number, min: 0 },
 	},
 	{ timestamps: true },
 );
+
+applyProductPriceSummaryHooks(productSchema);
 
 // Old-slug lookup for PDP redirects (multikey; sparse keeps untouched products out).
 productSchema.index({ previousSlugs: 1 }, { sparse: true });
@@ -209,6 +239,10 @@ productSchema.index({
 	createdAt: -1,
 });
 productSchema.index({ brandSlug: 1, name: 1 });
+// Storefront price sort (`price-asc` / `price-desc`) on the stored summary;
+// `_id` makes the tie-break part of the index so no blocking sort remains.
+productSchema.index({ categorySlug: 1, isActive: 1, isArchived: 1, minPriceRupees: 1, createdAt: -1, _id: -1 });
+productSchema.index({ categorySlug: 1, isActive: 1, isArchived: 1, minPriceRupees: -1, createdAt: -1, _id: -1 });
 // Admin list coverage: cross-category "all products" sort by recency.
 productSchema.index({ isArchived: 1, createdAt: -1 });
 

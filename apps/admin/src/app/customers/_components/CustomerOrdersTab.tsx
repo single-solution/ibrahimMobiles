@@ -1,27 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { StatusPill, type StatusTone } from "@/components/shared/StatusPill";
+import { StatusPill } from "@/components/shared/StatusPill";
+import { STATUS_LABELS, STATUS_TONE } from "@/app/orders/_components/ordersCatalogConstants";
 import { formatPrice, formatTimeAgo } from "@store/shared";
 import type { AdminOrderSummary } from "@/types/models";
-
-const ORDER_STATUS_TONE: Record<string, StatusTone> = {
-	"pending-payment": "warn",
-	confirmed: "info",
-	dispatched: "accent",
-	delivered: "success",
-	cancelled: "danger",
-	refunded: "danger",
-};
-
-const ORDER_STATUS_LABELS: Record<string, string> = {
-	"pending-payment": "Pending payment",
-	confirmed: "Confirmed",
-	dispatched: "Dispatched",
-	delivered: "Delivered",
-	cancelled: "Cancelled",
-	refunded: "Refunded",
-};
 
 export function CustomerOrdersTab({ orders, compact }: { orders: AdminOrderSummary[]; compact?: boolean }) {
 	if (orders.length === 0) {
@@ -40,8 +23,8 @@ export function CustomerOrdersTab({ orders, compact }: { orders: AdminOrderSumma
 						<span className="min-w-0">
 							<span className="font-semibold text-[var(--color-ink-900)]">{order.orderNumber}</span>
 							{!compact ? (
-								<StatusPill tone={ORDER_STATUS_TONE[order.status] ?? "neutral"} className="ml-2">
-									{ORDER_STATUS_LABELS[order.status] ?? order.status}
+								<StatusPill tone={STATUS_TONE[order.status] ?? "neutral"} className="ml-2">
+									{STATUS_LABELS[order.status] ?? order.status}
 								</StatusPill>
 							) : null}
 							<span className="ml-2 text-[10px] text-[var(--color-ink-500)]">

@@ -1,6 +1,8 @@
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, conflict, isValidId, notFound, ok, parseBody } from "@store/shared";
-import { Brand, connectDB, handleMongoError, Product } from "@store/db";
+import { after } from "next/server";
+
+import { Brand, connectDB, dispatchStockAlertsForProduct, handleMongoError, Product, snapshotVariantCommerce } from "@store/db";
 
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
@@ -79,6 +81,10 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	for (const [key, value] of Object.entries(result.value)) {
 		set[`variants.$.${key}`] = value;
 	}
+	// Units added → stamp the restock time (drives the stock-age report).
+	if (typeof result.value.quantity === "number" && result.value.quantity > currentVariant.quantity) {
+		set["variants.$.restockedAt"] = new Date();
+	}
 	if (body.attributes !== undefined && !("attributeDisplay" in result.value)) {
 		unset["variants.$.attributeDisplay"] = "";
 	}
@@ -86,6 +92,18 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	if (Object.keys(set).length === 0 && Object.keys(unset).length === 0) {
 		return badRequest("No fields to update.");
 	}
+
+	// Back-in-stock / price-drop alerts need the pre-write price + stock.
+	const touchesCommerce = "priceRupees" in result.value || "quantity" in result.value || "forceOutOfStock" in result.value;
+	const commerceBefore = touchesCommerce
+		? snapshotVariantCommerce(
+				(
+					await Product.findById(id)
+						.select({ "variants._id": 1, "variants.priceRupees": 1, "variants.quantity": 1, "variants.forceOutOfStock": 1 })
+						.lean<{ variants?: Array<{ _id: unknown; priceRupees?: number; quantity?: number; forceOutOfStock?: boolean }> }>()
+				)?.variants,
+			)
+		: null;
 
 	try {
 		const updated = await Product.findOneAndUpdate(
@@ -119,6 +137,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: `Variant ${variantId} updated`,
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (commerceBefore) {
+			after(() => dispatchStockAlertsForProduct(id, commerceBefore));
+		}
 		if (updated) scheduleIndexNow(productIndexNowPaths({ slug: updated.slug, categorySlug: updated.categorySlug }));
 		return ok(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {

@@ -18,6 +18,7 @@ export function toCategoryResponse(category: CategoryLean): AdminCategory {
 		sortOrder: category.sortOrder ?? 0,
 		content: normalizeStructuredContent(category.content, asString(category.description)),
 		seo: category.seo,
+		requiresSerial: typeof category.requiresSerial === "boolean" ? category.requiresSerial : undefined,
 		createdAt: toIsoDate(category.createdAt),
 		updatedAt: toIsoDate(category.updatedAt),
 	};

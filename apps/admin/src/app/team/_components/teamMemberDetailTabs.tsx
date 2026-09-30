@@ -6,7 +6,7 @@ import { Button } from "@store/ui";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { formatActivityAction, resolveResourceUrl } from "@/lib/activityLabels";
 import { ROLE_DESCRIPTIONS, ROLE_LABEL, ROLE_TAGLINE, ROLE_TONE, rolePermissionCount } from "@/lib/roleCatalog";
-import { classNames, formatTimeAgo, STORE_TIME_ZONE, scheduleStateUpdate, STORE_LOCALE } from "@store/shared";
+import { classNames, formatTimeAgo, scheduleStateUpdate, formatStoreDate } from "@store/shared";
 import type { AdminActivityEntry, AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 import { ActivityDetailGrid } from "@/components/shared/ActivityDetailGrid";
@@ -31,8 +31,7 @@ export function OverviewTab({
 	onGoTab: (tab: TeamMemberTab) => void;
 }) {
 	const lastSignIn = member.lastSignInAt ? formatTimeAgo(member.lastSignInAt) : "Never";
-	const memberSince = new Date(member.createdAt).toLocaleDateString(STORE_LOCALE, {
-		timeZone: STORE_TIME_ZONE,
+	const memberSince = formatStoreDate(member.createdAt, {
 		day: "2-digit",
 		month: "short",
 		year: "numeric",

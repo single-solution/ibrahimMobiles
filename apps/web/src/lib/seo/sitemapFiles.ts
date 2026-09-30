@@ -2,7 +2,7 @@
  * Sitemap index + typed child sitemaps:
  *
  *   /sitemap.xml                    index (robots.txt points here)
- *   /sitemaps/static.xml            marketing pages
+ *   /sitemaps/static.xml            marketing pages + published policy pages
  *   /sitemaps/categories.xml        active category landings
  *   /sitemaps/surfaces.xml          eligible brand / grade / brand+grade listings
  *   /sitemaps/products-{n}.xml      PDPs with image entries, 10k per file
@@ -11,10 +11,11 @@
  * no filtered / paginated / variant URLs, no staff-noindexed pages.
  */
 
-import { buildListingCanonicalPath, latestDate, logger, type SitemapIndexEntry, type SitemapUrlEntry } from "@store/shared";
+import { buildListingCanonicalPath, latestDate, logger, policyPath, type SitemapIndexEntry, type SitemapUrlEntry } from "@store/shared";
 
 import { getStorefrontBaseUrl } from "@/lib/core/baseUrl";
 import { getCategoriesCached, getGradesCached } from "@/lib/core/cached";
+import { listPublishedPolicies } from "@/lib/policies/policyContent";
 import { getIndexableListingSurfaces, getLatestProductUpdateByCategory, getSitemapProductChunk, getSitemapProductCount, SITEMAP_PRODUCTS_PER_FILE } from "@/lib/seo/sitemapData";
 
 const STATIC_PATHS = ["/deals", "/about"] as const;
@@ -37,7 +38,9 @@ export async function sitemapEntriesFor(file: SitemapFileName): Promise<SitemapU
 	const base = await getStorefrontBaseUrl();
 	if (file === "static") {
 		// No reliable modification date → omit lastmod rather than claim "now".
-		return STATIC_PATHS.map((path) => ({ loc: `${base}${path}` }));
+		// Policy pages only when their document has content (empty ones 404).
+		const policies = await listPublishedPolicies().catch(() => []);
+		return [...STATIC_PATHS, ...policies.map((doc) => policyPath(doc.slug))].map((path) => ({ loc: `${base}${path}` }));
 	}
 	if (file === "categories") {
 		const [categories, lastmod] = await Promise.all([indexableCategories(), getLatestProductUpdateByCategory()]);

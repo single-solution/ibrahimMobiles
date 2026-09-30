@@ -240,6 +240,24 @@ describe("productGroupNode", () => {
 		expect(text).not.toMatch(/aggregateRating|"review"|gtin|mpn/);
 	});
 
+	it("emits AggregateRating + Review only from real approved reviews", () => {
+		const reviews = [{ rating: 5, title: "Great", body: "Works perfectly.", authorName: "Ayesha K.", datePublished: "2026-09-01T10:00:00.000Z" }];
+		expect(productGroupNode({ ...base, product: product(), rating: { average: 0, count: 0 }, reviews })).not.toHaveProperty("aggregateRating");
+		expect(productGroupNode({ ...base, product: product(), rating: null, reviews })).not.toHaveProperty("review");
+		const node = productGroupNode({ ...base, product: product(), rating: { average: 4.5, count: 2 }, reviews });
+		expect(node.aggregateRating).toEqual({ "@type": "AggregateRating", ratingValue: 4.5, reviewCount: 2, bestRating: 5, worstRating: 1 });
+		expect(node.review).toEqual([
+			{
+				"@type": "Review",
+				reviewRating: { "@type": "Rating", ratingValue: 5, bestRating: 5, worstRating: 1 },
+				author: { "@type": "Person", name: "Ayesha K." },
+				datePublished: "2026-09-01",
+				name: "Great",
+				reviewBody: "Works perfectly.",
+			},
+		]);
+	});
+
 	it("omits shipping / returns when unconfigured", () => {
 		const node = productGroupNode({ ...base, product: product() });
 		const offer = (node.hasVariant as Array<Record<string, unknown>>)[0]!.offers as Record<string, unknown>;

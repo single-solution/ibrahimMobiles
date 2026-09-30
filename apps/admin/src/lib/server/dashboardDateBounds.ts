@@ -99,3 +99,38 @@ const ISO_DATE_LENGTH = 10;
 export function toStoreDateKey(date: Date): string {
 	return toZonedWallClock(date).toISOString().slice(0, ISO_DATE_LENGTH);
 }
+
+const STORE_DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Instant at which the store-calendar day `YYYY-MM-DD` starts (midnight in
+ * `STORE_TIME_ZONE`). `null` for malformed or impossible dates.
+ */
+export function storeDateKeyToStart(key: string | null | undefined): Date | null {
+	const match = STORE_DATE_KEY_PATTERN.exec((key ?? "").trim());
+	if (!match) {
+		return null;
+	}
+	const [, year, month, day] = match;
+	const wall = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+	if (wall.getUTCFullYear() !== Number(year) || wall.getUTCMonth() !== Number(month) - 1 || wall.getUTCDate() !== Number(day)) {
+		return null;
+	}
+	return fromZonedWallClock(wall);
+}
+
+/**
+ * `[start, end)` instants for an inclusive store-calendar date range. Either
+ * side may be omitted; reversed ranges are swapped.
+ */
+export function storeDateRangeBounds(fromKey: string | null | undefined, toKey: string | null | undefined): { start?: Date; end?: Date } {
+	let start = storeDateKeyToStart(fromKey) ?? undefined;
+	const toStart = storeDateKeyToStart(toKey);
+	let end = toStart ? addStoreDays(toStart, 1) : undefined;
+	if (start && end && start >= end) {
+		const fromStart = start;
+		start = toStart ?? undefined;
+		end = addStoreDays(fromStart, 1);
+	}
+	return { start, end };
+}

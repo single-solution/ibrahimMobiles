@@ -8,7 +8,7 @@
  */
 
 import type { OrderAttributes, OrderStatus, OrderTimelineEntryAttributes } from "@store/db";
-import { asArray, asNumber, asString, objectIdString, toIsoDate, toMillis } from "@store/shared";
+import { asArray, asNumber, asString, objectIdString, summarizeOrderMoney, toIsoDate, toMillis, type OrderMoneyMethod, type OrderMoneySummary } from "@store/shared";
 
 interface OrderItem {
 	id: string;
@@ -16,6 +16,14 @@ interface OrderItem {
 	variantSummary: string;
 	unitPriceRupees: number;
 	quantity: number;
+	/** Placement snapshots — absent on legacy orders. */
+	imageUrl?: string;
+	/** Storefront PDP path (`/{category}/{product}`) when the snapshot has both slugs. */
+	productHref?: string;
+	gradeLabel?: string;
+	warrantyDays?: number;
+	/** IMEI / serial per unit, recorded by the store when packing. */
+	serials: string[];
 }
 
 interface OrderTotals {
@@ -32,6 +40,14 @@ export interface OrderTimelineEntry {
 	label: string;
 	description: string;
 	occurredAt: string;
+}
+
+/** Customer-safe view of one payment / refund record (no staff names, notes or proof links). */
+export interface OrderMoneyEntry {
+	id: string;
+	amount: number;
+	method: OrderMoneyMethod;
+	recordedAt: string;
 }
 
 export interface Order {
@@ -59,13 +75,37 @@ export interface Order {
 	timeline: OrderTimelineEntry[];
 	trackingNote?: string;
 	dispatchVideoUrl?: string;
+	/** Courier slug — resolve name + tracking link with `resolveOrderTracking` and the `couriersJson` setting. */
+	courier?: string;
+	trackingNumber?: string;
+	/** Bank-transfer screenshot the customer uploaded. */
+	paymentProof?: { url: string; reference?: string; uploadedAt: string };
 	estimatedDeliveryAt?: string;
 	pointsEarned: number;
 	pointsRedeemed: number;
+	/** COD advance due by bank transfer before dispatch (0 when none). */
+	codAdvanceRupees: number;
+	payments: OrderMoneyEntry[];
+	refunds: OrderMoneyEntry[];
+	money: OrderMoneySummary;
+	/** When the order was delivered (latest `delivered` timeline entry) — anchors return/warranty windows. */
+	deliveredAt?: string;
+}
+
+function toMoneyEntries(entries: ReadonlyArray<{ _id?: unknown; amount?: number; method?: OrderMoneyMethod; recordedAt?: Date }> | undefined): OrderMoneyEntry[] {
+	return asArray<{ _id?: unknown; amount?: number; method?: OrderMoneyMethod; recordedAt?: Date }>(entries).map((entry, index) => ({
+		id: objectIdString(entry?._id) || String(index),
+		amount: asNumber(entry?.amount),
+		method: entry?.method ?? "other",
+		recordedAt: toIsoDate(entry?.recordedAt),
+	}));
 }
 
 /** Pretty status label shown to customers. */
 function resolveOrderStatusLabel(status: OrderStatus, payment: OrderAttributes["payment"]): string {
+	if (status === "pending-payment" && payment === "cod") {
+		return "Awaiting advance payment";
+	}
 	if (status === "pending-payment" && payment === "bank-transfer") {
 		return "Awaiting bank transfer";
 	}
@@ -88,7 +128,7 @@ function resolveTimelineDescription(status: OrderStatus, payment: OrderAttribute
 		return "Complete card payment online to confirm your order.";
 	}
 	if (status === "pending-payment" && payment === "cod") {
-		return "We received your order — pay cash when it arrives.";
+		return "Pay the advance by bank transfer and send the screenshot on WhatsApp — the rest is paid in cash on delivery.";
 	}
 	if (status === "confirmed" && payment === "cod") {
 		return "We're preparing your order. Pay cash when you receive it.";
@@ -104,6 +144,7 @@ function resolveTimelineDescription(status: OrderStatus, payment: OrderAttribute
 
 const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 	"pending-payment": "Awaiting payment",
+	"awaiting-confirmation": "Awaiting confirmation",
 	confirmed: "Confirmed",
 	packed: "Packed & Video Added",
 	dispatched: "On the way",
@@ -116,6 +157,7 @@ const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 /** Short description shown next to a timeline entry. */
 const TIMELINE_DESCRIPTION: Record<OrderStatus, string> = {
 	"pending-payment": "We received your order and are waiting for payment.",
+	"awaiting-confirmation": "We received your cash-on-delivery order and will call or WhatsApp you to confirm it.",
 	confirmed: "Payment confirmed — we're packing your order.",
 	packed: "Order is packed and dispatch video has been added.",
 	dispatched: "Your package is with the courier.",
@@ -166,6 +208,11 @@ export function toOrder(order: OrderAttributes & { _id: { toString(): string } }
 			variantSummary: asString(line?.variantSummary),
 			unitPriceRupees: asNumber(line?.unitPriceRupees),
 			quantity: asNumber(line?.quantity),
+			imageUrl: line?.imageUrl || undefined,
+			productHref: line?.categorySlug && line?.productSlug ? `/${encodeURIComponent(line.categorySlug)}/${encodeURIComponent(line.productSlug)}` : undefined,
+			gradeLabel: line?.gradeLabel || undefined,
+			warrantyDays: typeof line?.warrantyDays === "number" ? line.warrantyDays : undefined,
+			serials: asArray<string>(line?.serials).filter((serial) => typeof serial === "string" && serial.length > 0),
 		})),
 		delivery: order.delivery,
 		payment: order.payment,
@@ -193,8 +240,28 @@ export function toOrder(order: OrderAttributes & { _id: { toString(): string } }
 		timeline,
 		trackingNote: order.trackingNote,
 		dispatchVideoUrl: order.dispatchVideoUrl,
+		courier: order.courier || undefined,
+		trackingNumber: order.trackingNumber || undefined,
+		paymentProof: order.paymentProof?.url
+			? { url: order.paymentProof.url, reference: order.paymentProof.reference || undefined, uploadedAt: toIsoDate(order.paymentProof.uploadedAt) }
+			: undefined,
 		estimatedDeliveryAt: order.estimatedDeliveryAt ? toIsoDate(order.estimatedDeliveryAt) : undefined,
 		pointsEarned: order.pointsEarned ?? 0,
 		pointsRedeemed: order.pointsRedeemed ?? 0,
+		codAdvanceRupees: asNumber(order.codAdvanceRupees),
+		payments: toMoneyEntries(order.payments),
+		refunds: toMoneyEntries(order.refunds),
+		money: summarizeOrderMoney({ totalRupees: asNumber(totals.totalRupees), payments: order.payments, refunds: order.refunds }),
+		deliveredAt: resolveDeliveredAt(order.timeline),
 	};
+}
+
+function resolveDeliveredAt(timeline: OrderAttributes["timeline"] | undefined): string | undefined {
+	let latest = 0;
+	for (const entry of asArray<OrderTimelineEntryAttributes>(timeline)) {
+		if (entry?.status === "delivered") {
+			latest = Math.max(latest, toMillis(entry.occurredAt));
+		}
+	}
+	return latest > 0 ? new Date(latest).toISOString() : undefined;
 }

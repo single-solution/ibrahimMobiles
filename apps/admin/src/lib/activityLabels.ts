@@ -12,6 +12,21 @@ export const ACTIVITY_ACTION_LABEL: Record<string, string> = {
 	logout: "Signed out",
 	invited: "Invited",
 	signin_code_issued: "Sign-in code issued",
+	payment_recorded: "Payment recorded",
+	refund_recorded: "Refund recorded",
+	blocked: "Blocked",
+	unblocked: "Unblocked",
+	login_failed: "Sign-in failed",
+	email_changed: "Email changed",
+	password_changed: "Password changed",
+	password_reset_requested: "Password reset requested",
+	password_reset_completed: "Password reset",
+	two_factor_enabled: "Two-factor enabled",
+	two_factor_disabled: "Two-factor disabled",
+	recovery_codes_regenerated: "Recovery codes regenerated",
+	uploaded: "Uploaded",
+	exported: "Exported",
+	imported: "Imported",
 };
 
 export function formatActivityAction(action: string): string {
@@ -37,6 +52,8 @@ export function resolveResourceUrl(type: AdminActivityResourceType, id?: string)
 			return `/settings?tab=${id}`;
 		case "offer":
 			return `/offers`;
+		case "return_request":
+			return `/returns?request=${id}`;
 		case "brand":
 		case "category":
 		case "grade":

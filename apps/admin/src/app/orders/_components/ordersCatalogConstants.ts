@@ -5,6 +5,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
 
 export const STATUS_TONE: Record<string, StatusTone> = {
 	"pending-payment": "warn",
+	"awaiting-confirmation": "warn",
 	confirmed: "info",
 	packed: "accent",
 	dispatched: "accent",
@@ -16,6 +17,7 @@ export const STATUS_TONE: Record<string, StatusTone> = {
 
 export const STATUS_LABELS: Record<string, string> = {
 	"pending-payment": "Awaiting payment",
+	"awaiting-confirmation": "Awaiting confirmation",
 	confirmed: "Confirmed",
 	packed: "Order packed",
 	dispatched: "Dispatched",
@@ -25,6 +27,6 @@ export const STATUS_LABELS: Record<string, string> = {
 	returned: "Returned",
 };
 
-export const STATUS_OPTIONS = ["pending-payment", "confirmed", "packed", "dispatched", "delivered", "cancelled", "refunded", "returned"] as const;
+export const STATUS_OPTIONS = ["pending-payment", "awaiting-confirmation", "confirmed", "packed", "dispatched", "delivered", "cancelled", "refunded", "returned"] as const;
 
 export type StatusFilter = "all" | (typeof STATUS_OPTIONS)[number];

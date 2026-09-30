@@ -6,7 +6,7 @@
  * (`/[id]/read`).
  */
 
-import { Inquiry as InquiryModel, connectDB } from "@store/db";
+import { connectDB, markAgentMessagesReadByCustomer } from "@store/db";
 import { logger, noContent, serverError } from "@store/shared";
 
 import { enforceSameOrigin } from "@/lib/api/sameOrigin";
@@ -41,19 +41,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
 	try {
 		await connectDB();
-		const now = new Date();
-		await InquiryModel.updateOne(
-			{ _id: inquiry._id },
-			{
-				$set: {
-					unreadByCustomer: 0,
-					"messages.$[unread].readByCustomerAt": now,
-				},
-			},
-			{
-				arrayFilters: [{ "unread.author": "agent", "unread.readByCustomerAt": { $exists: false } }],
-			},
-		);
+		await markAgentMessagesReadByCustomer(inquiry);
 
 		return noContent();
 	} catch (error) {

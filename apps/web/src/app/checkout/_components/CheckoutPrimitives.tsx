@@ -29,6 +29,8 @@ export interface FieldProps {
 	inputRef?: React.Ref<HTMLInputElement>;
 	isLoading?: boolean;
 	disabled?: boolean;
+	/** Validation message (A20) — sets `aria-invalid` / `aria-describedby` on the input. */
+	error?: string | null;
 }
 
 export function Field({
@@ -47,6 +49,7 @@ export function Field({
 	inputRef,
 	isLoading,
 	disabled,
+	error,
 }: FieldProps) {
 	return (
 		<Input
@@ -65,6 +68,7 @@ export function Field({
 			maxLength={maxLength}
 			isLoading={isLoading}
 			disabled={disabled}
+			error={error}
 		/>
 	);
 }

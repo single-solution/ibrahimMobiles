@@ -174,6 +174,9 @@ export function toProduct(product: ProductLean, brandsByCategoryAndSlug: Map<str
 			? { attributeDefaults: product.attributeDefaults as Record<string, string> }
 			: {}),
 		seo: product.seo,
+		...(typeof product.ratingCount === "number" && product.ratingCount > 0 && typeof product.ratingAverage === "number"
+			? { ratingAverage: product.ratingAverage, ratingCount: product.ratingCount }
+			: {}),
 	};
 }
 

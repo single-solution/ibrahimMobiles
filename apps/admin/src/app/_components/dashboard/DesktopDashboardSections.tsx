@@ -43,7 +43,7 @@ import {
 	loadDashboardRecentInquiriesCached,
 	loadPerformanceSummaryCached,
 } from "@/lib/cached";
-import { formatTimeAgo, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { formatTimeAgo, formatStoreDate } from "@store/shared";
 import { getInitials } from "@/lib/initials";
 import { getStoreSettings, type InquiryStatus } from "@store/db";
 
@@ -164,8 +164,7 @@ export async function DesktopRecentInquiries() {
 
 export async function DesktopHero() {
 	const kpis = await loadDashboardKpisCached();
-	const today = new Date().toLocaleDateString(STORE_LOCALE, {
-		timeZone: STORE_TIME_ZONE,
+	const today = formatStoreDate(new Date(), {
 		weekday: "long",
 		day: "numeric",
 		month: "long",

@@ -19,6 +19,9 @@ import { CustomerLoyaltyTab } from "./CustomerLoyaltyTab";
 import { CustomerOrdersTab } from "./CustomerOrdersTab";
 import { CustomerOverviewTab } from "./CustomerOverviewTab";
 import { CustomerProfileTab } from "./CustomerProfileTab";
+import { CustomerAnonymizeCard } from "./CustomerAnonymizeCard";
+import { CustomerOrderingAccessCard } from "./CustomerOrderingAccessCard";
+import { CustomerRiskBadges } from "@/components/shared/CustomerRiskBadges";
 import { scheduleStateUpdate } from "@store/shared";
 
 interface OrderListResponse {
@@ -144,7 +147,8 @@ export function CustomerDetailPanel({
 					notes: notes || undefined,
 				},
 			});
-			setCustomer(updated);
+			// PUT responses may omit the risk flags — keep the ones already loaded.
+			setCustomer((previous) => ({ ...updated, risk: updated.risk ?? previous?.risk, blockedAt: updated.blockedAt ?? previous?.blockedAt }));
 			toast.success("Customer updated");
 			onSaved();
 		} catch (error) {
@@ -243,6 +247,7 @@ export function CustomerDetailPanel({
 							{getInitials(customer.name)}
 						</span>
 						<span className="truncate">{customer.name}</span>
+						<CustomerRiskBadges risk={customer.risk} />
 					</span>
 				}
 				subtitle={
@@ -302,6 +307,21 @@ export function CustomerDetailPanel({
 
 			<div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-5">
 				{activeTab === "overview" ? (
+					<div className="mb-4">
+						<CustomerOrderingAccessCard
+							customerId={customer.id}
+							customerName={customer.name}
+							risk={customer.risk}
+							blockedAt={customer.blockedAt}
+							canManage={canManage}
+							onChanged={(risk, blockedAt) => {
+								setCustomer((previous) => (previous ? { ...previous, risk, blockedAt } : previous));
+								onSaved();
+							}}
+						/>
+					</div>
+				) : null}
+				{activeTab === "overview" ? (
 					<CustomerOverviewTab
 						customer={customer}
 						loyaltyAccount={loyaltyAccount}
@@ -331,6 +351,23 @@ export function CustomerDetailPanel({
 						onDismissError={() => setSaveError(null)}
 						onSubmit={handleSave}
 					/>
+				) : null}
+				{activeTab === "profile" && canManage ? (
+					<div className="mt-4">
+						<CustomerAnonymizeCard
+							customerId={customer.id}
+							anonymizedAt={customer.anonymizedAt}
+							onAnonymized={(updated) => {
+								setCustomer(updated);
+								setName(updated.name);
+								setPhoneNumber(updated.phoneNumber);
+								setCity(updated.city);
+								setNotes(updated.notes ?? "");
+								setIsLoyaltyMember(updated.isLoyaltyMember);
+								onSaved();
+							}}
+						/>
+					</div>
 				) : null}
 
 				{activeTab === "addresses" ? (

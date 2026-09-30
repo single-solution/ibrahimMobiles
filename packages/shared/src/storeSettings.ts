@@ -15,6 +15,10 @@
  * defeats the whole point of admin manageability.
  */
 
+import { DEFAULT_COURIERS_JSON } from "./couriers";
+import { DEFAULT_CUSTOMER_ORDER_MESSAGES } from "./customerMessages";
+import { DEFAULT_PRIVACY_POLICY_HTML, DEFAULT_RETURN_POLICY_HTML, DEFAULT_SHIPPING_POLICY_HTML, DEFAULT_TERMS_POLICY_HTML, DEFAULT_WARRANTY_POLICY_HTML } from "./policies";
+
 export interface StoreSettings {
 	/** Storefront brand name shown in the header, footer, page titles, and AI assistant greeting. */
 	siteName: string;
@@ -57,12 +61,22 @@ export interface StoreSettings {
 	storeAddressLine2: string;
 	/** Human-readable opening hours, e.g. `Mon–Sat · 11 AM – 9 PM`. */
 	storeHours: string;
+	/** Registered / legal business name printed in the footer and policies (empty = store name only). */
+	legalBusinessName: string;
+	/** Tax registration number (e.g. NTN) printed in the footer when set. */
+	businessTaxId: string;
 
 	socialFacebook: string;
 	socialInstagram: string;
 	socialTiktok: string;
 	socialYoutube: string;
 	socialGoogleMaps: string;
+	/**
+	 * Public Google Business Profile link (the "Share" URL of the profile,
+	 * e.g. `https://g.page/r/…` or a `maps.app.goo.gl` link). Added to
+	 * Organization `sameAs` and surfaced in the admin SEO health checklist.
+	 */
+	googleBusinessProfileUrl: string;
 
 	/** Order subtotal in rupees above which delivery is free. */
 	freeDeliveryThresholdRupees: number;
@@ -76,8 +90,19 @@ export interface StoreSettings {
 	returnPolicyHtml: string;
 	/** Privacy policy shown in checkout and policy modals (sanitized HTML). */
 	privacyPolicyHtml: string;
+	/** Terms & conditions page `/policies/terms` (sanitized HTML, `{{token}}` templates allowed). */
+	termsPolicyHtml: string;
+	/** Warranty policy page `/policies/warranty` (sanitized HTML). */
+	warrantyPolicyHtml: string;
+	/** Shipping & delivery page `/policies/shipping` (sanitized HTML). */
+	shippingPolicyHtml: string;
 	/** % of order total returned as loyalty points (e.g. 1 → 1% back). */
 	loyaltyEarnPercent: number;
+	/**
+	 * Months after which earned points expire (oldest first). `0` = points
+	 * never expire. Applied by the `/api/cron/loyalty-expiry` job.
+	 */
+	loyaltyPointsExpiryMonths: number;
 
 	// ── Payment method availability ─────────────────────────────────────────
 	/** Show bank transfer at checkout (lowest cost — manual confirmation). */
@@ -86,6 +111,20 @@ export interface StoreSettings {
 	paymentCodEnabled: boolean;
 	/** Extra % added to subtotal when the customer picks cash on delivery. */
 	codSurchargePercent: number;
+
+	// ── COD safety (see `codSafety.ts`) ─────────────────────────────────────
+	/** Orders above this total can't use cash on delivery (0 = no cap). */
+	codMaxOrderRupees: number;
+	/** Flat advance every COD order pays by bank transfer before dispatch (0 = none). Wins over the percent. */
+	codAdvanceRupees: number;
+	/** Advance as % of the COD order total (0 = none). Ignored when a flat advance is set. */
+	codAdvancePercent: number;
+	/** Hours a COD order waits for staff confirmation before it auto-cancels (0 = never). */
+	codConfirmationHours: number;
+	/** Customers with at least this many return-to-origin orders get a warning flag (0 = off). */
+	rtoWarningThreshold: number;
+	/** Flagged customers must pay the COD advance (or bank transfer when no advance is set). */
+	rtoRequireAdvance: boolean;
 
 	// ── Bank transfer details (shown at checkout + order pages) ─────────────
 	bankName: string;
@@ -150,8 +189,45 @@ export interface StoreSettings {
 	googleAnalyticsId: string;
 	/** Google Tag Manager container ID, e.g. `GTM-XXXXXXX`. */
 	googleTagManagerId: string;
+	/**
+	 * "GA4 is managed inside GTM": when on and a GTM container is set, the
+	 * storefront does not load gtag.js for `googleAnalyticsId` nor send
+	 * direct gtag events — conversions only go to the GTM `dataLayer`, so a
+	 * GA4 tag configured in the container doesn't count everything twice.
+	 */
+	ga4ViaGtm: boolean;
 	/** TikTok Pixel ID, e.g. `CXXXXXXXXXXXXXXXXX`. */
 	tiktokPixelId: string;
+	/**
+	 * Show the cookie-consent banner. It only appears when at least one
+	 * marketing / analytics tag above is configured. When off, those tags run
+	 * for everyone as if consent were granted.
+	 */
+	consentBannerEnabled: boolean;
+
+	// ── Customer order notifications (WhatsApp via Connectivity.pk) ─────────
+	/** Send order-status WhatsApp messages to customers (only takes effect when Connectivity.pk is configured). */
+	customerWhatsAppNotificationsEnabled: boolean;
+	/** Also message the customer when the order is packed (off by default — dispatched follows soon after). */
+	customerMsgPackedEnabled: boolean;
+	/** Message templates (`{{placeholders}}`, see `CUSTOMER_MESSAGE_PLACEHOLDERS`). Blank = factory default. */
+	customerMsgPlaced: string;
+	customerMsgConfirmed: string;
+	customerMsgPacked: string;
+	customerMsgDispatched: string;
+	customerMsgDelivered: string;
+	customerMsgCancelled: string;
+	customerMsgRefunded: string;
+
+	// ── Fulfilment ──────────────────────────────────────────────────────────
+	/** JSON list of couriers `{ name, slug, trackingUrlTemplate }` — parse with `parseCourierList`. */
+	couriersJson: string;
+	/** Success-page promise for the first step, e.g. `Within 2 hours`. */
+	orderPrepSlaText: string;
+	/** Success-page courier delivery window, e.g. `2–4 working days`. */
+	courierDeliverySlaText: string;
+	/** Success-page pickup readiness, e.g. `Same day`. */
+	pickupReadySlaText: string;
 }
 
 export function hasBankTransferDetailsConfigured(settings: Pick<StoreSettings, "bankAccountNumber" | "bankIban">): boolean {
@@ -176,24 +252,38 @@ export const STORE_SETTING_DEFAULTS: StoreSettings = {
 	storeAddressLine1: "",
 	storeAddressLine2: "",
 	storeHours: "",
+	legalBusinessName: "",
+	businessTaxId: "",
 
 	socialFacebook: "",
 	socialInstagram: "",
 	socialTiktok: "",
 	socialYoutube: "",
 	socialGoogleMaps: "",
+	googleBusinessProfileUrl: "",
 
 	freeDeliveryThresholdRupees: 50_000,
 	courierFlatFeeRupees: 1_500,
 	defaultWarrantyMonths: 6,
 	moneybackDays: 15,
-	returnPolicyHtml: `<h2>Return &amp; moneyback</h2><p>You may request a full refund within <strong>15 days</strong> of delivery if the item is unused and in the same condition you received it.</p><ul><li>Contact us on WhatsApp with your order number.</li><li>We arrange pickup or in-store drop-off.</li><li>Refunds are processed to your original payment method once the return is verified.</li></ul>`,
-	privacyPolicyHtml: `<h2>Privacy</h2><p>We collect your name, phone number, and delivery address to fulfil orders and send updates on WhatsApp.</p><p>We do not sell your data. Order history is kept for warranty and support. You may ask us to delete your account data by contacting support.</p>`,
+	returnPolicyHtml: DEFAULT_RETURN_POLICY_HTML,
+	privacyPolicyHtml: DEFAULT_PRIVACY_POLICY_HTML,
+	termsPolicyHtml: DEFAULT_TERMS_POLICY_HTML,
+	warrantyPolicyHtml: DEFAULT_WARRANTY_POLICY_HTML,
+	shippingPolicyHtml: DEFAULT_SHIPPING_POLICY_HTML,
 	loyaltyEarnPercent: 1,
+	loyaltyPointsExpiryMonths: 0,
 
 	paymentBankTransferEnabled: true,
 	paymentCodEnabled: true,
 	codSurchargePercent: 0,
+
+	codMaxOrderRupees: 0,
+	codAdvanceRupees: 0,
+	codAdvancePercent: 0,
+	codConfirmationHours: 24,
+	rtoWarningThreshold: 2,
+	rtoRequireAdvance: false,
 
 	bankName: "",
 	bankAccountTitle: "",
@@ -226,7 +316,24 @@ export const STORE_SETTING_DEFAULTS: StoreSettings = {
 	metaPixelId: "",
 	googleAnalyticsId: "",
 	googleTagManagerId: "",
+	ga4ViaGtm: false,
 	tiktokPixelId: "",
+	consentBannerEnabled: true,
+
+	customerWhatsAppNotificationsEnabled: true,
+	customerMsgPackedEnabled: false,
+	customerMsgPlaced: DEFAULT_CUSTOMER_ORDER_MESSAGES.placed,
+	customerMsgConfirmed: DEFAULT_CUSTOMER_ORDER_MESSAGES.confirmed,
+	customerMsgPacked: DEFAULT_CUSTOMER_ORDER_MESSAGES.packed,
+	customerMsgDispatched: DEFAULT_CUSTOMER_ORDER_MESSAGES.dispatched,
+	customerMsgDelivered: DEFAULT_CUSTOMER_ORDER_MESSAGES.delivered,
+	customerMsgCancelled: DEFAULT_CUSTOMER_ORDER_MESSAGES.cancelled,
+	customerMsgRefunded: DEFAULT_CUSTOMER_ORDER_MESSAGES.refunded,
+
+	couriersJson: DEFAULT_COURIERS_JSON,
+	orderPrepSlaText: "Within 2 hours",
+	courierDeliverySlaText: "2–4 working days",
+	pickupReadySlaText: "Same day",
 };
 
 /** Prefix used on every `Setting.key` that backs a `StoreSettings` field. */
@@ -236,6 +343,68 @@ export const STORE_SETTING_KEY_PREFIX = "store.";
 export const STORE_SETTING_KEYS = Object.keys(STORE_SETTING_DEFAULTS) as Array<keyof StoreSettings>;
 
 /**
+ * The only settings the browser receives through `StoreSettingsProvider`
+ * (`useStoreSettings()` in client components of both apps). Everything else
+ * — customer message templates, policy HTML, COD-safety thresholds, marketing
+ * tag config, hero copy — is read on the server and passed as props, so it
+ * never ships in every page's RSC payload. Add a key here only when a client
+ * component actually reads it.
+ */
+export const CLIENT_STORE_SETTING_KEYS = [
+	// branding / identity
+	"siteName",
+	"siteTagline",
+	"publicSiteUrl",
+	"brandLogoLight",
+	"brandLogoDark",
+	// contact + pickup
+	"supportPhone",
+	"whatsappNumber",
+	"storeAddressLine1",
+	"storeHours",
+	"socialTiktok",
+	// notice banner
+	"storeNoticeEnabled",
+	"storeNoticeText",
+	// checkout: delivery, payment, loyalty
+	"moneybackDays",
+	"globalDeliveryNote",
+	"freeDeliveryThresholdRupees",
+	"courierFlatFeeRupees",
+	"loyaltyEarnPercent",
+	"paymentBankTransferEnabled",
+	"paymentCodEnabled",
+	"codSurchargePercent",
+	"bankName",
+	"bankAccountTitle",
+	"bankAccountNumber",
+	"bankIban",
+	"paymentBankTransferNote",
+	"paymentCodNote",
+	// fulfilment (tracking links + success-page SLA copy)
+	"couriersJson",
+	"orderPrepSlaText",
+	"courierDeliverySlaText",
+	"pickupReadySlaText",
+] as const satisfies ReadonlyArray<keyof StoreSettings>;
+
+export type ClientStoreSettingKey = (typeof CLIENT_STORE_SETTING_KEYS)[number];
+
+/** Settings subset that is safe and sufficient to serialize to client components. */
+export type ClientStoreSettings = Pick<StoreSettings, ClientStoreSettingKey>;
+
+/** Copy only the client allowlist out of full settings (for `StoreSettingsProvider`). */
+export function toClientStoreSettings(settings: ClientStoreSettings): ClientStoreSettings {
+	const out = {} as Record<ClientStoreSettingKey, unknown>;
+	for (const key of CLIENT_STORE_SETTING_KEYS) {
+		out[key] = settings[key];
+	}
+	return out as ClientStoreSettings;
+}
+
+export const CLIENT_STORE_SETTING_DEFAULTS: ClientStoreSettings = toClientStoreSettings(STORE_SETTING_DEFAULTS);
+
+/**
  * Maps a `StoreSettings` field to the Mongo `Setting.group` it belongs to.
  * Used by the admin UI for tabbed editing and by the API for filtering.
  */
@@ -243,7 +412,7 @@ export const STORE_SETTING_GROUPS = {
 	urls: ["publicSiteUrl"] as const,
 	branding: ["siteName", "siteTagline", "brandLogoLight", "brandLogoDark", "brandFaviconLight", "brandFaviconDark"] as const,
 	contact: ["supportPhone", "supportLandline", "supportEmail", "whatsappNumber"] as const,
-	address: ["storeAddressLine1", "storeAddressLine2", "storeHours"] as const,
+	address: ["storeAddressLine1", "storeAddressLine2", "storeHours", "legalBusinessName", "businessTaxId"] as const,
 	notices: [
 		"globalDeliveryNote",
 		"storeNoticeText",
@@ -263,10 +432,10 @@ export const STORE_SETTING_GROUPS = {
 		"heroBackgroundVideoUrl",
 		"heroBackgroundVideoOpacity",
 	] as const,
-	social: ["socialFacebook", "socialInstagram", "socialTiktok", "socialYoutube", "socialGoogleMaps"] as const,
-	policy: ["defaultWarrantyMonths", "moneybackDays", "returnPolicyHtml", "privacyPolicyHtml"] as const,
+	social: ["socialFacebook", "socialInstagram", "socialTiktok", "socialYoutube", "socialGoogleMaps", "googleBusinessProfileUrl"] as const,
+	policy: ["defaultWarrantyMonths", "moneybackDays", "returnPolicyHtml", "privacyPolicyHtml", "termsPolicyHtml", "warrantyPolicyHtml", "shippingPolicyHtml"] as const,
 	delivery: ["freeDeliveryThresholdRupees", "courierFlatFeeRupees"] as const,
-	loyalty: ["loyaltyEarnPercent"] as const,
+	loyalty: ["loyaltyEarnPercent", "loyaltyPointsExpiryMonths"] as const,
 	payments: [
 		"paymentBankTransferEnabled",
 		"paymentCodEnabled",
@@ -278,8 +447,21 @@ export const STORE_SETTING_GROUPS = {
 		"paymentBankTransferNote",
 		"paymentCodNote",
 	] as const,
+	codSafety: ["codMaxOrderRupees", "codAdvanceRupees", "codAdvancePercent", "codConfirmationHours", "rtoWarningThreshold", "rtoRequireAdvance"] as const,
 	inventory: ["lowStockThreshold"] as const,
-	marketing: ["metaPixelId", "googleAnalyticsId", "googleTagManagerId", "tiktokPixelId"] as const,
+	marketing: ["metaPixelId", "googleAnalyticsId", "googleTagManagerId", "ga4ViaGtm", "tiktokPixelId", "consentBannerEnabled"] as const,
+	notifications: [
+		"customerWhatsAppNotificationsEnabled",
+		"customerMsgPackedEnabled",
+		"customerMsgPlaced",
+		"customerMsgConfirmed",
+		"customerMsgPacked",
+		"customerMsgDispatched",
+		"customerMsgDelivered",
+		"customerMsgCancelled",
+		"customerMsgRefunded",
+	] as const,
+	fulfilment: ["couriersJson", "orderPrepSlaText", "courierDeliverySlaText", "pickupReadySlaText"] as const,
 } satisfies Record<string, ReadonlyArray<keyof StoreSettings>>;
 
 type StoreSettingGroup = keyof typeof STORE_SETTING_GROUPS;

@@ -22,15 +22,37 @@ import {
 	ok,
 	POLICY_HTML_MAX_LENGTH,
 	sanitizePolicyHtmlServer,
+	isPolicyHtmlField,
 	parseBody,
 	STORE_SETTING_DEFAULTS,
 	STORE_SETTING_KEYS,
 	toStoreSettingKey,
 	type StoreSettings,
-	STORE_LOCALE,
+	CUSTOMER_MESSAGE_MAX_CHARS,
+	CUSTOMER_MESSAGE_SETTING_FIELDS,
+	findUnknownPlaceholders,
+	parseCourierList,
+	serializeCourierList,
+	validateCourierList,
+	formatStoreNumber,
 } from "@store/shared";
 
 const LOW_STOCK_THRESHOLD_MAX = 1000;
+/** Success-page timing snippets ("Within 2 hours", "2–4 working days"). */
+const SLA_TEXT_MAX_LENGTH = 60;
+const CUSTOMER_MESSAGE_TEMPLATE_FIELDS: ReadonlySet<keyof StoreSettings> = new Set(Object.values(CUSTOMER_MESSAGE_SETTING_FIELDS));
+/** Whole-number bounds for the COD safety settings (Settings → Payments → COD safety). */
+const COD_SAFETY_NUMBER_RANGES = {
+	codMaxOrderRupees: { label: "COD order cap", max: 100_000_000 },
+	codAdvanceRupees: { label: "COD advance", max: 100_000_000 },
+	codAdvancePercent: { label: "COD advance %", max: 100 },
+	codConfirmationHours: { label: "COD confirmation hours", max: 336 },
+	rtoWarningThreshold: { label: "RTO warning threshold", max: 100 },
+} as const satisfies Partial<Record<keyof StoreSettings, { label: string; max: number }>>;
+const LEGAL_NAME_MAX_LENGTH = 160;
+const TAX_ID_MAX_LENGTH = 40;
+/** Ten years — anything longer is effectively "never" and should be 0. */
+const LOYALTY_EXPIRY_MONTHS_MAX = 120;
 const META_PIXEL_REGEX = /^\d{6,20}$/;
 const GA_REGEX = /^G-[A-Z0-9]{4,20}$/;
 const GTM_REGEX = /^GTM-[A-Z0-9]{4,12}$/;
@@ -99,10 +121,70 @@ export async function PUT(request: Request) {
 			}
 			value = Math.floor(numeric) as StoreSettings[keyof StoreSettings];
 		}
+		if (field === "loyaltyPointsExpiryMonths") {
+			const numeric = typeof coerced === "number" ? coerced : Number(coerced);
+			if (!Number.isFinite(numeric) || numeric < 0 || numeric > LOYALTY_EXPIRY_MONTHS_MAX) {
+				return badRequest(`Points expiry must be between 0 (never) and ${LOYALTY_EXPIRY_MONTHS_MAX} months.`);
+			}
+			value = Math.floor(numeric) as StoreSettings[keyof StoreSettings];
+		}
+		if (field === "googleBusinessProfileUrl") {
+			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
+			if (trimmed.length > 0) {
+				try {
+					const url = new URL(trimmed);
+					if (url.protocol !== "https:") {
+						return badRequest("Google Business Profile link must start with https://.");
+					}
+				} catch {
+					return badRequest("Google Business Profile link must be a valid URL.");
+				}
+			}
+			value = trimmed as StoreSettings[keyof StoreSettings];
+		}
+		if (field === "couriersJson") {
+			let parsedCouriers: unknown;
+			try {
+				parsedCouriers = JSON.parse(typeof coerced === "string" && coerced.trim() ? coerced : "[]");
+			} catch {
+				return badRequest("Couriers must be a valid list.");
+			}
+			const courierError = validateCourierList(parsedCouriers);
+			if (courierError) {
+				return badRequest(courierError);
+			}
+			value = serializeCourierList(parseCourierList(JSON.stringify(parsedCouriers))) as StoreSettings[keyof StoreSettings];
+		}
+		if (CUSTOMER_MESSAGE_TEMPLATE_FIELDS.has(field)) {
+			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
+			if (trimmed.length > CUSTOMER_MESSAGE_MAX_CHARS) {
+				return badRequest(`Message templates must be at most ${formatStoreNumber(CUSTOMER_MESSAGE_MAX_CHARS)} characters.`);
+			}
+			const unknownPlaceholders = findUnknownPlaceholders(trimmed);
+			if (unknownPlaceholders.length > 0) {
+				return badRequest(`Unknown placeholder ${unknownPlaceholders.map((name) => `{{${name}}}`).join(", ")} — use one from the list under the template.`);
+			}
+			value = trimmed as StoreSettings[keyof StoreSettings];
+		}
+		if (field === "orderPrepSlaText" || field === "courierDeliverySlaText" || field === "pickupReadySlaText") {
+			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
+			if (trimmed.length > SLA_TEXT_MAX_LENGTH) {
+				return badRequest(`Timing text must be at most ${SLA_TEXT_MAX_LENGTH} characters.`);
+			}
+			value = trimmed as StoreSettings[keyof StoreSettings];
+		}
 		if (field === "courierFlatFeeRupees") {
 			const numeric = typeof coerced === "number" ? coerced : Number(coerced);
 			if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100_000) {
 				return badRequest("Courier flat fee must be between 0 and 100,000.");
+			}
+			value = Math.floor(numeric) as StoreSettings[keyof StoreSettings];
+		}
+		const codSafetyRange = COD_SAFETY_NUMBER_RANGES[field as keyof typeof COD_SAFETY_NUMBER_RANGES];
+		if (codSafetyRange) {
+			const numeric = typeof coerced === "number" ? coerced : Number(coerced);
+			if (!Number.isFinite(numeric) || numeric < 0 || numeric > codSafetyRange.max) {
+				return badRequest(`${codSafetyRange.label} must be between 0 and ${formatStoreNumber(codSafetyRange.max)}.`);
 			}
 			value = Math.floor(numeric) as StoreSettings[keyof StoreSettings];
 		}
@@ -141,14 +223,22 @@ export async function PUT(request: Request) {
 			}
 			value = digits as StoreSettings[keyof StoreSettings];
 		}
-		if (field === "returnPolicyHtml" || field === "privacyPolicyHtml") {
+		if (isPolicyHtmlField(field)) {
 			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
 			if (trimmed.length > POLICY_HTML_MAX_LENGTH) {
-				return badRequest(`Policy HTML must be at most ${POLICY_HTML_MAX_LENGTH.toLocaleString(STORE_LOCALE)} characters.`);
+				return badRequest(`Policy HTML must be at most ${formatStoreNumber(POLICY_HTML_MAX_LENGTH)} characters.`);
 			}
 			// Sanitize before persisting — the storefront and the admin editor
 			// both render this HTML.
 			value = sanitizePolicyHtmlServer(trimmed) as StoreSettings[keyof StoreSettings];
+		}
+		if (field === "legalBusinessName" || field === "businessTaxId") {
+			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
+			const max = field === "legalBusinessName" ? LEGAL_NAME_MAX_LENGTH : TAX_ID_MAX_LENGTH;
+			if (trimmed.length > max) {
+				return badRequest(`${field === "legalBusinessName" ? "Legal business name" : "Tax ID"} must be at most ${max} characters.`);
+			}
+			value = trimmed as StoreSettings[keyof StoreSettings];
 		}
 		updates.push({ field, value });
 	}

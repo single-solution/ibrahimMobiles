@@ -31,19 +31,10 @@ export async function POST(_request: Request, { params }: RouteContext) {
 		return noContent();
 	}
 
-	const now = new Date();
-	await Inquiry.updateOne(
-		{ _id: id },
-		{
-			$set: {
-				unreadByTeam: 0,
-				"messages.$[unread].readByTeamAt": now,
-			},
-		},
-		{
-			arrayFilters: [{ "unread.author": "customer", "unread.readByTeamAt": { $exists: false } }],
-		},
-	);
+	// Team reads are tracked by the thread counter only — messages (now in the
+	// InquiryMessage collection) carry no per-message team receipt. The old
+	// embedded `readByTeamAt` write was stripped by strict mode anyway.
+	await Inquiry.updateOne({ _id: id }, { $set: { unreadByTeam: 0 } });
 	bustAdminOnlyCaches();
 
 	return noContent();

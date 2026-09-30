@@ -4,12 +4,26 @@ import { Bricolage_Grotesque, Oswald } from "next/font/google";
 import { Footer } from "@/components/layout/Footer";
 import { AppShell } from "@/components/layout/AppShell";
 import { MarketingPixels, MarketingPixelsNoScript } from "@/app/_components/marketing/MarketingPixels";
+import { MarketingTagLoader } from "@/app/_components/marketing/MarketingTagLoader";
+import { ConsentBanner } from "@/components/consent/ConsentBanner";
+import { ConversionTracking } from "@/components/telemetry/ConversionTracking";
 import { StorefrontTelemetry } from "@/components/telemetry/StorefrontTelemetry";
+import { ClientErrorReporter } from "@/components/telemetry/ClientErrorReporter";
 import { getStorefrontBaseUrl } from "@/lib/core/baseUrl";
 import { getAttributesCached, getCategoriesCached, getGradesCached, getIntegrationSettingsCached, getStoreSettingsCached } from "@/lib/core/cached";
 import { getChatSettings } from "@/lib/chat/chatSettings";
 import { ChatSettingsProvider } from "@/lib/chat/chatSettingsContext";
-import { applyTitleTemplate, openGraphLocale, seoLanguageTag, toClientChatSettings } from "@store/shared";
+import {
+	applyTitleTemplate,
+	hasAnyMarketingTag,
+	isConsentRequired,
+	isGa4ManagedByGtm,
+	openGraphLocale,
+	resolveMarketingTagIds,
+	seoLanguageTag,
+	toClientChatSettings,
+	toClientStoreSettings,
+} from "@store/shared";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
 import { firstCategoryHref } from "@/lib/catalog/productPaths";
 import { getAllEngineVerifications } from "@/lib/seo/googleVerification";
@@ -186,7 +200,12 @@ export default async function RootLayout({ children }: RootLayoutProps) {
 		getChatSettings(),
 		getIntegrationSettingsCached(),
 	]);
-	const storefrontSettings = settings;
+	// Policy documents are only rendered server-side (`/policies/*`) — keep
+	// their long HTML out of the client settings payload on every page.
+	// Explicit allowlist — templates, policy HTML, COD thresholds and tag config stay on the server.
+	const storefrontSettings = toClientStoreSettings(settings);
+	const tagIds = resolveMarketingTagIds(settings);
+	const consentRequired = isConsentRequired({ bannerEnabled: settings.consentBannerEnabled, hasTags: hasAnyMarketingTag(tagIds) });
 	const catalogHomeHref = firstCategoryHref(reference.categories) ?? "/";
 	const imageOrigin = resolveImageOrigin(integration.awsS3PublicUrlBase);
 	return (
@@ -210,12 +229,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
 				    No `crossOrigin`: <img> requests are credential-less
 				    no-cors, which uses the non-CORS connection pool. */}
 				{imageOrigin ? <link rel="preconnect" href={imageOrigin} /> : null}
-				<MarketingPixels
-					metaPixelId={settings.metaPixelId}
-					googleAnalyticsId={settings.googleAnalyticsId}
-					googleTagManagerId={settings.googleTagManagerId}
-					tiktokPixelId={settings.tiktokPixelId}
-				/>
+				<MarketingPixels ids={tagIds} consentRequired={consentRequired} ga4ViaGtm={isGa4ManagedByGtm(tagIds, settings)} />
 			</head>
 			<body
 				// Browser extensions (Grammarly, ColorZilla, password managers,
@@ -225,14 +239,18 @@ export default async function RootLayout({ children }: RootLayoutProps) {
 				// does NOT suppress mismatches in our own components.
 				suppressHydrationWarning
 			>
+				<ClientErrorReporter />
 				<Suspense fallback={null}>
 					<StorefrontTelemetry />
 				</Suspense>
-				<MarketingPixelsNoScript googleTagManagerId={settings.googleTagManagerId} />
+				<MarketingPixelsNoScript googleTagManagerId={tagIds.gtm} consentRequired={consentRequired} />
+				<MarketingTagLoader metaPixelId={tagIds.meta} tiktokPixelId={tagIds.tiktok} />
+				<ConversionTracking />
 				<StoreSettingsProvider value={storefrontSettings}>
 					<ChatSettingsProvider value={toClientChatSettings(chatSettings)}>
 						<ReferenceProvider value={reference}>
-							<AppShell footer={<Footer settings={settings} catalogHomeHref={catalogHomeHref} />}>{children}</AppShell>
+							<AppShell footer={<Footer settings={settings} catalogHomeHref={catalogHomeHref} showCookieSettings={consentRequired} />}>{children}</AppShell>
+							{consentRequired ? <ConsentBanner /> : null}
 						</ReferenceProvider>
 					</ChatSettingsProvider>
 				</StoreSettingsProvider>

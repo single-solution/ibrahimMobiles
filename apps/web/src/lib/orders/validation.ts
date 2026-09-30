@@ -4,7 +4,7 @@
  */
 
 import type { CustomerAddressAttributes, DeliveryMethod, PaymentMethod, VariantAttributes } from "@store/db";
-import { FIELD_LIMITS, isValidId, isValidationError, validateString } from "@store/shared";
+import { FIELD_LIMITS, isStoreMobileNumber, isValidId, isValidationError, STORE_PHONE_EXAMPLE, validateString } from "@store/shared";
 
 export type PlaceablePaymentMethod = Extract<PaymentMethod, "bank-transfer" | "cod">;
 
@@ -40,6 +40,8 @@ export interface OrderItemBody {
 
 export interface AddressBody {
 	recipientName?: unknown;
+	/** Optional recipient mobile when someone else receives the parcel; defaults to the account phone. */
+	phoneNumber?: unknown;
 	area?: unknown;
 	street?: unknown;
 	city?: unknown;
@@ -200,6 +202,15 @@ export function parseAddress(input: AddressBody | undefined, fallbacks: AddressF
 		return postalCode;
 	}
 
+	let recipientPhone = fallbacks.fallbackPhone;
+	if (typeof input.phoneNumber === "string" && input.phoneNumber.trim().length > 0) {
+		const candidate = input.phoneNumber.trim().slice(0, FIELD_LIMITS.phoneNumber);
+		if (!isStoreMobileNumber(candidate)) {
+			return { error: `Recipient phone must be a valid mobile number (e.g. ${STORE_PHONE_EXAMPLE}).` };
+		}
+		recipientPhone = candidate;
+	}
+
 	if (!street || street.length < 2) {
 		return { error: "Street address is required for courier delivery (at least 2 characters)." };
 	}
@@ -218,7 +229,7 @@ export function parseAddress(input: AddressBody | undefined, fallbacks: AddressF
 	return {
 		value: {
 			recipientName: recipient,
-			phoneNumber: fallbacks.fallbackPhone,
+			phoneNumber: recipientPhone,
 			city,
 			area,
 			street,
@@ -245,6 +256,16 @@ export function mergeCheckoutAddress(addresses: CustomerAddressAttributes[], che
 	};
 	if (addresses.length === 0) {
 		return [nextAddress];
+	}
+	// Picked one of the saved addresses (same street + city): update it in
+	// place, keep its label and make it the default instead of overwriting
+	// the current default with a copy.
+	const sameKey = (address: Pick<CustomerAddressAttributes, "street" | "city">) => `${(address.street ?? "").trim().toLowerCase()}|${address.city.trim().toLowerCase()}`;
+	const matchIndex = addresses.findIndex((address) => sameKey(address) === sameKey(checkoutAddress));
+	if (matchIndex >= 0) {
+		return addresses.map((address, index) =>
+			index === matchIndex ? { ...address, ...checkoutAddress, label: address.label ?? "Checkout", isDefault: true } : { ...address, isDefault: false },
+		);
 	}
 	const defaultIndex = addresses.findIndex((address) => address.isDefault);
 	const replaceIndex = defaultIndex >= 0 ? defaultIndex : 0;

@@ -9,7 +9,13 @@ name: Nightly MongoDB backup
 #   BACKUP_R2_BUCKET            bucket name (a private bucket is recommended)
 #   BACKUP_R2_ACCESS_KEY_ID
 #   BACKUP_R2_SECRET_ACCESS_KEY
-# The job skips itself until BACKUP_MONGODB_URI is set.
+#   BACKUP_AGE_RECIPIENT        age public key (`age1…`) — dumps are encrypted
+#                               to it; the private key stays offline
+# Optional (repository variable or secret):
+#   BACKUP_RETENTION_DAYS       delete backups/ objects older than this (default 30)
+# The job skips itself until BACKUP_MONGODB_URI is set. Once it is set, a
+# missing BACKUP_AGE_RECIPIENT fails the job — an unencrypted dump is never
+# uploaded. Restore drill: docs/go-live.md §11.
 
 on:
   schedule:
@@ -25,6 +31,8 @@ jobs:
     timeout-minutes: 20
     env:
       MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+      AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || secrets.BACKUP_RETENTION_DAYS || '30' }}
     steps:
       - name: Check configuration
         id: cfg
@@ -35,6 +43,28 @@ jobs:
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Require encryption recipient
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          if [ -z "$AGE_RECIPIENT" ]; then
+            echo "::error::BACKUP_AGE_RECIPIENT is not set. Refusing to upload an unencrypted database dump. Generate a key with age-keygen and add its public key (age1...) as the BACKUP_AGE_RECIPIENT secret (docs/go-live.md §11)."
+            exit 1
+          fi
+          case "$RETENTION_DAYS" in
+            ''|*[!0-9]*) echo "::error::BACKUP_RETENTION_DAYS must be a positive integer (got '$RETENTION_DAYS')."; exit 1 ;;
+          esac
+          if [ "$RETENTION_DAYS" -lt 1 ]; then
+            echo "::error::BACKUP_RETENTION_DAYS must be at least 1."
+            exit 1
+          fi
+
+      - name: Install age
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age --version
 
       - name: Install MongoDB database tools
         if: steps.cfg.outputs.enabled == 'true'
@@ -50,6 +80,15 @@ jobs:
           mongodump --uri="$MONGODB_URI" --gzip --archive="backup-$STAMP.archive.gz"
           ls -la backup-*.archive.gz
 
+      - name: Encrypt
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          age --encrypt --recipient "$AGE_RECIPIENT" --output "backup-$STAMP.archive.gz.age" "backup-$STAMP.archive.gz"
+          # Remove the plaintext dump so nothing below can upload it.
+          shred -u "backup-$STAMP.archive.gz" 2>/dev/null || rm -f "backup-$STAMP.archive.gz"
+          ls -la "backup-$STAMP.archive.gz.age"
+
       - name: Upload to R2
         if: steps.cfg.outputs.enabled == 'true'
         env:
@@ -57,5 +96,33 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
         run: |
-          aws s3 cp "backup-$STAMP.archive.gz" "s3://${{ secrets.BACKUP_R2_BUCKET }}/backups/backup-$STAMP.archive.gz" \
+          aws s3 cp "backup-$STAMP.archive.gz.age" "s3://${{ secrets.BACKUP_R2_BUCKET }}/backups/backup-$STAMP.archive.gz.age" \
             --endpoint-url "${{ secrets.BACKUP_R2_ENDPOINT }}"
+
+      - name: Prune old backups
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ secrets.BACKUP_R2_BUCKET }}
+          ENDPOINT: ${{ secrets.BACKUP_R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          CURRENT="backup-$STAMP.archive.gz.age"
+          CUTOFF=$(date -u -d "-$RETENTION_DAYS days" +%s)
+          echo "Deleting backups/ objects last modified before $(date -u -d "@$CUTOFF" +%Y-%m-%dT%H:%M:%SZ) (retention $RETENTION_DAYS days)."
+          # `aws s3 ls` lines: "YYYY-MM-DD HH:MM:SS <size> <key>" (keys have no spaces here).
+          aws s3 ls "s3://$BUCKET/backups/" --endpoint-url "$ENDPOINT" | while read -r day time size key; do
+            [ -n "${key:-}" ] || continue
+            [ "$key" = "$CURRENT" ] && continue
+            case "$key" in backup-*) ;; *) continue ;; esac
+            if ! modified=$(date -u -d "$day $time" +%s 2>/dev/null); then
+              echo "::warning::Could not parse date '$day $time' for $key — keeping it."
+              continue
+            fi
+            if [ "$modified" -lt "$CUTOFF" ]; then
+              echo "Deleting $key (modified $day $time, $size bytes)"
+              aws s3 rm "s3://$BUCKET/backups/$key" --endpoint-url "$ENDPOINT"
+            fi
+          done

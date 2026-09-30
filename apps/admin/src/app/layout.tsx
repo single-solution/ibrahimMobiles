@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { cache } from "react";
 import { getStoreSettings } from "@store/db";
-import { resolvePublicSiteUrl } from "@store/shared";
+import { resolvePublicSiteUrl, toClientStoreSettings } from "@store/shared";
 
 import { ToastProvider } from "@/components/ui/Toast";
 import { SessionProvider } from "@/components/layout/SessionProvider";
 import { Shell } from "@/components/layout/Shell";
+import { ClientErrorReporter } from "@/components/layout/ClientErrorReporter";
 import { getActorPermissions, getVerifiedSession } from "@/lib/permissions";
 import "./globals.css";
 import { StoreSettingsProvider } from "@store/ui";
@@ -37,10 +38,10 @@ interface AdminRootLayoutProps {
 export default async function AdminRootLayout({ children }: AdminRootLayoutProps) {
 	const [settings, actor] = await Promise.all([getLayoutSettings(), getVerifiedSession()]);
 	// Resolve on the server — client components cannot read STOREFRONT_BASE_URL / AUTH_URL.
-	const clientSettings = {
+	const clientSettings = toClientStoreSettings({
 		...settings,
 		publicSiteUrl: resolvePublicSiteUrl(settings.publicSiteUrl),
-	};
+	});
 	const initialSession = actor
 		? {
 				id: actor.id,
@@ -70,6 +71,7 @@ export default async function AdminRootLayout({ children }: AdminRootLayoutProps
 				/>
 			</head>
 			<body>
+				<ClientErrorReporter />
 				<SessionProvider>
 					<StoreSettingsProvider value={clientSettings}>
 						<ToastProvider>

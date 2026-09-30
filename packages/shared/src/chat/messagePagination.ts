@@ -1,6 +1,7 @@
 /**
- * Chat message pagination. Messages are embedded in the `Inquiry` document and
- * stored oldest → newest. The thread loads only the most recent page; scrolling
+ * Chat message pagination. Messages live in the `InquiryMessage` collection
+ * (legacy threads still embed them in `Inquiry.messages`; see
+ * `packages/db/src/inquiryMessages.ts`) and are ordered oldest → newest. The thread loads only the most recent page; scrolling
  * up requests older pages via a `before` cursor (the oldest loaded message id).
  * Polling requests only messages newer than the client's cursor. The client
  * merges every response into one timeline by id.
@@ -83,4 +84,50 @@ export function mergeChatMessagesById<T extends { id: string; createdAt: string 
 		byId.set(message.id, message);
 	}
 	return [...byId.values()].sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
+}
+
+/**
+ * Total order for stored (DB-shape) messages: `createdAt`, then `_id` to break
+ * ties between messages created in the same millisecond. Matches the
+ * `{ inquiryId: 1, createdAt: 1, _id: 1 }` index order of `InquiryMessage`.
+ */
+export function compareStoredChatMessages(left: PageableMessage, right: PageableMessage): number {
+	const byTime = toMillis(left.createdAt) - toMillis(right.createdAt);
+	if (byTime !== 0) {
+		return byTime;
+	}
+	const leftId = idString(left._id);
+	const rightId = idString(right._id);
+	return leftId < rightId ? -1 : leftId > rightId ? 1 : 0;
+}
+
+/**
+ * Merge several stored-message sources (legacy embedded array + collection
+ * rows) into one oldest → newest timeline, de-duplicated by `_id`. A later
+ * source wins on a duplicate id, so pass the authoritative source (the
+ * collection) last. Messages without an id are kept as-is.
+ */
+export function mergeStoredChatMessages<T extends PageableMessage>(...sources: T[][]): T[] {
+	const byId = new Map<string, T>();
+	const withoutId: T[] = [];
+	for (const source of sources) {
+		for (const message of source) {
+			const id = idString(message._id);
+			if (id) {
+				byId.set(id, message);
+			} else {
+				withoutId.push(message);
+			}
+		}
+	}
+	return [...byId.values(), ...withoutId].sort(compareStoredChatMessages);
+}
+
+/**
+ * Resolve one page of an in-memory, oldest → newest stored timeline (latest
+ * page, `before` cursor page, or `since` poll) — `sliceChatMessages` applied.
+ */
+export function pageStoredChatMessages<T extends PageableMessage>(messages: T[], params: ChatMessageSliceParams = {}): { messages: T[]; hasMoreOlder: boolean } {
+	const slice = sliceChatMessages(messages, params);
+	return { messages: messages.slice(slice.start, slice.end), hasMoreOlder: slice.hasMoreOlder };
 }

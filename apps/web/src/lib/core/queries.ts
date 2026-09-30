@@ -25,7 +25,6 @@ import {
 	buildVariantElemMatch,
 	PUBLIC_PRODUCT_FILTER,
 	resolveCatalogVisibility,
-	sortNeedsMinPrice,
 	type ProductFilters,
 	type ProductPage,
 } from "@/lib/core/catalogFilters";
@@ -162,29 +161,21 @@ export async function getProductsPage(options: ProductFilters = {}): Promise<Pro
 	applyCatalogVisibility(matchStage, await resolveCatalogVisibility());
 
 	const sortSpec = buildSort(options.sort);
-	const needsMinPrice = sortNeedsMinPrice(options.sort);
 
-	type Row = ProductLean & { _minPrice?: number };
-
-	const itemsStages: PipelineStage.FacetPipelineStage[] = [];
-	if (needsMinPrice) {
-		itemsStages.push({
-			$addFields: { _minPrice: { $min: "$variants.priceRupees" } },
-		});
-	}
-	itemsStages.push({ $sort: sortSpec }, { $skip: (page - 1) * pageSize }, { $limit: pageSize });
-
+	// `$sort` sits before `$facet` so `$match` + `$sort` can be served by an
+	// index (sorts inside `$facet` are always in-memory).
 	const pipeline: PipelineStage[] = [
 		{ $match: matchStage },
+		{ $sort: sortSpec },
 		{
 			$facet: {
-				items: itemsStages,
+				items: [{ $skip: (page - 1) * pageSize }, { $limit: pageSize }],
 				meta: [{ $count: "total" }],
 			},
 		},
 	];
 
-	const [aggregateResult, brandLookup] = await Promise.all([ProductModel.aggregate<{ items: Row[]; meta: { total: number }[] }>(pipeline), buildBrandLookup()]);
+	const [aggregateResult, brandLookup] = await Promise.all([ProductModel.aggregate<{ items: ProductLean[]; meta: { total: number }[] }>(pipeline), buildBrandLookup()]);
 
 	const result = aggregateResult[0];
 	const items = result?.items ?? [];
@@ -336,6 +327,24 @@ export async function getProductById(id: string): Promise<Product | null> {
 	}
 	const brandLookup = await buildBrandLookup();
 	return toProduct(product, brandLookup);
+}
+
+/** Public products by id, returned in the order of `ids` (wishlist). Hidden / archived ids are skipped. */
+export async function getProductsByIds(ids: readonly string[]): Promise<Product[]> {
+	const valid = ids.filter((id) => /^[a-f0-9]{24}$/i.test(id));
+	if (valid.length === 0) {
+		return [];
+	}
+	await connectDB();
+	const filter: Record<string, unknown> = { _id: { $in: valid }, ...PUBLIC_PRODUCT_FILTER };
+	applyCatalogVisibility(filter, await resolveCatalogVisibility());
+	const [docs, brandLookup] = await Promise.all([ProductModel.find(filter).lean<ProductLean[]>(), buildBrandLookup()]);
+	const byId = new Map(docs.map((doc) => [String(doc._id), doc]));
+	return valid
+		.map((id) => byId.get(id.toLowerCase()) ?? byId.get(id))
+		.filter((doc): doc is ProductLean => Boolean(doc))
+		.map((doc) => toProduct(doc, brandLookup))
+		.filter((product): product is Product => product !== null);
 }
 
 /** Order statuses that count as a "sale" for popularity (mirrors search hints).

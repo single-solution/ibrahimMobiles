@@ -49,7 +49,6 @@ const offerSchema = new Schema<OfferAttributes>(
 			lowercase: true,
 			trim: true,
 			maxlength: OFFER_SLUG_MAX_LENGTH,
-			index: true,
 		},
 		title: { type: String, required: true, trim: true, maxlength: OFFER_TITLE_MAX_LENGTH },
 		description: { type: String, required: true, trim: true, maxlength: OFFER_DESC_MAX_LENGTH },

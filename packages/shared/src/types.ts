@@ -120,6 +120,10 @@ export interface Product {
 	attributeDefaults?: Record<string, string>;
 	/** Optional admin SEO overrides (auto-filled when absent). */
 	seo?: SeoMeta;
+	/** Mean of approved review ratings (one decimal) — present only when `ratingCount` ≥ 1. */
+	ratingAverage?: number;
+	/** Number of approved reviews. */
+	ratingCount?: number;
 }
 
 // ============================================================================

@@ -18,7 +18,7 @@ import {
 	type OrderAttributes,
 	type WithTimestamps,
 } from "@store/db";
-import { asArray, asNumber, asString, objectIdString, toIsoDate } from "@store/shared";
+import { asArray, asNumber, asString, netOrderRevenueRupees, objectIdString, toIsoDate } from "@store/shared";
 
 import { toOrder, type Order } from "@/lib/core/orderSerializer";
 
@@ -164,7 +164,7 @@ interface AccountOverview {
 	totalSpentRupees: number;
 }
 
-const ACTIVE_STATUSES = new Set<OrderAttributes["status"]>(["pending-payment", "confirmed", "packed", "dispatched"]);
+const ACTIVE_STATUSES = new Set<OrderAttributes["status"]>(["pending-payment", "awaiting-confirmation", "confirmed", "packed", "dispatched"]);
 
 export async function getAccountOverview(customerId: string): Promise<AccountOverview | null> {
 	const customer = await getAccountCustomer(customerId);
@@ -182,7 +182,8 @@ export async function getAccountOverview(customerId: string): Promise<AccountOve
 
 	const allOrders = asArray<OrderAttributes & { _id: Types.ObjectId }>(orders).map(toOrder);
 	const activeCount = orders.filter((order) => ACTIVE_STATUSES.has(order.status)).length;
-	const totalSpent = orders.filter((order) => order.status !== "cancelled" && order.status !== "refunded").reduce((sum, order) => sum + asNumber(order.totals?.totalRupees), 0);
+	// Same definition as every admin revenue KPI: REVENUE_STATUSES only, net of refunds.
+	const totalSpent = orders.reduce((sum, order) => sum + netOrderRevenueRupees(order), 0);
 
 	return {
 		customer,

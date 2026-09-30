@@ -9,7 +9,7 @@ import { classNames, type Product } from "@store/shared";
 
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { usePresence } from "@/components/shared/motion/usePresence";
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 import { Input } from "@/components/ui/Input";
 
 import { NoResults, SearchEmptyState, SearchHit, SearchSkeleton, toSearchResult, type SearchResult } from "./searchOverlayParts";

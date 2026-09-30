@@ -148,7 +148,7 @@ The same file also builds and runs both apps (`docker compose --env-file .env.lo
 
 **Catalog** is created in Admin or restored from backup — not bundled in the repo.
 
-**Existing databases:** run `node scripts/migrate-order-indexes.mjs --dry-run`, then without `--dry-run`, before deploying the current order code (creates the per-customer idempotency + reservation-expiry indexes, drops the old global idempotency index, seeds the order-number counter). `autoIndex` is off in production.
+**Indexes:** `autoIndex` is on in development (indexes build on start) but **off in production**. Against a production (or production-like) database run `npm run db:indexes:dry` to see the per-model diff, then `npm run db:indexes` to create / replace indexes for every model (extras are only dropped with `npm run db:indexes -- --drop-extra`). Existing databases: run `node scripts/migrate-customer-phones.mjs` (merge duplicate customers) and `node scripts/backfill-product-price-summary.mjs` first, and `node scripts/migrate-inquiry-messages.mjs` after — see [go-live.md § 5](go-live.md#5-build-and-deploy) for the order. `scripts/migrate-order-indexes.mjs` is folded into `db:indexes` but still works.
 
 ### Atlas Search (optional)
 
@@ -226,7 +226,7 @@ ibrahimMobiles/
 │   ├── db/           # Mongoose models
 │   ├── shared/       # Domain logic
 │   └── ui/           # Shared components
-├── scripts/          # One-off ops scripts (order index migration, hero video optimizer, offer rebuild)
+├── scripts/          # Ops scripts (db:indexes sync, data migrations, key rotation, cron runner, hero video optimizer, offer rebuild)
 ├── .github/          # CI, nightly DB backup, Dependabot
 ├── docs/
 └── README.md         # Domain specification

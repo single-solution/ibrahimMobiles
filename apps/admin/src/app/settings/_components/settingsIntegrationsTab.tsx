@@ -6,6 +6,7 @@ import { STORE_SETTING_GROUPS, type OtpIntegrationStatus, type StorageIntegratio
 import { apiFetch } from "@/lib/api";
 import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
+import { Switch } from "@/components/forms/Switch";
 import { FormGrid, SettingsTabHero, type SettingsHeroMetric, type SettingsHeroMetricTone } from "@/app/settings/_components/settingsWorkspaceUi";
 import { SaveableSection } from "@/app/settings/_components/settingsSaveableSection";
 import { IntegrationCredentialsPanel } from "@/app/settings/_components/integrationCredentialsPanel";
@@ -200,6 +201,36 @@ export function IntegrationsSettings({ draft, saved, setField, onSaved, canUpdat
 						disabled={!canUpdate}
 					/>
 				</FormGrid>
+				<div className="mt-4">
+					<Switch
+						label="GA4 is managed inside GTM"
+						description={
+							draft.ga4ViaGtm
+								? "On — the storefront won't load GA4 directly or send gtag events; conversions (view item, add to cart, checkout, purchase) are pushed to the GTM dataLayer only. Make sure your container has a GA4 tag. Has no effect unless a GTM ID is set."
+								: "Off — with both IDs set, GA4 loads directly and conversions are also pushed to the GTM dataLayer. Turn on if your GTM container has its own GA4 tag, otherwise page views and purchases are counted twice."
+						}
+						checked={draft.ga4ViaGtm}
+						onCheckedChange={(checked) => setField("ga4ViaGtm", checked)}
+						disabled={!canUpdate}
+					/>
+				</div>
+			</FormSection>
+
+			<FormSection
+				title="Cookie consent"
+				description="Meta and TikTok pixels load only after a visitor accepts marketing cookies; Google tags start in consent mode (denied) until they accept. The banner only appears when at least one tag above is set."
+			>
+				<Switch
+					label="Show the cookie-consent banner"
+					description={
+						draft.consentBannerEnabled
+							? "On — visitors choose Accept, Reject or Preferences. A “Cookie settings” link in the footer reopens it."
+							: "Off — every configured tag loads for every visitor as if they had accepted. Only turn off if your legal advice allows it."
+					}
+					checked={draft.consentBannerEnabled}
+					onCheckedChange={(checked) => setField("consentBannerEnabled", checked)}
+					disabled={!canUpdate}
+				/>
 			</FormSection>
 		</SaveableSection>
 	);

@@ -55,3 +55,24 @@ export function SidebarSummaryProvider({ children }: { children: ReactNode }) {
 export function useSidebarSummary(): SidebarSummary | null {
 	return useContext(SidebarSummaryContext);
 }
+
+/**
+ * Mark a list section as seen when its page mounts (advances this admin's
+ * watermark, then refreshes the badges). Best-effort — failures only leave
+ * the badge showing until the next visit.
+ */
+export function useMarkSidebarSectionSeen(section: "orders" | "customers"): void {
+	useEffect(() => {
+		let cancelled = false;
+		apiFetch("/api/sidebar/seen", { method: "POST", json: { section } })
+			.then(() => {
+				if (!cancelled) {
+					refreshSidebarSummary();
+				}
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [section]);
+}

@@ -30,6 +30,11 @@ function isPublicRoute(pathname: string): boolean {
 	return pathname === "/login" || pathname.startsWith("/login/");
 }
 
+/** Paper views (packing slips, pick list, invoice) — session-gated but without admin chrome. */
+function isPrintRoute(pathname: string): boolean {
+	return pathname.startsWith("/orders/print/") || /^\/orders\/[^/]+\/invoice\/?$/.test(pathname);
+}
+
 export function Shell({ children, initialSession = null }: ShellProps) {
 	const router = useRouter();
 	const pathname = usePathname() ?? "";
@@ -66,6 +71,10 @@ export function Shell({ children, initialSession = null }: ShellProps) {
 				<p className="text-xs uppercase tracking-[0.2em] text-[var(--color-ink-500)]">Loading admin…</p>
 			</div>
 		);
+	}
+
+	if (isPrintRoute(pathname)) {
+		return <AdminPermissionsProvider initialSession={initialSession}>{children}</AdminPermissionsProvider>;
 	}
 
 	return (

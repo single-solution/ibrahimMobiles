@@ -1,4 +1,4 @@
-import type { OfferCondition } from "@store/shared";
+import { STORE_CURRENCY_SYMBOL, type OfferCondition } from "@store/shared";
 
 export type OfferScope = "catalog" | "checkout";
 export type CheckoutTrigger = "cart_total" | "payment_method";
@@ -23,7 +23,7 @@ export const PAYMENT_METHOD_OPTIONS = [
 
 export const CATALOG_ACTION_TYPES = [
 	{ value: "percentage_discount", label: "Percentage Discount (%)" },
-	{ value: "fixed_amount_discount", label: "Fixed Amount Discount (Rs)" },
+	{ value: "fixed_amount_discount", label: `Fixed Amount Discount (${STORE_CURRENCY_SYMBOL})` },
 ];
 
 export const CHECKOUT_ACTION_TYPES = [...CATALOG_ACTION_TYPES, { value: "free_shipping", label: "Free Shipping" }];

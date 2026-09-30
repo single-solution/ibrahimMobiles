@@ -6,7 +6,7 @@ import { ExternalLink, Play, X } from "lucide-react";
 
 import { useStoreSettings } from "@store/ui";
 
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 
 interface HeroVideoModalProps {
 	isOpen: boolean;

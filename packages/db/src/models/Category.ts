@@ -24,6 +24,12 @@ export interface CategoryAttributes {
 	seo?: SeoMeta;
 	/** Slugs the category used before a rename — storefront 308-redirects them. */
 	previousSlugs?: string[];
+	/**
+	 * Staff must record an IMEI/serial per unit before dispatching items from
+	 * this category. Unset = auto (on for phone-like categories — see
+	 * `resolveCategoryRequiresSerial`).
+	 */
+	requiresSerial?: boolean;
 }
 
 const CATEGORY_SLUG_MAX_LENGTH = 64;
@@ -40,7 +46,6 @@ const categorySchema = new Schema<CategoryAttributes>(
 			lowercase: true,
 			trim: true,
 			maxlength: CATEGORY_SLUG_MAX_LENGTH,
-			index: true,
 		},
 		label: { type: String, required: true, trim: true, maxlength: CATEGORY_LABEL_MAX_LENGTH },
 		description: { type: String, required: true, trim: true, maxlength: CATEGORY_DESC_MAX_LENGTH },
@@ -59,6 +64,7 @@ const categorySchema = new Schema<CategoryAttributes>(
 			type: [{ type: String, lowercase: true, trim: true, maxlength: CATEGORY_SLUG_MAX_LENGTH }],
 			default: undefined,
 		},
+		requiresSerial: { type: Boolean },
 	},
 	{ timestamps: true },
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Check, MapPin, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
@@ -55,7 +55,21 @@ export function CustomerProfile({ customer }: CustomerProfileProps) {
 	const [hasSavedProfile, setHasSavedProfile] = useState(false);
 	const [hasSavedAddresses, setHasSavedAddresses] = useState(false);
 
+	const [profileFieldErrors, setProfileFieldErrors] = useState<{ name?: string; city?: string }>({});
+	const nameInputRef = useRef<HTMLInputElement>(null);
+	const cityInputRef = useRef<HTMLInputElement>(null);
+
 	const handleSaveProfile = async () => {
+		// A20: validate on submit, announce per-field errors and focus the first one.
+		const nextErrors = {
+			name: fullName.trim().length < 2 ? "Enter your full name." : undefined,
+			city: city.trim() ? undefined : "Enter your city.",
+		};
+		setProfileFieldErrors(nextErrors);
+		if (nextErrors.name || nextErrors.city) {
+			(nextErrors.name ? nameInputRef : cityInputRef).current?.focus();
+			return;
+		}
 		setIsSavingProfile(true);
 		setProfileError(null);
 		try {
@@ -181,6 +195,9 @@ export function CustomerProfile({ customer }: CustomerProfileProps) {
 						placeholder="As you want it on receipts"
 						isLoading={isSavingProfile}
 						disabled={isSavingProfile}
+						error={profileFieldErrors.name}
+						inputRef={nameInputRef}
+						isRequired
 					/>
 					<Field label="Phone (verified)" icon={<Phone size={14} />} value={phone} onChange={() => {}} autoComplete="tel" inputMode="tel" disabled />
 					<Field
@@ -192,6 +209,9 @@ export function CustomerProfile({ customer }: CustomerProfileProps) {
 						placeholder="e.g. your city"
 						isLoading={isSavingProfile}
 						disabled={isSavingProfile}
+						error={profileFieldErrors.city}
+						inputRef={cityInputRef}
+						isRequired
 					/>
 				</div>
 				{profileError && <ErrorBanner message={profileError} />}
@@ -203,7 +223,7 @@ export function CustomerProfile({ customer }: CustomerProfileProps) {
 						onClick={handleSaveProfile}
 						isLoading={isSavingProfile}
 						leadingIcon={hasSavedProfile ? <Check size={13} strokeWidth={3} /> : undefined}
-						disabled={isSavingProfile || !fullName.trim() || !city.trim()}
+						disabled={isSavingProfile}
 					>
 						{hasSavedProfile ? "Saved" : "Save changes"}
 					</Button>
@@ -357,7 +377,36 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 	const [city, setCity] = useState(draft.city);
 	const [postalCode, setPostalCode] = useState(draft.postalCode ?? "");
 
-	const isValid = recipientName.trim() && phoneNumber.trim() && street.trim() && city.trim();
+	type AddressField = "recipientName" | "phoneNumber" | "street" | "city";
+	const [fieldErrors, setFieldErrors] = useState<Partial<Record<AddressField, string>>>({});
+	const recipientNameRef = useRef<HTMLInputElement>(null);
+	const phoneNumberRef = useRef<HTMLInputElement>(null);
+	const streetRef = useRef<HTMLInputElement>(null);
+	const cityRef = useRef<HTMLInputElement>(null);
+
+	function handleSave() {
+		const nextErrors: Partial<Record<AddressField, string>> = {
+			recipientName: recipientName.trim() ? undefined : "Enter who will receive the parcel.",
+			phoneNumber: phoneNumber.trim() ? undefined : "Enter a phone number for the courier.",
+			street: street.trim() ? undefined : "Enter the house and street.",
+			city: city.trim() ? undefined : "Enter the city.",
+		};
+		setFieldErrors(nextErrors);
+		const firstInvalid = nextErrors.recipientName ? recipientNameRef : nextErrors.phoneNumber ? phoneNumberRef : nextErrors.street ? streetRef : nextErrors.city ? cityRef : null;
+		if (firstInvalid) {
+			firstInvalid.current?.focus();
+			return;
+		}
+		onSave({
+			recipientName: recipientName.trim(),
+			phoneNumber: phoneNumber.trim(),
+			street: street.trim() || undefined,
+			area: area.trim() || undefined,
+			city: city.trim(),
+			postalCode: postalCode.trim() || undefined,
+			isDefault: draft.isDefault,
+		});
+	}
 
 	return (
 		<Card className="p-4 md:p-5">
@@ -371,6 +420,9 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 					placeholder="Who will receive this parcel?"
 					isLoading={isSaving}
 					disabled={isSaving}
+					error={fieldErrors.recipientName}
+					inputRef={recipientNameRef}
+					isRequired
 				/>
 				<Field
 					label="Phone"
@@ -382,6 +434,9 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 					placeholder={STORE_PHONE_EXAMPLE}
 					isLoading={isSaving}
 					disabled={isSaving}
+					error={fieldErrors.phoneNumber}
+					inputRef={phoneNumberRef}
+					isRequired
 				/>
 				<div className="md:col-span-2">
 					<Field
@@ -393,6 +448,9 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 						autoComplete="address-line1"
 						isLoading={isSaving}
 						disabled={isSaving}
+						error={fieldErrors.street}
+						inputRef={streetRef}
+						isRequired
 					/>
 				</div>
 				<div className="md:col-span-2">
@@ -406,7 +464,18 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 						disabled={isSaving}
 					/>
 				</div>
-				<Field label="City" value={city} onChange={setCity} placeholder="e.g. your city" autoComplete="address-level2" isLoading={isSaving} disabled={isSaving} />
+				<Field
+					label="City"
+					value={city}
+					onChange={setCity}
+					placeholder="e.g. your city"
+					autoComplete="address-level2"
+					isLoading={isSaving}
+					disabled={isSaving}
+					error={fieldErrors.city}
+					inputRef={cityRef}
+					isRequired
+				/>
 				<Field
 					label="Postcode (optional)"
 					value={postalCode}
@@ -422,23 +491,7 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 				<Button variant="ghost" size="sm" onClick={onCancel} disabled={isSaving}>
 					Cancel
 				</Button>
-				<Button
-					variant="primary"
-					size="sm"
-					isLoading={isSaving}
-					onClick={() =>
-						onSave({
-							recipientName: recipientName.trim(),
-							phoneNumber: phoneNumber.trim(),
-							street: street.trim() || undefined,
-							area: area.trim() || undefined,
-							city: city.trim(),
-							postalCode: postalCode.trim() || undefined,
-							isDefault: draft.isDefault,
-						})
-					}
-					disabled={!isValid || isSaving}
-				>
+				<Button variant="primary" size="sm" isLoading={isSaving} onClick={handleSave} disabled={isSaving}>
 					Save address
 				</Button>
 			</div>
@@ -456,15 +509,27 @@ interface FieldProps {
 	placeholder?: string;
 	disabled?: boolean;
 	isLoading?: boolean;
+	/** Validation message — sets `aria-invalid` and is linked via `aria-describedby`. */
+	error?: string;
+	inputRef?: React.Ref<HTMLInputElement>;
+	isRequired?: boolean;
 }
 
-function Field({ label, value, onChange, icon, autoComplete, inputMode, placeholder, disabled, isLoading }: FieldProps) {
+function Field({ label, value, onChange, icon, autoComplete, inputMode, placeholder, disabled, isLoading, error, inputRef, isRequired }: FieldProps) {
+	const errorId = useId();
 	return (
 		<label className="block">
-			<span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]">{label}</span>
+			<span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]">
+				{label}
+				{isRequired ? <span className="ml-0.5 text-[var(--color-danger-500)]">*</span> : null}
+			</span>
 			<span className="relative block">
 				{icon && <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-400)]">{icon}</span>}
 				<input
+					ref={inputRef}
+					required={isRequired}
+					aria-invalid={error ? true : undefined}
+					aria-describedby={error ? errorId : undefined}
 					value={value}
 					onChange={(event) => onChange(event.target.value)}
 					autoComplete={autoComplete}
@@ -483,6 +548,11 @@ function Field({ label, value, onChange, icon, autoComplete, inputMode, placehol
 					</span>
 				)}
 			</span>
+			{error ? (
+				<span id={errorId} className="mt-1.5 block text-[12.5px] font-medium text-[var(--color-danger-700)]">
+					{error}
+				</span>
+			) : null}
 		</label>
 	);
 }

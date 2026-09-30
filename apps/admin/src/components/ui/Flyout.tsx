@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useIsHydrated } from "@store/ui";
+import { useEffect, useId, useRef } from "react";
+import { useFocusTrap, useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -29,6 +29,11 @@ const WIDTH_CLASSES: Record<NonNullable<FlyoutProps["width"]>, string> = {
 export function Flyout({ isOpen, onClose, side = "right", title, description, children, footer, width = "md", showCloseButton = true, contentClassName }: FlyoutProps) {
 	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
+	const panelRef = useRef<HTMLDivElement>(null);
+	const titleId = useId();
+	const descriptionId = useId();
+	// The panel only exists once presence has mounted it and the portal can render.
+	useFocusTrap(panelRef, isOpen && isMounted && isHydrated);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -69,16 +74,28 @@ export function Flyout({ isOpen, onClose, side = "right", title, description, ch
 
 			{!isRight && (
 				<div
+					ref={panelRef}
+					tabIndex={-1}
 					role="dialog"
 					aria-modal="true"
-					aria-label={title}
+					aria-labelledby={title ? titleId : undefined}
+					aria-describedby={title && description ? descriptionId : undefined}
 					className={classNames(
-						"relative flex h-[100dvh] flex-col overflow-hidden bg-[var(--color-canvas)] shadow-[var(--shadow-lg)] safe-top",
+						"relative flex h-[100dvh] flex-col overflow-hidden outline-none bg-[var(--color-canvas)] shadow-[var(--shadow-lg)] safe-top",
 						isClosing ? "animate-flyout-out-left" : "animate-flyout-left",
 						WIDTH_CLASSES[width],
 					)}
 				>
-					<FlyoutInner title={title} description={description} onClose={onClose} showCloseButton={showCloseButton} footer={footer} contentClassName={contentClassName}>
+					<FlyoutInner
+						title={title}
+						titleId={titleId}
+						description={description}
+						descriptionId={descriptionId}
+						onClose={onClose}
+						showCloseButton={showCloseButton}
+						footer={footer}
+						contentClassName={contentClassName}
+					>
 						{children}
 					</FlyoutInner>
 				</div>
@@ -88,16 +105,28 @@ export function Flyout({ isOpen, onClose, side = "right", title, description, ch
 				<>
 					<div className="flex-1" />
 					<div
+						ref={panelRef}
+						tabIndex={-1}
 						role="dialog"
 						aria-modal="true"
-						aria-label={title}
+						aria-labelledby={title ? titleId : undefined}
+						aria-describedby={title && description ? descriptionId : undefined}
 						className={classNames(
-							"relative flex h-[100dvh] flex-col overflow-hidden bg-[var(--color-canvas)] shadow-[var(--shadow-lg)] safe-top",
+							"relative flex h-[100dvh] flex-col overflow-hidden outline-none bg-[var(--color-canvas)] shadow-[var(--shadow-lg)] safe-top",
 							isClosing ? "animate-flyout-out-right" : "animate-flyout-right",
 							WIDTH_CLASSES[width],
 						)}
 					>
-						<FlyoutInner title={title} description={description} onClose={onClose} showCloseButton={showCloseButton} footer={footer} contentClassName={contentClassName}>
+						<FlyoutInner
+							title={title}
+							titleId={titleId}
+							description={description}
+							descriptionId={descriptionId}
+							onClose={onClose}
+							showCloseButton={showCloseButton}
+							footer={footer}
+							contentClassName={contentClassName}
+						>
 							{children}
 						</FlyoutInner>
 					</div>
@@ -111,7 +140,9 @@ export function Flyout({ isOpen, onClose, side = "right", title, description, ch
 
 interface FlyoutInnerProps {
 	title?: string;
+	titleId: string;
 	description?: string;
+	descriptionId: string;
 	onClose: () => void;
 	showCloseButton: boolean;
 	footer?: React.ReactNode;
@@ -119,15 +150,21 @@ interface FlyoutInnerProps {
 	children: React.ReactNode;
 }
 
-function FlyoutInner({ title, description, onClose, showCloseButton, footer, contentClassName, children }: FlyoutInnerProps) {
+function FlyoutInner({ title, titleId, description, descriptionId, onClose, showCloseButton, footer, contentClassName, children }: FlyoutInnerProps) {
 	return (
 		<>
 			{Boolean(title || showCloseButton) && (
 				<div className="flex items-start gap-2 border-b border-[var(--color-ink-100)] px-4 py-2.5">
 					{Boolean(title) && (
 						<div className="min-w-0 flex-1">
-							<h2 className="text-[15px] font-semibold leading-snug tracking-tight text-[var(--color-ink-900)]">{title}</h2>
-							{Boolean(description) && <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-ink-500)]">{description}</p>}
+							<h2 id={titleId} className="text-[15px] font-semibold leading-snug tracking-tight text-[var(--color-ink-900)]">
+								{title}
+							</h2>
+							{Boolean(description) && (
+								<p id={descriptionId} className="mt-0.5 text-[11px] leading-snug text-[var(--color-ink-500)]">
+									{description}
+								</p>
+							)}
 						</div>
 					)}
 					{showCloseButton && (

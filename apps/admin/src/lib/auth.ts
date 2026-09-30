@@ -7,10 +7,10 @@
  * in this bundle.
  */
 
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
-import { User, connectDB } from "@store/db";
+import { clearAdminLoginFailures, connectDB, getAdminLoginLockoutMs, openTotpSecret, recordAdminLoginFailure, User } from "@store/db";
 import {
 	LOGIN_RATE_LIMIT_ATTEMPTS,
 	LOGIN_RATE_LIMIT_WINDOW_MS,
@@ -22,10 +22,60 @@ import {
 	maskEmail,
 	verifyPassword,
 } from "@store/shared";
+import { hashRecoveryCode, looksLikeRecoveryCode, verifyTotp } from "@store/shared/server";
 
 import { authConfig } from "@/lib/authConfig";
+import { recordAuthActivity } from "@/lib/services/activityLog";
 
 const LOGIN_RATE_LIMIT_SCOPE = "admin:login";
+
+/**
+ * Error codes the login page understands (`signIn()` returns them as
+ * `result.code`). None of them reveal whether an email exists: `2fa_*` is
+ * only reached after a correct password, and `locked` applies to any email.
+ */
+class TwoFactorRequiredError extends CredentialsSignin {
+	code = "2fa_required";
+}
+class TwoFactorInvalidError extends CredentialsSignin {
+	code = "2fa_invalid";
+}
+class LoginLockedError extends CredentialsSignin {
+	code = "locked";
+}
+
+type TwoFactorCheck = { ok: true; method: "totp" | "recovery"; recoveryCodesLeft?: number } | { ok: false };
+
+/** Verify a TOTP (replay-safe, atomic step claim) or consume a recovery code. */
+async function verifySecondFactor(userId: string, code: string): Promise<TwoFactorCheck> {
+	if (looksLikeRecoveryCode(code)) {
+		const hash = hashRecoveryCode(code);
+		const updated = await User.findOneAndUpdate(
+			{ _id: userId, twoFactorRecoveryCodeHashes: hash },
+			{ $pull: { twoFactorRecoveryCodeHashes: hash } },
+			{ returnDocument: "after", projection: { twoFactorRecoveryCodeHashes: 1 } },
+		)
+			.select("+twoFactorRecoveryCodeHashes")
+			.lean<{ twoFactorRecoveryCodeHashes?: string[] }>();
+		return updated ? { ok: true, method: "recovery", recoveryCodesLeft: updated.twoFactorRecoveryCodeHashes?.length ?? 0 } : { ok: false };
+	}
+	const record = await User.findById(userId).select("+twoFactorSecret +twoFactorLastUsedStep").lean<{ twoFactorSecret?: string; twoFactorLastUsedStep?: number }>();
+	const secret = openTotpSecret(userId, record?.twoFactorSecret);
+	if (!secret) {
+		logger.error({ userId }, "Admin login: 2FA secret unreadable (check SETTINGS_ENCRYPTION_KEY / _PREVIOUS)");
+		return { ok: false };
+	}
+	const step = verifyTotp(secret, code, { lastUsedStep: record?.twoFactorLastUsedStep ?? null });
+	if (step === null) {
+		return { ok: false };
+	}
+	// Claim the step atomically so the same code can't be replayed concurrently.
+	const claimed = await User.updateOne(
+		{ _id: userId, $or: [{ twoFactorLastUsedStep: { $exists: false } }, { twoFactorLastUsedStep: { $lt: step } }] },
+		{ $set: { twoFactorLastUsedStep: step } },
+	);
+	return claimed.modifiedCount === 1 ? { ok: true, method: "totp" } : { ok: false };
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
 	...authConfig,
@@ -35,6 +85,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 			credentials: {
 				email: { label: "Email", type: "email" },
 				password: { label: "Password", type: "password" },
+				totp: { label: "Authentication code", type: "text" },
 			},
 			async authorize(credentials, request) {
 				if (!credentials?.email || !credentials?.password) {
@@ -60,27 +111,62 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 					return null;
 				}
 
+				// Per-email progressive lockout (any email — never reveals existence).
+				const lockMs = await getAdminLoginLockoutMs(email);
+				if (lockMs > 0) {
+					logger.warn({ ip, emailMasked: maskEmail(email), lockMs }, "Admin login: email temporarily locked");
+					throw new LoginLockedError();
+				}
+
 				await connectDB();
-				const user = await User.findOne({ email, isActive: true }).select("+passwordHash passwordChangedAt");
+				const user = await User.findOne({ email, isActive: true }).select("+passwordHash passwordChangedAt twoFactorEnabled");
 				if (!user) {
 					// Run a real verify against a decoy hash so this branch takes the
 					// same time as the "bad password" branch below — no account
 					// enumeration via response timing.
 					await verifyPassword(password, await decoyPasswordHash());
+					await recordAdminLoginFailure(email);
 					logger.info({ emailMasked: maskEmail(email), ip }, "Admin login: user not found or inactive");
+					await recordAuthActivity({ fallbackLabel: maskEmail(email), action: "login_failed", detail: `Unknown or inactive account · IP ${ip}` });
 					return null;
 				}
+				const auditUser = { id: user._id.toString(), name: user.name, role: user.role, isSuperAdmin: user.isSuperAdmin === true };
 
 				const isValid = await verifyPassword(password, user.passwordHash);
 				if (!isValid) {
-					logger.info({ emailMasked: maskEmail(email), ip }, "Admin login: bad password");
+					const { failures, lockMs: newLockMs } = await recordAdminLoginFailure(email);
+					logger.info({ emailMasked: maskEmail(email), ip, failures }, "Admin login: bad password");
+					await recordAuthActivity({
+						user: auditUser,
+						action: "login_failed",
+						detail: `Wrong password (${failures} in a row${newLockMs > 0 ? `, locked ${Math.round(newLockMs / 60_000)} min` : ""}) · IP ${ip}`,
+					});
 					return null;
 				}
 
+				let secondFactorDetail = "";
+				if (user.twoFactorEnabled === true) {
+					const code = typeof credentials.totp === "string" ? credentials.totp.trim() : "";
+					if (!code) {
+						// Correct password — ask for the second step. Not a failure.
+						throw new TwoFactorRequiredError();
+					}
+					const check = await verifySecondFactor(user._id.toString(), code);
+					if (!check.ok) {
+						const { failures } = await recordAdminLoginFailure(email);
+						logger.info({ emailMasked: maskEmail(email), ip, failures }, "Admin login: bad 2FA code");
+						await recordAuthActivity({ user: auditUser, action: "login_failed", detail: `Invalid two-factor code (${failures} in a row) · IP ${ip}` });
+						throw new TwoFactorInvalidError();
+					}
+					secondFactorDetail = check.method === "recovery" ? ` · recovery code used (${check.recoveryCodesLeft ?? 0} left)` : " · two-factor";
+				}
+
 				await clearRateLimit(LOGIN_RATE_LIMIT_SCOPE, rateLimitKey, LOGIN_RATE_LIMIT_WINDOW_MS);
+				await clearAdminLoginFailures(email);
 
 				user.lastLoginAt = new Date();
 				await user.save();
+				await recordAuthActivity({ user: auditUser, action: "login", detail: `Signed in${secondFactorDetail} · IP ${ip}` });
 
 				return {
 					id: user._id.toString(),

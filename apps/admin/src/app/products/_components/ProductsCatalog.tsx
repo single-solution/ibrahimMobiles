@@ -25,6 +25,7 @@ import type { AdminProductSummary } from "@/types/models";
 import { ProductCreateWizard } from "./ProductCreateWizard";
 import { buildCategoryNav, CategorySidebar } from "./ProductsCategorySidebar";
 import { ProductsFilterBar } from "./ProductsFilterBar";
+import { ProductsCsvTools } from "./ProductsCsvTools";
 import { useProductTableColumns } from "./useProductTableColumns";
 import {
 	DEFAULT_FILTERS,
@@ -362,11 +363,14 @@ function ProductsCatalogInner({ initial, categoryCounts, catalog }: ProductsCata
 								/>
 							}
 							action={
-								canCreate ? (
-									<Suspense fallback={null}>
-										<ProductCreateWizard catalog={catalog} variant="toolbar" />
-									</Suspense>
-								) : undefined
+								<div className="flex items-center gap-1">
+									<ProductsCsvTools />
+									{canCreate ? (
+										<Suspense fallback={null}>
+											<ProductCreateWizard catalog={catalog} variant="toolbar" />
+										</Suspense>
+									) : null}
+								</div>
 							}
 							filters={
 								<ProductsFilterBar

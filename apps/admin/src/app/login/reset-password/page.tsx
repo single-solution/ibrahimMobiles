@@ -137,7 +137,7 @@ function ResetPasswordForm() {
 					required
 					disabled={status === "submitting"}
 					className="text-[15px]"
-					hint="Must be at least 8 characters long."
+					hint="At least 12 characters. Avoid common passwords — a phrase of unrelated words works well."
 				/>
 
 				{status === "error" ? (

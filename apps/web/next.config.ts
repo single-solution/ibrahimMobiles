@@ -1,7 +1,7 @@
 import { configureDevDnsResolvers } from "@store/shared/devDns";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import type { NextConfig } from "next";
-import { storageMediaCspHosts, storageRemoteHostnames } from "@store/shared/storageCspHosts";
+import { storageMediaCspHosts, storageRemoteHostnames, storageUploadCspHosts } from "@store/shared/storageCspHosts";
 
 // Image optimizer workers inherit this process DNS list — must run before Next boots.
 configureDevDnsResolvers();
@@ -35,6 +35,8 @@ const MARKETING_CONNECT_HOSTS = [
 
 /** Media storage origins from env (`AWS_S3_*`, `CSP_EXTRA_MEDIA_HOSTS`) — see `storage/cspHosts.ts`. */
 const STORAGE_MEDIA_HOSTS = storageMediaCspHosts();
+/** Bucket origins signed-in customers PUT to with presigned URLs (return / warranty claim photos). */
+const STORAGE_UPLOAD_HOSTS = storageUploadCspHosts();
 
 /** Space-joined CSP source list without duplicates (order preserved). */
 function uniqueSources(sources: readonly string[]): string {
@@ -69,7 +71,7 @@ function buildContentSecurityPolicy(): string {
 		"style-src 'self' 'unsafe-inline'",
 		`img-src ${uniqueSources(["'self'", "blob:", "data:", "https:", "https://images.unsplash.com", "https://images.pexels.com", "https://cdn.simpleicons.org", "https://www.facebook.com", ...STORAGE_MEDIA_HOSTS])}`,
 		"font-src 'self' data:",
-		`connect-src 'self' ${MARKETING_CONNECT_HOSTS.join(" ")}`,
+		`connect-src ${uniqueSources(["'self'", ...MARKETING_CONNECT_HOSTS, ...STORAGE_UPLOAD_HOSTS])}`,
 		// Grade inspection `<video>` may be hosted on the same R2/CDN hosts as images.
 		`media-src ${uniqueSources(["'self'", "blob:", ...STORAGE_MEDIA_HOSTS])}`,
 		"manifest-src 'self'",

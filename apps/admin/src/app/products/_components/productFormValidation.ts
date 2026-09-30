@@ -75,6 +75,12 @@ function collectVariantErrors(
 				message: "Warranty days must be a non-negative whole number.",
 			});
 		}
+		if (variant.costRupees !== null && variant.costRupees !== undefined && (!Number.isFinite(variant.costRupees) || variant.costRupees < 0)) {
+			errors.push({
+				path: `${prefix}.costRupees`,
+				message: "Cost must be a non-negative number (leave blank if unknown).",
+			});
+		}
 
 		for (const attr of requiredAttributes) {
 			const selectedValues = attributeValuesOnDraft(variant, attr.slug);
@@ -144,6 +150,9 @@ export function validateVariantDrafts(
 				if (variant.warrantyDays !== null) {
 					out.warrantyDays = variant.warrantyDays;
 				}
+				if (variant.costRupees !== undefined) {
+					out.costRupees = variant.costRupees;
+				}
 				if (variant.attributeDisplay && Object.keys(variant.attributeDisplay).length > 0) {
 					out.attributeDisplay = { ...variant.attributeDisplay };
 				}
@@ -198,6 +207,9 @@ export function validateDraft(draft: ProductDraft, surface: CategorySurface | nu
 				};
 				if (variant.warrantyDays !== null) {
 					out.warrantyDays = variant.warrantyDays;
+				}
+				if (variant.costRupees !== undefined) {
+					out.costRupees = variant.costRupees;
 				}
 				if (variant.attributeDisplay && Object.keys(variant.attributeDisplay).length > 0) {
 					out.attributeDisplay = { ...variant.attributeDisplay };

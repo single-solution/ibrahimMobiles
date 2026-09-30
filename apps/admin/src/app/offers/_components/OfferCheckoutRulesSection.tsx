@@ -1,4 +1,4 @@
-import type { OfferCondition } from "@store/shared";
+import { STORE_CURRENCY_SYMBOL, type OfferCondition } from "@store/shared";
 import { TextField } from "@/components/forms/TextField";
 import { SelectField } from "@/components/forms/SelectField";
 import { SelectionToggleCards } from "@/components/forms/SelectionToggleCards";
@@ -48,7 +48,7 @@ export function OfferCheckoutRulesSection({
 			{checkoutTrigger === "cart_total" ? (
 				<div className="rounded-[var(--radius-md)] border border-[var(--color-ink-200)] bg-[var(--color-canvas)] p-4">
 					<TextField
-						label="Minimum cart total (Rs)"
+						label={`Minimum cart total (${STORE_CURRENCY_SYMBOL})`}
 						type="number"
 						min="0"
 						value={numericConditionValue(cartTotalCondition?.value)}

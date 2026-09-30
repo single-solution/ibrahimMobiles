@@ -219,6 +219,15 @@ export function SeoSocialPixelsSection({ storeDraft, setStoreField, canUpdate }:
 					disabled={!canUpdate}
 				/>
 
+				<TextField
+					label="Google Business Profile URL"
+					value={storeDraft.googleBusinessProfileUrl}
+					onChange={(event) => setStoreField("googleBusinessProfileUrl", event.target.value)}
+					placeholder="https://g.page/r/…"
+					hint="In Google Business Profile click Share and paste the link (https://). Added to the Organization sameAs so Google ties the profile to this site — keep name, address and phone identical on both."
+					disabled={!canUpdate}
+				/>
+
 				<div className="border-t border-[var(--color-ink-100)] pt-4">
 					<p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--color-ink-700)]">Marketing & Attribution Pixels</p>
 					<div className="grid gap-4 sm:grid-cols-2">

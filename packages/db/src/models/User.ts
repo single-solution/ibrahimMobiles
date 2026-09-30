@@ -7,7 +7,7 @@ import mongoose, { Schema, type Model } from "mongoose";
 export const USER_ROLES = ["owner", "business_manager", "product_manager", "marketing_manager", "support_staff"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-interface UserAttributes {
+export interface UserAttributes {
 	email: string;
 	passwordHash: string;
 	name: string;
@@ -19,6 +19,25 @@ interface UserAttributes {
 	passwordChangedAt?: Date;
 	resetPasswordToken?: string;
 	resetPasswordExpiresAt?: Date;
+	/** TOTP two-factor sign-in (admin account settings). */
+	twoFactorEnabled?: boolean;
+	twoFactorEnabledAt?: Date;
+	/** Encrypted (`enc:v2:…`, settingsCrypto) base32 TOTP secret. */
+	twoFactorSecret?: string;
+	/** Encrypted secret awaiting its first verified code (enrolment in progress). */
+	twoFactorPendingSecret?: string;
+	/** Highest TOTP time step accepted — blocks code replay within the window. */
+	twoFactorLastUsedStep?: number;
+	/** SHA-256 hashes of unused one-time recovery codes. */
+	twoFactorRecoveryCodeHashes?: string[];
+	/**
+	 * Per-admin "seen up to" watermarks for the sidebar unseen counts —
+	 * counts are `placedAt/createdAt/lastMessageAt > watermark` (indexed),
+	 * replacing `$ne seenByAdminIds` scans.
+	 */
+	lastSeenOrdersAt?: Date;
+	lastSeenCustomersAt?: Date;
+	lastSeenInquiriesAt?: Date;
 }
 
 const USER_NAME_MAX_LENGTH = 200;
@@ -32,7 +51,6 @@ const userSchema = new Schema<UserAttributes>(
 			unique: true,
 			lowercase: true,
 			trim: true,
-			index: true,
 		},
 		passwordHash: {
 			type: String,
@@ -70,6 +88,15 @@ const userSchema = new Schema<UserAttributes>(
 		passwordChangedAt: { type: Date },
 		resetPasswordToken: { type: String, select: false },
 		resetPasswordExpiresAt: { type: Date },
+		twoFactorEnabled: { type: Boolean, default: false },
+		twoFactorEnabledAt: { type: Date },
+		twoFactorSecret: { type: String, select: false },
+		twoFactorPendingSecret: { type: String, select: false },
+		twoFactorLastUsedStep: { type: Number, select: false },
+		twoFactorRecoveryCodeHashes: { type: [String], select: false, default: undefined },
+		lastSeenOrdersAt: { type: Date },
+		lastSeenCustomersAt: { type: Date },
+		lastSeenInquiriesAt: { type: Date },
 	},
 	{ timestamps: true },
 );

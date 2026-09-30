@@ -8,6 +8,7 @@
  */
 
 import type { Types } from "mongoose";
+import { listInquiryMessages } from "@store/db";
 import type { InquiryAttributes, InquiryMessageAttributes, WithTimestamps } from "@store/db";
 import type { ChatMessage, ChatThread, ChatThreadSummary } from "@store/shared";
 import {
@@ -19,7 +20,6 @@ import {
 	normalizeChatStatus,
 	objectIdString,
 	resolveAssistantMuteReason,
-	sliceChatMessages,
 	toIsoDate,
 } from "@store/shared";
 
@@ -79,12 +79,8 @@ export function toThread(inquiry: InquiryLean, page?: { messages: InquiryMessage
  * Serialize a thread carrying only its most recent message page (+ a flag for
  * whether older history exists). Use on every endpoint that returns a thread so
  * the wire payload stays bounded and the client can lazy-load older messages.
+ * The page is read from the `InquiryMessage` collection (indexed, latest N).
  */
-export function toThreadLatestPage(inquiry: InquiryLean): ChatThread {
-	const all = asArray<InquiryMessageAttributes>(inquiry.messages);
-	const slice = sliceChatMessages(all, { limit: CHAT_MESSAGE_PAGE_SIZE });
-	return toThread(inquiry, {
-		messages: all.slice(slice.start, slice.end),
-		hasMoreOlder: slice.hasMoreOlder,
-	});
+export async function toThreadLatestPage(inquiry: InquiryLean): Promise<ChatThread> {
+	return toThread(inquiry, await listInquiryMessages(inquiry, { limit: CHAT_MESSAGE_PAGE_SIZE }));
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { useIsHydrated } from "@store/ui";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useFocusTrap, useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { classNames } from "@store/shared";
 import { useOverlayPresence } from "@/components/ui/useOverlayPresence";
@@ -19,6 +19,10 @@ interface ModalProps {
 export function Modal({ isOpen, onClose, title, children, footer, maxWidth = "md" }: ModalProps) {
 	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
+	const panelRef = useRef<HTMLDivElement>(null);
+	const titleId = useId();
+	// The panel only exists once presence has mounted it and the portal can render.
+	useFocusTrap(panelRef, isOpen && isMounted && isHydrated);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -49,7 +53,7 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidth = "md
 	}[maxWidth];
 
 	const dialogElement = (
-		<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
+		<div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
 			<button
 				type="button"
 				aria-label="Close modal background"
@@ -57,16 +61,21 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidth = "md
 				className={classNames("absolute inset-0 bg-[var(--color-ink-900)]/40", isClosing ? "animate-sheet-fade-out" : "animate-sheet-fade")}
 			/>
 			<div
+				ref={panelRef}
+				tabIndex={-1}
 				className={classNames(
-					"relative w-full rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)] flex flex-col max-h-[90vh]",
+					"relative w-full outline-none rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)] flex flex-col max-h-[90vh]",
 					maxWidthClass,
 					isClosing ? "animate-dialog-out" : "animate-dialog-in",
 				)}
 			>
 				<div className="flex items-center justify-between border-b border-[var(--color-ink-100)] px-5 py-4 shrink-0">
-					<h2 className="text-base font-semibold leading-snug text-[var(--color-ink-900)]">{title}</h2>
+					<h2 id={titleId} className="text-base font-semibold leading-snug text-[var(--color-ink-900)]">
+						{title}
+					</h2>
 					<button
 						type="button"
+						aria-label="Close"
 						onClick={onClose}
 						className="rounded-full p-1.5 text-[var(--color-ink-500)] hover:bg-[var(--color-ink-50)] hover:text-[var(--color-ink-900)] transition-colors"
 					>

@@ -1,7 +1,7 @@
 "use client";
 
 import { FileText, ShieldCheck } from "lucide-react";
-import { STORE_SETTING_GROUPS } from "@store/shared";
+import { hasPolicyContent, POLICY_DOCUMENTS, STORE_SETTING_GROUPS } from "@store/shared";
 import { FormSection } from "@/components/forms/FormSection";
 import { FormGrid, SettingsTabHero, type SettingsHeroMetric } from "@/app/settings/_components/settingsWorkspaceUi";
 import { NumberField, SaveableSection } from "@/app/settings/_components/settingsSaveableSection";
@@ -9,6 +9,7 @@ import { PolicyDocumentEditors } from "@/app/settings/_components/PolicyDocument
 import type { SectionProps } from "@/app/settings/_components/settingsSectionProps";
 
 export function PolicySettings({ draft, saved, setField, onSaved, canUpdate }: SectionProps) {
+	const publishedCount = POLICY_DOCUMENTS.filter((doc) => hasPolicyContent(draft[doc.field])).length;
 	const heroMetrics: SettingsHeroMetric[] = [
 		{
 			label: "Moneyback window",
@@ -25,17 +26,10 @@ export function PolicySettings({ draft, saved, setField, onSaved, canUpdate }: S
 			icon: ShieldCheck,
 		},
 		{
-			label: "Return policy",
-			value: draft.returnPolicyHtml.trim() ? "Published" : "Empty",
-			hint: "Opens in a checkout modal",
-			tone: draft.returnPolicyHtml.trim() ? "good" : "warn",
-			icon: FileText,
-		},
-		{
-			label: "Privacy policy",
-			value: draft.privacyPolicyHtml.trim() ? "Published" : "Empty",
-			hint: "Opens in a checkout modal",
-			tone: draft.privacyPolicyHtml.trim() ? "good" : "warn",
+			label: "Policy pages",
+			value: `${publishedCount} of ${POLICY_DOCUMENTS.length} published`,
+			hint: "Privacy, terms, returns, warranty, shipping",
+			tone: publishedCount === POLICY_DOCUMENTS.length ? "good" : "warn",
 			icon: FileText,
 		},
 	];
@@ -73,8 +67,8 @@ export function PolicySettings({ draft, saved, setField, onSaved, canUpdate }: S
 			</FormSection>
 
 			<FormSection
-				title="Legal copy for checkout"
-				description="Return and privacy policies open in modals from checkout — no separate storefront pages. Use the rich editor for headings, lists, and links."
+				title="Policy pages"
+				description="Each document is a storefront page under /policies/…, linked from the footer and the checkout agreement line. Use the rich editor for headings, lists and links."
 			>
 				<PolicyDocumentEditors draft={draft} setField={setField} canUpdate={canUpdate} />
 			</FormSection>

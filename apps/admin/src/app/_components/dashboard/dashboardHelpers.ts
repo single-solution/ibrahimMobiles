@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/shared/StatusPill";
-import { formatPrice, STORE_CURRENCY_SYMBOL, STORE_LOCALE, STORE_TIME_ZONE } from "@store/shared";
+import { formatPrice, STORE_CURRENCY_SYMBOL, formatStoreDate } from "@store/shared";
 import type { InquiryStatus } from "@store/db";
 
 /** Inquiries surfaced on the mobile dashboard tile (server fetches more for desktop hooks). */
@@ -28,6 +28,7 @@ export const INQUIRY_LABEL: Record<InquiryStatus, string> = {
 
 export const ORDER_STATUS_TONE: Record<string, StatusTone> = {
 	"pending-payment": "warn",
+	"awaiting-confirmation": "warn",
 	confirmed: "info",
 	dispatched: "accent",
 	delivered: "success",
@@ -37,6 +38,7 @@ export const ORDER_STATUS_TONE: Record<string, StatusTone> = {
 
 export const ORDER_STATUS_LABEL: Record<string, string> = {
 	"pending-payment": "Pending",
+	"awaiting-confirmation": "To confirm",
 	confirmed: "Confirmed",
 	dispatched: "Dispatched",
 	delivered: "Delivered",
@@ -79,8 +81,7 @@ export const INQUIRY_FALLBACK_COUNT = 5;
 /** "2026-06-12" → "12 Jun". Anchored at midday so the label can't slip a day
  *  when the date-only string is parsed as UTC and then rendered in local time. */
 export function formatDayLabel(isoDate: string): string {
-	return new Date(`${isoDate}T12:00:00`).toLocaleDateString(STORE_LOCALE, {
-		timeZone: STORE_TIME_ZONE,
+	return formatStoreDate(`${isoDate}T12:00:00`, {
 		day: "numeric",
 		month: "short",
 	});

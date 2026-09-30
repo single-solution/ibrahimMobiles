@@ -1,5 +1,3 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-
 import {
 	coerceIntegrationSettingValue,
 	escapeRegex,
@@ -13,6 +11,7 @@ import {
 } from "@store/shared";
 
 import { connectDB } from "./connection";
+import { decryptSecret, encryptSecret, isEncryptedSecret, resolveSettingsKeyring } from "./settingsCrypto";
 import { Setting } from "./models/Setting";
 
 const CACHE_TTL_MS = MS_PER_MINUTE;
@@ -38,7 +37,7 @@ const INTEGRATION_KEY_PREFIX = "integration.";
 
 /**
  * Integration fields whose values are credentials. These are stored as
- * AES-256-GCM ciphertext (`enc:v1:<iv>:<tag>:<ciphertext>`, base64 parts)
+ * AES-256-GCM ciphertext (`enc:v2:<keyId>:<iv>:<tag>:<ciphertext>`; legacy `enc:v1:…` still read)
  * when `SETTINGS_ENCRYPTION_KEY` is configured. The Setting key is bound as
  * AAD so a ciphertext can't be swapped onto a different field.
  */
@@ -48,88 +47,45 @@ export const INTEGRATION_SECRET_FIELDS: ReadonlySet<keyof IntegrationSettingsVal
 	"awsSecretAccessKey",
 ]);
 
-const ENCRYPTED_VALUE_PREFIX = "enc:v1:";
-const AES_KEY_BYTES = 32;
-const GCM_IV_BYTES = 12;
-const HEX_KEY_PATTERN = /^[0-9a-f]{64}$/i;
-
-let missingKeyWarned = false;
-let invalidKeyWarned = false;
-
-/** Parse `SETTINGS_ENCRYPTION_KEY` (64 hex chars or base64 of 32 bytes). */
-function settingsEncryptionKey(): Buffer | null {
-	const raw = process.env.SETTINGS_ENCRYPTION_KEY?.trim();
-	if (!raw) {
-		if (!missingKeyWarned && process.env.NODE_ENV === "production") {
-			missingKeyWarned = true;
-			logger.warn("SETTINGS_ENCRYPTION_KEY is not set — integration secrets are stored in plaintext");
-		}
-		return null;
-	}
-	const key = HEX_KEY_PATTERN.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
-	if (key.length !== AES_KEY_BYTES) {
-		if (!invalidKeyWarned) {
-			invalidKeyWarned = true;
-			logger.error("SETTINGS_ENCRYPTION_KEY must be 32 bytes (64 hex chars or base64) — ignoring it");
-		}
-		return null;
-	}
-	return key;
-}
-
 export function isEncryptedSettingValue(value: unknown): value is string {
-	return typeof value === "string" && value.startsWith(ENCRYPTED_VALUE_PREFIX);
+	return isEncryptedSecret(value);
 }
 
 /**
  * Encrypt a secret integration value for storage. Non-secret fields, empty
  * strings, already-encrypted values and "no key configured" all pass
- * through unchanged (plaintext — the pre-encryption behaviour).
+ * through unchanged (plaintext — the pre-encryption behaviour). New values
+ * are written as `enc:v2:<keyId>:…` with the current key (settingsCrypto.ts).
  */
 export function encryptIntegrationSettingValue<K extends keyof IntegrationSettingsValues>(field: K, value: IntegrationSettingsValues[K]): IntegrationSettingsValues[K] | string {
 	if (!INTEGRATION_SECRET_FIELDS.has(field) || typeof value !== "string" || value === "" || isEncryptedSettingValue(value)) {
 		return value;
 	}
-	const key = settingsEncryptionKey();
-	if (!key) {
-		return value;
-	}
-	const iv = randomBytes(GCM_IV_BYTES);
-	const cipher = createCipheriv("aes-256-gcm", key, iv);
-	cipher.setAAD(Buffer.from(toIntegrationSettingKey(field), "utf8"));
-	const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-	const tag = cipher.getAuthTag();
-	return `${ENCRYPTED_VALUE_PREFIX}${iv.toString("base64")}:${tag.toString("base64")}:${ciphertext.toString("base64")}`;
+	return encryptSecret(value, toIntegrationSettingKey(field)) ?? value;
 }
 
 /**
- * Decrypt a stored Setting value. Legacy plaintext is returned as-is. A
- * ciphertext that can't be decrypted (missing / wrong key, tampering)
- * resolves to `""` so the integration reads as unconfigured — the raw
- * ciphertext is never handed to a provider as if it were a credential.
+ * Decrypt a stored Setting value (`enc:v1` or `enc:v2`, current or previous
+ * key). Legacy plaintext is returned as-is. A ciphertext that can't be
+ * decrypted (missing / wrong key, tampering) resolves to `""` so the
+ * integration reads as unconfigured — the raw ciphertext is never handed to
+ * a provider as if it were a credential.
  */
 export function decryptIntegrationSettingValue(settingKey: string, value: unknown): unknown {
 	if (!isEncryptedSettingValue(value)) {
 		return value;
 	}
-	const key = settingsEncryptionKey();
-	if (!key) {
+	const keyring = resolveSettingsKeyring();
+	if (!keyring.current && !keyring.previous) {
 		logger.error({ settingKey }, "integration-settings: encrypted value found but SETTINGS_ENCRYPTION_KEY is unavailable");
 		return "";
 	}
-	const [ivPart, tagPart, dataPart] = value.slice(ENCRYPTED_VALUE_PREFIX.length).split(":");
-	try {
-		if (!ivPart || !tagPart || dataPart === undefined) {
-			throw new Error("Malformed encrypted setting value");
-		}
-		const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivPart, "base64"));
-		decipher.setAAD(Buffer.from(settingKey, "utf8"));
-		decipher.setAuthTag(Buffer.from(tagPart, "base64"));
-		return Buffer.concat([decipher.update(Buffer.from(dataPart, "base64")), decipher.final()]).toString("utf8");
-	} catch (error) {
-		logger.error({ settingKey, error: error instanceof Error ? error.message : String(error) }, "integration-settings: failed to decrypt value");
+	const plaintext = decryptSecret(value, settingKey, keyring);
+	if (plaintext === null) {
+		logger.error({ settingKey }, "integration-settings: failed to decrypt value");
 		return "";
 	}
+	return plaintext;
 }
 
 function decryptDocs(docs: SettingDocLean[]): SettingDocLean[] {

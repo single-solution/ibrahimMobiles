@@ -23,7 +23,8 @@ function getStepClassName(isActive: boolean, isPast: boolean, isClickable: boole
 }
 
 export function OrderStatusStepper({ status, onChange, disabled }: { status: string; onChange: (s: string) => void; disabled: boolean }) {
-	const HAPPY_PATH = ["pending-payment", "confirmed", "packed", "dispatched", "delivered"];
+	// COD orders waiting for staff confirmation show that step instead of "Awaiting payment".
+	const HAPPY_PATH = [status === "awaiting-confirmation" ? "awaiting-confirmation" : "pending-payment", "confirmed", "packed", "dispatched", "delivered"];
 	const TERMINAL_STATES = ["cancelled", "refunded", "returned"];
 	const currentIndex = HAPPY_PATH.indexOf(status);
 

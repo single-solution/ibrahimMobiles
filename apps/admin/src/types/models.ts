@@ -2,7 +2,7 @@
  * Wire types shared between admin API routes and admin client components.
  * When the Mongoose schema changes, update this file, serializers, and UI in lockstep.
  */
-import type { AttributeVisibility, AssistantMuteReason, IconName, SeoMeta, StoredImage, StructuredContent } from "@store/shared";
+import type { AttributeVisibility, AssistantMuteReason, IconName, OrderMoneyMethod, OrderMoneySummary, SeoMeta, StoredImage, StructuredContent } from "@store/shared";
 
 export interface AdminBrand {
 	id: string;
@@ -25,6 +25,8 @@ export interface AdminCategory {
 	sortOrder: number;
 	content: StructuredContent;
 	seo?: SeoMeta;
+	/** Explicit IMEI/serial-before-dispatch choice; undefined = auto (phone-like categories). */
+	requiresSerial?: boolean;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -78,6 +80,10 @@ export interface AdminVariant {
 	warrantyDays?: number;
 	/** Storefront sold-out override — stock stays in `quantity`. */
 	forceOutOfStock: boolean;
+	/** Unit cost for margin reports (admin-only, never sent to the storefront). */
+	costRupees?: number;
+	/** Last restock (quantity increase); stock age falls back to variant creation. */
+	restockedAt?: string;
 	/**
 	 * Per-attribute chosen option value. Keys are `Attribute.slug` (per the
 	 * product's category); values are option `value` strings.
@@ -160,6 +166,11 @@ export interface AdminCustomerSummary {
 export interface AdminCustomer extends AdminCustomerSummary {
 	notes?: string;
 	addresses: AdminCustomerAddress[];
+	/** Blocked / repeat-RTO flags (detail endpoint). */
+	risk?: AdminCustomerRisk;
+	blockedAt?: string;
+	/** Set once staff anonymized the customer (PII scrubbed, order totals kept). */
+	anonymizedAt?: string;
 }
 
 // ============================================================================
@@ -175,6 +186,16 @@ interface AdminOrderLineItem {
 	unitPriceRupees: number;
 	quantity: number;
 	isNewCustom?: boolean;
+	/** Placement snapshots (absent on legacy orders). */
+	warrantyDays?: number;
+	gradeLabel?: string;
+	imageUrl?: string;
+	productSlug?: string;
+	categorySlug?: string;
+	/** IMEI / serial per unit. */
+	serials?: string[];
+	/** Category needs an IMEI/serial per unit before dispatch (computed by the API). */
+	requiresSerial?: boolean;
 }
 
 interface AdminOrderTimelineEntry {
@@ -216,6 +237,11 @@ export interface AdminOrder extends AdminOrderSummary {
 	timeline: AdminOrderTimelineEntry[];
 	trackingNote?: string;
 	dispatchVideoUrl?: string;
+	/** Courier slug (see the `couriersJson` store setting). */
+	courier?: string;
+	trackingNumber?: string;
+	/** Customer-uploaded bank-transfer screenshot + reference. */
+	paymentProof?: { url: string; reference?: string; uploadedAt: string };
 	estimatedDeliveryAt?: string;
 	pointsEarned: number;
 	pointsRedeemed: number;
@@ -225,8 +251,49 @@ export interface AdminOrder extends AdminOrderSummary {
 		bankAccountNumber: string;
 		bankIban: string;
 	};
+	/** Payments received (bank transfer confirmed, COD cash, advance). */
+	payments?: AdminOrderPaymentRecord[];
+	/** Refunds paid out. */
+	refunds?: AdminOrderRefundRecord[];
+	money?: OrderMoneySummary;
+	/** COD advance due by bank transfer before dispatch (0 = none). */
+	codAdvanceRupees?: number;
+	returnReason?: "rto" | "customer-return";
+	/** Blocked / repeat-RTO flags for the order's customer (detail endpoint only). */
+	customerRisk?: AdminCustomerRisk;
 	createdAt: string;
 	updatedAt: string;
+}
+
+export interface AdminOrderPaymentRecord {
+	id: string;
+	amount: number;
+	method: OrderMoneyMethod;
+	reference?: string;
+	proofUrl?: string;
+	note?: string;
+	recordedByName?: string;
+	recordedAt: string;
+}
+
+export interface AdminOrderRefundRecord {
+	id: string;
+	amount: number;
+	method: OrderMoneyMethod;
+	reference?: string;
+	reason: string;
+	returnRequestId?: string;
+	recordedByName?: string;
+	recordedAt: string;
+}
+
+/** COD-safety signals for a customer. */
+export interface AdminCustomerRisk {
+	isBlocked: boolean;
+	blockedReason?: string;
+	returnToOriginCount: number;
+	/** `returnToOriginCount` ≥ the `rtoWarningThreshold` setting. */
+	isRtoFlagged: boolean;
 }
 
 export interface AdminOrderEditPayload {
@@ -401,7 +468,9 @@ export type AdminActivityResourceType =
 	| "offer"
 	| "team"
 	| "settings"
-	| "auth";
+	| "auth"
+	| "return_request"
+	| "media";
 
 export interface AdminActivityEntry {
 	id: string;

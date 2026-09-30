@@ -1,11 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
+import { reportBoundaryError } from "@store/shared";
+
 interface GlobalErrorProps {
 	error: Error & { digest?: string };
 	reset: () => void;
 }
 
 export default function AdminGlobalError({ error, reset }: GlobalErrorProps) {
+	useEffect(() => {
+		reportBoundaryError(error, "global-boundary");
+	}, [error]);
+
 	return (
 		<html lang="en">
 			<body

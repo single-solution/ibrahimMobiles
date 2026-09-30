@@ -5,7 +5,7 @@ import { getActorPermissions } from "@/lib/permissions";
 
 /** Lightweight session payload for client-side permission gating. */
 export async function GET() {
-	const { actor, response } = await requireSession();
+	const { actor, response } = await requireSession(undefined, { allowPendingTwoFactor: true });
 	if (response) {
 		return response;
 	}

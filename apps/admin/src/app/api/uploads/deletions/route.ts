@@ -12,10 +12,12 @@
  * targets up to `MAX_URLS_PER_CALL` object URLs.
  */
 
+import { after } from "next/server";
 import { badRequest, isAllowedStorageObjectUrl, logger, ok, parseBody } from "@store/shared";
 import { resolveStorageProvider } from "@store/shared/server";
 
 import { requireSession } from "@/lib/api/requireSession";
+import { recordActivity } from "@/lib/services/activityLog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,5 +63,17 @@ export async function POST(request: Request) {
 		}
 	}
 
-	return ok({ removed: payload.urls.length - errors.length, errors });
+	const removed = payload.urls.length - errors.length;
+	if (removed > 0) {
+		after(() =>
+			recordActivity({
+				actor,
+				action: "deleted",
+				resourceType: "media",
+				resourceLabel: `${removed} media file${removed === 1 ? "" : "s"}`,
+				detail: errors.length > 0 ? `${errors.length} could not be removed` : undefined,
+			}),
+		);
+	}
+	return ok({ removed, errors });
 }

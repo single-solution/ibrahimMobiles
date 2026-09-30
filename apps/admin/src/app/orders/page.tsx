@@ -7,6 +7,7 @@ import { adminWorkspacePageClass } from "@/components/shared/workspaceUi";
 import { loadAdminOrdersPage } from "@/lib/cached";
 import { firstParam, type AdminPageSearchParams } from "@/lib/server/searchParams";
 import { requirePagePermission } from "@/lib/server/requirePageSession";
+import { ORDER_LIST_PARAM_KEYS } from "@/lib/orders/orderListFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +27,12 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
 }
 
 async function OrdersData({ params }: { params: AdminPageSearchParams }) {
-	const search = firstParam(params.query);
-	const status = firstParam(params.status);
 	// Only the (fast) list page blocks first paint; the collection-wide status
 	// counts + revenue stream in client-side behind a shimmer.
-	const initial = await loadAdminOrdersPage({ search, status });
+	const filterParams: Record<string, string | undefined> = {};
+	for (const key of ORDER_LIST_PARAM_KEYS) {
+		filterParams[key] = firstParam(params[key]);
+	}
+	const initial = await loadAdminOrdersPage(filterParams);
 	return <OrdersCatalog initial={initial} />;
 }

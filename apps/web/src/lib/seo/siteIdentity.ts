@@ -118,7 +118,9 @@ export const getSiteIdentity = cache(async (): Promise<StructuredDataStore> => {
 	const [store, map] = await Promise.all([getStoreSettingsCached(), getSeoIdentityMap()]);
 	const siteUrl = resolvePublicSiteUrl(store.publicSiteUrl);
 	const businessType = str(map.get("seo.organization.businessType"));
-	const socials = [store.socialFacebook, store.socialInstagram, store.socialTiktok, store.socialYoutube].map((url) => url?.trim() ?? "").filter((url) => /^https?:\/\//i.test(url));
+	const socials = [store.socialFacebook, store.socialInstagram, store.socialTiktok, store.socialYoutube, store.googleBusinessProfileUrl]
+		.map((url) => url?.trim() ?? "")
+		.filter((url) => /^https?:\/\//i.test(url));
 	// Admin-editable social links win; the legacy `seo.organization.sameAs` list only when none are set.
 	const sameAs = socials.length > 0 ? socials : parseUrlList(map.get("seo.organization.sameAs"));
 	const logoUrl = store.brandLogoLight.trim() || store.brandLogoDark.trim() || storedImageDetail(map.get("store.logo")) || storedImageDetail(map.get("seo.ogImageDefault"));

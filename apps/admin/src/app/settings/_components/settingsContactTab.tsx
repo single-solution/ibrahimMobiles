@@ -166,6 +166,28 @@ export function ContactSettings({ draft, saved, setField, onSaved, canUpdate }: 
 					/>
 				</FormGrid>
 			</FormSection>
+
+			<FormSection title="Legal details" description="Optional. Printed in the storefront footer and used as the business name in the policy pages.">
+				<FormGrid>
+					<TextField
+						label="Legal business name"
+						value={draft.legalBusinessName}
+						onChange={(event) => setField("legalBusinessName", event.target.value)}
+						placeholder="e.g. Your Traders (Pvt) Ltd"
+						hint="Leave empty to use the store name."
+						autoComplete="organization"
+						disabled={!canUpdate}
+					/>
+					<TextField
+						label="Tax ID / NTN"
+						value={draft.businessTaxId}
+						onChange={(event) => setField("businessTaxId", event.target.value)}
+						placeholder="e.g. 1234567-8"
+						hint="Shown in the footer only when set."
+						disabled={!canUpdate}
+					/>
+				</FormGrid>
+			</FormSection>
 		</SaveableSection>
 	);
 }

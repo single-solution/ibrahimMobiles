@@ -5,6 +5,8 @@ import { ButtonLink } from "@store/ui";
 import { Card } from "@/components/ui/Card";
 import { CHECKOUT_TO_ORDER_PAYMENT, LOYALTY_PROGRAM_NAME, formatPoints, isLoyaltyEarnCredited, type OrderPaymentMethod, type PaymentMethodId } from "@store/shared";
 import { PaymentInstructionsCard } from "@/app/checkout/_components/PaymentInstructionsCard";
+import { buildSuccessSteps, buildSuccessSubtitle } from "@/lib/orders/successSteps";
+import { useStoreSettings } from "@store/ui";
 
 interface CheckoutSuccessProps {
 	orderNumber: string;
@@ -13,13 +15,40 @@ interface CheckoutSuccessProps {
 	pointsEarned: number;
 	pointsRedeemed: number;
 	orderStatus?: string;
+	/** COD advance due by bank transfer before dispatch (0 / undefined = none). */
+	codAdvanceRupees?: number;
+	delivery?: "courier" | "pickup";
+	/** Customer WhatsApp order updates are enabled and the gateway is configured. */
+	isWhatsAppUpdatesActive?: boolean;
 }
 
-export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarned, pointsRedeemed, orderStatus }: CheckoutSuccessProps) {
+export function CheckoutSuccess({
+	orderNumber,
+	payment,
+	totalRupees,
+	pointsEarned,
+	pointsRedeemed,
+	orderStatus,
+	codAdvanceRupees = 0,
+	delivery = "courier",
+	isWhatsAppUpdatesActive = false,
+}: CheckoutSuccessProps) {
+	const settings = useStoreSettings();
 	const orderPayment = payment === "bank-transfer" || payment === "card" || payment === "cod" ? CHECKOUT_TO_ORDER_PAYMENT[payment] : payment;
 	const isBankTransferPending = orderPayment === "bank-transfer" && orderStatus === "pending-payment";
 	const isCod = orderPayment === "cod";
+	const isCodAdvancePending = isCod && orderStatus === "pending-payment" && codAdvanceRupees > 0;
 	const isEarnCredited = isLoyaltyEarnCredited(orderStatus);
+	const steps = buildSuccessSteps({
+		delivery,
+		payment: orderPayment ?? "",
+		status: orderStatus,
+		isWhatsAppUpdatesActive,
+		orderPrepSlaText: settings.orderPrepSlaText,
+		courierDeliverySlaText: settings.courierDeliverySlaText,
+		pickupReadySlaText: settings.pickupReadySlaText,
+		storeAddress: settings.storeAddressLine1,
+	});
 
 	return (
 		<div className="storefront-page-center mx-auto max-w-3xl">
@@ -32,7 +61,7 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 				<div className="reveal mt-5 text-center" style={{ ["--reveal-delay" as string]: "140ms" }}>
 					<p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-700)]">Order placed</p>
 					<h1 className="mt-2 font-headline text-page-title font-semibold text-[var(--color-ink-900)]">Thank you, your order is in.</h1>
-					<p className="mt-2 text-[14px] text-[var(--color-ink-600)] md:text-[15px]">We&rsquo;ll send WhatsApp updates at every step. Save your order number below.</p>
+					<p className="mt-2 text-[14px] text-[var(--color-ink-600)] md:text-[15px]">{buildSuccessSubtitle(isWhatsAppUpdatesActive)}</p>
 				</div>
 
 				<Card className="reveal mx-auto mt-6 max-w-xl overflow-hidden md:mt-8" style={{ ["--reveal-delay" as string]: "240ms" }}>
@@ -46,25 +75,16 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 						</span>
 					</div>
 					<ul className="space-y-3 p-4 text-[13px] text-[var(--color-ink-700)] md:p-5">
-						<li className="flex items-start gap-3">
-							<span className="mt-1 size-1.5 rounded-full bg-[var(--color-accent-600)]" />
-							<p>
-								<strong className="text-[var(--color-ink-900)]">Within 2 hours</strong> —{" "}
-								{isBankTransferPending ? "send your bank transfer screenshot on WhatsApp so we can confirm payment." : "we prep your order for final QC."}
-							</p>
-						</li>
-						<li className="flex items-start gap-3">
-							<span className="mt-1 size-1.5 rounded-full bg-[var(--color-ink-300)]" />
-							<p>
-								<strong className="text-[var(--color-ink-900)]">Same day</strong> — we send proof of the packed item on request before dispatch.
-							</p>
-						</li>
-						<li className="flex items-start gap-3">
-							<span className="mt-1 size-1.5 rounded-full bg-[var(--color-ink-300)]" />
-							<p>
-								<strong className="text-[var(--color-ink-900)]">2–4 working days</strong> — tracked courier delivers door-to-door nationwide.
-							</p>
-						</li>
+						{steps.map((step) => (
+							<li key={step.when + step.text} className="flex items-start gap-3">
+								<span
+									className={step.isCurrent ? "mt-1 size-1.5 shrink-0 rounded-full bg-[var(--color-accent-600)]" : "mt-1 size-1.5 shrink-0 rounded-full bg-[var(--color-ink-300)]"}
+								/>
+								<p>
+									<strong className="text-[var(--color-ink-900)]">{step.when}</strong> — {step.text}
+								</p>
+							</li>
+						))}
 					</ul>
 				</Card>
 
@@ -74,9 +94,15 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 					</div>
 				) : null}
 
+				{isCodAdvancePending ? (
+					<div className="reveal mx-auto mt-4 max-w-xl md:mt-6" style={{ ["--reveal-delay" as string]: "270ms" }}>
+						<PaymentInstructionsCard payment="bank-transfer" orderNumber={orderNumber} totalRupees={codAdvanceRupees} isPaymentComplete={false} />
+					</div>
+				) : null}
+
 				{isCod && totalRupees > 0 ? (
 					<div className="reveal mx-auto mt-4 max-w-xl md:mt-6" style={{ ["--reveal-delay" as string]: "280ms" }}>
-						<PaymentInstructionsCard payment={orderPayment} orderNumber={orderNumber} totalRupees={totalRupees} />
+						<PaymentInstructionsCard payment={orderPayment} orderNumber={orderNumber} totalRupees={Math.max(0, totalRupees - (isCodAdvancePending ? codAdvanceRupees : 0))} />
 					</div>
 				) : null}
 
@@ -90,7 +116,7 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 								<p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[var(--color-accent-700)]">{LOYALTY_PROGRAM_NAME}</p>
 								{pointsEarned > 0 && (
 									<p className="text-[14px] font-semibold text-[var(--color-ink-900)] md:text-[15px]">
-										{isEarnCredited ? "You earned" : "You&rsquo;ll earn"} <span className="text-[var(--color-accent-800)]">{formatPoints(pointsEarned)}</span>
+										{isEarnCredited ? "You earned" : "You\u2019ll earn"} <span className="text-[var(--color-accent-800)]">{formatPoints(pointsEarned)}</span>
 										{!isEarnCredited ? " when delivered" : null}
 										{pointsRedeemed > 0 ? (
 											<>

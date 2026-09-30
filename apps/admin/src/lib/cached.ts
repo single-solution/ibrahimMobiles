@@ -21,8 +21,17 @@
  */
 import { unstable_cache } from "next/cache";
 
-import { ActivityEntry, connectDB, Customer, getStoreSettings, Inquiry, Offer, Order, ORDER_STATUSES, SIGNED_IN_INQUIRY_FILTER, User } from "@store/db";
-import { escapeRegex, isLocalPublicSiteUrlFallback, logger, LOYALTY_POINT_TO_RUPEE, MAX_INPUT_LENGTH, resolvePublicSiteUrl } from "@store/shared";
+import { ActivityEntry, connectDB, Customer, getStoreSettings, Inquiry, Offer, Order, SIGNED_IN_INQUIRY_FILTER, User } from "@store/db";
+import {
+	escapeRegex,
+	isLocalPublicSiteUrlFallback,
+	isRevenueStatus,
+	ORDER_NET_REVENUE_EXPR,
+	logger,
+	LOYALTY_POINT_TO_RUPEE,
+	MAX_INPUT_LENGTH,
+	resolvePublicSiteUrl,
+} from "@store/shared";
 
 import {
 	loadDashboardDailyRevenue as loadDashboardDailyRevenueRaw,
@@ -32,11 +41,13 @@ import {
 } from "@/lib/server/dashboardStats";
 import type { PerformanceCompare, PerformanceRange } from "@/lib/dashboard/performancePeriod";
 import { loadShopHealth as loadShopHealthRaw } from "@/lib/server/shopHealth";
+import { loadSeoHealth as loadSeoHealthRaw, SEO_HEALTH_CACHE_TAG, SEO_HEALTH_CACHE_TTL_SECONDS } from "@/lib/server/seoHealth";
 import { loadProductWizardCatalog as loadProductWizardCatalogRaw, type ProductWizardCatalog } from "@/lib/products/loadProductWizardCatalog";
 import { toActivityResponse, type ActivityEntryLean } from "@/lib/serializers/activity";
 import { summariseInquiry, type InquiryLean } from "@/lib/serializers/inquiry";
 import { toOfferResponse, type OfferLean } from "@/lib/serializers/offer";
 import { summariseOrder, type OrderLean } from "@/lib/serializers/order";
+import { buildOrderListFilter, parseOrderListParams } from "@/lib/orders/orderListFilter";
 import { loadCustomerListCounts, loadCustomerListPage, type CustomerListParams } from "@/lib/server/customerListQuery";
 import { loadProductCategoryCounts, loadProductListPage, type ProductListPage, type ProductListParams } from "@/lib/server/productListQuery";
 import type { ListResponse } from "@/lib/api/listOptions";
@@ -84,6 +95,14 @@ export const loadPerformanceSummaryCached = unstable_cache(
 
 /** Shop health card — settings + catalog hygiene + stock readiness. */
 export const loadShopHealthCached = unstable_cache(() => loadShopHealthRaw(), ["admin-dashboard-shop-health"], { revalidate: ADMIN_CACHE_TTL_SECONDS, tags: [ADMIN_CACHE_TAG] });
+
+/** SEO health report (dashboard card + /settings/seo-health). Storefront
+ *  probes inside are memoised for the same 10 min, so neither dashboard
+ *  renders nor admin mutations (which bust `admin`) re-probe more often. */
+export const loadSeoHealthCached = unstable_cache(() => loadSeoHealthRaw(), ["admin-seo-health"], {
+	revalidate: SEO_HEALTH_CACHE_TTL_SECONDS,
+	tags: [ADMIN_CACHE_TAG, SEO_HEALTH_CACHE_TAG],
+});
 
 import { revalidateTag } from "next/cache";
 import { after } from "next/server";
@@ -206,8 +225,6 @@ const ADMIN_ACTIVITY_LIST_LIMIT = 200;
  *  customers, inquiries). Subsequent pages come from the list endpoints. */
 const ADMIN_LIST_PAGE_SIZE = 24;
 
-const ORDER_STATUS_SET = new Set<string>(ORDER_STATUSES);
-
 /** Wizard catalog (categories, brands, grades, attributes) for the products workspace. */
 export const loadAdminProductCatalogCached = unstable_cache((): Promise<ProductWizardCatalog> => loadProductWizardCatalogRaw(), ["admin-products-catalog"], {
 	revalidate: ADMIN_CACHE_TTL_SECONDS,
@@ -261,7 +278,7 @@ export const loadAdminOrdersCounts = unstable_cache(
 	async (): Promise<AdminOrdersCounts> => {
 		await connectDB();
 		const rows = await Order.aggregate<{ _id: string; count: number; revenue: number }>([
-			{ $group: { _id: "$status", count: { $sum: 1 }, revenue: { $sum: "$totals.totalRupees" } } },
+			{ $group: { _id: "$status", count: { $sum: 1 }, revenue: { $sum: ORDER_NET_REVENUE_EXPR } } },
 		]);
 		const byStatus: Record<string, number> = {};
 		let total = 0;
@@ -269,8 +286,8 @@ export const loadAdminOrdersCounts = unstable_cache(
 		for (const row of rows) {
 			byStatus[row._id] = row.count;
 			total += row.count;
-			// Net revenue mirrors the workspace: exclude cancelled + refunded.
-			if (row._id !== "cancelled" && row._id !== "refunded") {
+			// Net revenue = shared REVENUE_STATUSES (confirmed → delivered), net of refunds.
+			if (isRevenueStatus(row._id)) {
 				netRevenueRupees += row.revenue;
 			}
 		}
@@ -281,22 +298,9 @@ export const loadAdminOrdersCounts = unstable_cache(
 );
 
 export const loadAdminOrdersPage = unstable_cache(
-	async (params: { search?: string; status?: string }): Promise<ListResponse<AdminOrderSummary>> => {
+	async (params: Record<string, string | undefined>): Promise<ListResponse<AdminOrderSummary>> => {
 		await connectDB();
-		const filter: Record<string, unknown> = {};
-		const search = (params.search ?? "").trim().slice(0, MAX_INPUT_LENGTH);
-		if (search) {
-			const pattern = escapeRegex(search);
-			filter.$or = [
-				{ orderNumber: { $regex: pattern, $options: "i" } },
-				{ "customerSnapshot.name": { $regex: pattern, $options: "i" } },
-				{ "customerSnapshot.phoneNumber": { $regex: pattern, $options: "i" } },
-				{ "customerSnapshot.city": { $regex: pattern, $options: "i" } },
-			];
-		}
-		if (params.status && ORDER_STATUS_SET.has(params.status)) {
-			filter.status = params.status;
-		}
+		const filter = buildOrderListFilter(parseOrderListParams(params));
 		const [docs, total] = await Promise.all([Order.find(filter).sort({ placedAt: -1 }).limit(ADMIN_LIST_PAGE_SIZE).lean<OrderLean[]>(), Order.countDocuments(filter)]);
 		return { items: docs.map(summariseOrder), total, page: 1, limit: ADMIN_LIST_PAGE_SIZE };
 	},
@@ -336,7 +340,10 @@ export const loadAdminInquiriesPage = unstable_cache(
 				],
 			};
 		}
-		const [docs, total] = await Promise.all([Inquiry.find(filter).sort({ lastMessageAt: -1 }).limit(ADMIN_LIST_PAGE_SIZE).lean<InquiryLean[]>(), Inquiry.countDocuments(filter)]);
+		const [docs, total] = await Promise.all([
+			Inquiry.find(filter).select({ messages: 0 }).sort({ lastMessageAt: -1 }).limit(ADMIN_LIST_PAGE_SIZE).lean<InquiryLean[]>(),
+			Inquiry.countDocuments(filter),
+		]);
 		return { items: docs.map(summariseInquiry), total, page: 1, limit: ADMIN_LIST_PAGE_SIZE };
 	},
 	["admin-inquiries-page"],
@@ -379,12 +386,20 @@ export interface SidebarSummaryCounts {
 	inquiriesUnread: number;
 }
 
+/**
+ * Sidebar badges. Orders / customers count documents newer than the admin's
+ * own "seen up to" watermark (`User.lastSeenOrdersAt` / `lastSeenCustomersAt`,
+ * advanced when they open the list — `POST /api/sidebar/seen`), served by the
+ * `placedAt` / `createdAt` indexes. Watermarks are part of the cache key, so
+ * advancing one yields fresh counts immediately. Inquiries keep the shared
+ * team-level `unreadByTeam` state.
+ */
 export const loadSidebarSummaryCached = unstable_cache(
-	async (actorId: string): Promise<SidebarSummaryCounts> => {
+	async (_actorId: string, ordersSinceMs: number, customersSinceMs: number): Promise<SidebarSummaryCounts> => {
 		await connectDB();
 		const [ordersUnread, customersUnread, inquiriesUnread] = await Promise.all([
-			Order.countDocuments({ seenByAdminIds: { $ne: actorId } }),
-			Customer.countDocuments({ seenByAdminIds: { $ne: actorId } }),
+			Order.countDocuments({ placedAt: { $gt: new Date(ordersSinceMs) } }),
+			Customer.countDocuments({ createdAt: { $gt: new Date(customersSinceMs) } }),
 			Inquiry.countDocuments({
 				...SIGNED_IN_INQUIRY_FILTER,
 				unreadByTeam: { $gt: 0 },
@@ -392,6 +407,6 @@ export const loadSidebarSummaryCached = unstable_cache(
 		]);
 		return { ordersUnread, customersUnread, inquiriesUnread };
 	},
-	["admin-sidebar-summary"],
+	["admin-sidebar-summary-v2"],
 	{ revalidate: ADMIN_CACHE_TTL_SECONDS, tags: [ADMIN_CACHE_TAG] },
 );

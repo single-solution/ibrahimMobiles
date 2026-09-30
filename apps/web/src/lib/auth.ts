@@ -10,7 +10,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
-import { Customer, connectDB } from "@store/db";
+import { connectDB, upsertCustomerByPhone } from "@store/db";
 import {
 	checkRateLimit,
 	clearRateLimit,
@@ -82,19 +82,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 				// so admin-created accounts (which store the same canonical form) link
 				// to their self-service sign-in.
 				const phoneNumber = normalizePhoneNumber(result.phoneRaw) ?? `${STORE_PHONE_CALLING_CODE}${result.phoneFingerprint}`;
-				const customer = await Customer.findOneAndUpdate(
-					{ phoneNumber },
-					{
-						$setOnInsert: {
-							phoneNumber,
-							name: `Customer ${result.phoneFingerprint.slice(-PHONE_TAIL_LENGTH)}`,
-							city: "—",
-							addresses: [],
-							isLoyaltyMember: false,
-						},
-					},
-					{ new: true, upsert: true },
-				);
+				// Race-safe: unique `phoneNumber` index + E11000 re-read, so two
+				// concurrent first sign-ins can't create duplicate customers.
+				const customer = await upsertCustomerByPhone(phoneNumber, {
+					name: `Customer ${result.phoneFingerprint.slice(-PHONE_TAIL_LENGTH)}`,
+					city: "—",
+					addresses: [],
+					isLoyaltyMember: false,
+				});
 				await claimInquiriesForCustomer({
 					customerId: customer._id,
 					phoneNumber: customer.phoneNumber,

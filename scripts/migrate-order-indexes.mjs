@@ -13,11 +13,16 @@
  *    suffix per year, so the new counter-based generator never reissues a number.
  *
  * Reads MONGODB_URI from the environment, falling back to ../.env.local.
+ *
+ * Superseded by `npm run db:indexes` (scripts/sync-indexes.mjs), which creates
+ * every schema index for every model, drops this legacy index and seeds the
+ * counters too. Kept working for existing runbooks.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
+import { seedOrderNumberCounters } from "./lib/orderCounters.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const envLocalPath = resolve(scriptDir, "../.env.local");
@@ -43,10 +48,6 @@ if (!uri) {
 const OLD_IDEMPOTENCY_INDEX = "idempotencyKey_1";
 const NEW_IDEMPOTENCY_INDEX = "customerId_1_idempotencyKey_1";
 const EXPIRY_INDEX = "status_1_reservationExpiresAt_1";
-/** Same prefix rule as packages/db/src/orderNumber.ts (`ORDER_NUMBER_PREFIX`, default IM). */
-const configuredPrefix = process.env.ORDER_NUMBER_PREFIX?.trim().toUpperCase();
-const ORDER_NUMBER_PREFIX = configuredPrefix && /^[A-Z0-9]{1,8}$/.test(configuredPrefix) ? configuredPrefix : "IM";
-const ORDER_NUMBER_PATTERN = new RegExp(`^${ORDER_NUMBER_PREFIX}-(\\d{4})-(\\d+)$`);
 
 async function ensureIndex(collection, existingNames, name, keys, options) {
 	if (existingNames.has(name)) {
@@ -63,7 +64,6 @@ async function main() {
 	await mongoose.connect(uri);
 	const db = mongoose.connection.db;
 	const orders = db.collection("orders");
-	const counters = db.collection("counters");
 
 	const existingNames = new Set((await orders.indexes()).map((index) => index.name));
 
@@ -96,25 +96,7 @@ async function main() {
 		console.log(`= ${OLD_IDEMPOTENCY_INDEX} not present`);
 	}
 
-	const maxByYear = new Map();
-	for await (const row of orders.find({ orderNumber: { $regex: `^${ORDER_NUMBER_PREFIX}-\\d{4}-` } }, { projection: { orderNumber: 1 } })) {
-		const match = ORDER_NUMBER_PATTERN.exec(row.orderNumber ?? "");
-		if (!match) {
-			continue;
-		}
-		const year = match[1];
-		const sequence = Number.parseInt(match[2], 10);
-		if (Number.isFinite(sequence) && sequence > (maxByYear.get(year) ?? 0)) {
-			maxByYear.set(year, sequence);
-		}
-	}
-	for (const [year, maxSequence] of [...maxByYear.entries()].sort()) {
-		const id = `orderNumber:${year}`;
-		console.log(`${isDryRun ? "[dry-run] would seed" : "~ seeding"} counters.${id} >= ${maxSequence}`);
-		if (!isDryRun) {
-			await counters.updateOne({ _id: id }, { $max: { seq: maxSequence } }, { upsert: true });
-		}
-	}
+	await seedOrderNumberCounters(db, { dryRun: isDryRun });
 
 	console.log(isDryRun ? "Dry run complete — no changes written." : "Order index migration complete.");
 }

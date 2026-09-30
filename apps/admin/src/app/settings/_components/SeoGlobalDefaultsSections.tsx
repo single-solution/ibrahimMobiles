@@ -1,5 +1,7 @@
 "use client";
 
+import { formatPrice, formatStoreNumber } from "@store/shared";
+
 import { FormSection } from "@/components/forms/FormSection";
 import { SelectField } from "@/components/forms/SelectField";
 import { TextField } from "@/components/forms/TextField";
@@ -207,7 +209,7 @@ export function SeoLocalSeoSection({ seoDraft, setSeoField, canUpdate }: SeoGlob
 					label="Price range (optional)"
 					value={seoDraft.priceRange}
 					onChange={(event) => setSeoField("priceRange", event.target.value)}
-					placeholder="$$ or Rs 5,000 – 500,000"
+					placeholder={`$$ or ${formatPrice(5_000)} – ${formatStoreNumber(500_000)}`}
 					hint="Shown as priceRange in LocalBusiness markup. Keep under 100 characters."
 					disabled={!canUpdate}
 				/>

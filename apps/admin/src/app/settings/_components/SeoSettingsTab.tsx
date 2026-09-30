@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import Link from "next/link";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { applyTitleTemplate, type StoreSettings } from "@store/shared";
 
 import { apiFetch } from "@/lib/api";
@@ -218,6 +220,20 @@ export function SeoSettingsTab({
 	return (
 		<SettingsFormPanel header={canUpdate && isDirty ? <SettingsSaveHeader {...saveProps} /> : undefined} footer={canUpdate ? <SettingsSaveFooter {...saveProps} /> : undefined}>
 			<div className="space-y-8">
+				{/* 0. Link to the SEO health checklist (alerts + fix steps) */}
+				<Link
+					href="/settings/seo-health"
+					className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--color-accent-200)] bg-[var(--color-accent-50)] px-4 py-3 transition-colors hover:bg-[var(--color-accent-100)]"
+				>
+					<span className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--color-accent-900)]">
+						<ShieldCheck size={15} aria-hidden /> SEO health checklist
+						<span className="font-normal text-[var(--color-ink-600)]">— see what&apos;s missing or broken, with step-by-step fixes.</span>
+					</span>
+					<span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--color-accent-700)]">
+						Open <ArrowRight size={11} />
+					</span>
+				</Link>
+
 				{/* 1. Search Engines, AI & Catalog Feeds Integration Hub */}
 				<SeoFeedsHub effectiveSiteUrl={effectiveSiteUrl} />
 

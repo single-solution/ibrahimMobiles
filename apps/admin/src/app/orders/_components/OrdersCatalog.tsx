@@ -2,13 +2,14 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ShoppingCart } from "lucide-react";
+import { Download, ListChecks, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { WorkspaceEmptyPane, WorkspaceFilterChip, WorkspaceFrame, WorkspacePaneHeader, WorkspaceSearchField, WorkspaceSidebarNavItem } from "@/components/shared/workspaceUi";
 import { InfiniteScrollSentinel } from "@/components/shared/InfiniteScrollSentinel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { apiFetch } from "@/lib/api";
+import { useMarkSidebarSectionSeen } from "@/lib/sidebarSummaryContext";
 import { useInfiniteList } from "@/lib/useInfiniteList";
 import { useDeferredCounts } from "@/lib/useDeferredCounts";
 import { useUrlParams } from "@/lib/url/useUrlParams";
@@ -18,6 +19,12 @@ import { classNames, formatPrice, scheduleStateUpdate } from "@store/shared";
 import type { AdminOrderSummary } from "@/types/models";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrderListItem } from "./OrderListItem";
+import { OrdersBulkBar } from "./OrdersBulkBar";
+import { OrdersFilterPanel, type OrdersFilterValues } from "./OrdersFilterPanel";
+import { countActiveOrderFilters, ORDER_LIST_PARAM_KEYS } from "@/lib/orders/orderListParams";
+
+/** Mirrors `BULK_ORDER_LIMIT` (server-enforced). */
+const BULK_SELECTION_LIMIT = 100;
 import { SEARCH_DEBOUNCE_MS, STATUS_LABELS, STATUS_OPTIONS, type StatusFilter } from "./ordersCatalogConstants";
 
 interface OrdersCatalogProps {
@@ -25,6 +32,8 @@ interface OrdersCatalogProps {
 }
 
 export function OrdersCatalog(props: OrdersCatalogProps) {
+	// Visiting the list clears this admin's sidebar badge (per-admin watermark).
+	useMarkSidebarSectionSeen("orders");
 	return (
 		<Suspense fallback={null}>
 			<OrdersCatalogInner {...props} />
@@ -41,21 +50,55 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 	const canUpdate = can("order_update");
 	const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
 
-	const statusParam = searchParams.get("status");
-	const statusFilter: StatusFilter = statusParam && (STATUS_OPTIONS as readonly string[]).includes(statusParam) ? (statusParam as StatusFilter) : "all";
+	const canExport = can("data_export");
+	const statusParam = searchParams.get("status") ?? "";
+	// `status` may be a comma list (multi-select filter); the sidebar highlights a single status.
+	const selectedStatuses = useMemo(() => statusParam.split(",").filter((status) => (STATUS_OPTIONS as readonly string[]).includes(status)), [statusParam]);
+	const statusFilter: StatusFilter = selectedStatuses.length === 1 ? (selectedStatuses[0] as StatusFilter) : "all";
 	const urlQuery = searchParams.get("query") ?? "";
 	const [searchInput, setSearchInput] = useState(urlQuery);
+	const [isFilterOpen, setIsFilterOpen] = useState(false);
+	const [isSelecting, setIsSelecting] = useState(false);
+	const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+	const filterValues = useMemo<OrdersFilterValues>(
+		() => ({
+			statuses: selectedStatuses,
+			payment: searchParams.get("payment") ?? "",
+			delivery: searchParams.get("delivery") ?? "",
+			city: searchParams.get("city") ?? "",
+			from: searchParams.get("from") ?? "",
+			to: searchParams.get("to") ?? "",
+		}),
+		[searchParams, selectedStatuses],
+	);
+	const activeFilterCount = countActiveOrderFilters({
+		...filterValues,
+		search: urlQuery,
+		payment: filterValues.payment || null,
+		delivery: filterValues.delivery || null,
+		city: filterValues.city || null,
+		from: filterValues.from || null,
+		to: filterValues.to || null,
+		customerId: null,
+	});
+
+	// Every server-side filter param in the URL drives the list (and the CSV export).
 	const listParams = useMemo<Record<string, string>>(() => {
 		const next: Record<string, string> = {};
-		if (statusFilter !== "all") {
-			next.status = statusFilter;
-		}
-		if (urlQuery) {
-			next.query = urlQuery;
+		for (const key of ORDER_LIST_PARAM_KEYS) {
+			const value = searchParams.get(key);
+			if (value) {
+				next[key] = value;
+			}
 		}
 		return next;
-	}, [statusFilter, urlQuery]);
+	}, [searchParams]);
+	const exportHref = `/api/orders/export${Object.keys(listParams).length > 0 ? `?${new URLSearchParams(listParams).toString()}` : ""}`;
+
+	const toggleSelected = useCallback((id: string) => {
+		setSelectedIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
+	}, []);
 
 	const {
 		items: orders,
@@ -202,6 +245,34 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 					<WorkspacePaneHeader
 						iconElement={<ShoppingCart size={15} />}
 						title="Orders"
+						action={
+							<div className="flex items-center gap-1">
+								{canExport ? (
+									<a
+										href={exportHref}
+										download
+										className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-md)] px-1.5 text-[11px] font-semibold text-[var(--color-ink-600)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-900)]"
+										title="Download the orders in this view as CSV"
+									>
+										<Download size={12} aria-hidden /> CSV
+									</a>
+								) : null}
+								<button
+									type="button"
+									aria-pressed={isSelecting}
+									onClick={() => {
+										setIsSelecting((current) => !current);
+										setSelectedIds([]);
+									}}
+									className={classNames(
+										"inline-flex h-7 items-center gap-1 rounded-[var(--radius-md)] px-1.5 text-[11px] font-semibold",
+										isSelecting ? "bg-[var(--color-accent-100)] text-[var(--color-accent-800)]" : "text-[var(--color-ink-600)] hover:bg-[var(--color-canvas-deep)]",
+									)}
+								>
+									<ListChecks size={12} aria-hidden /> Select
+								</button>
+							</div>
+						}
 						subtitle={
 							<>
 								{orders.length} of {total} ·{" "}
@@ -216,7 +287,29 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 						}
 						search={
 							<>
-								<WorkspaceSearchField value={searchInput} onChange={setSearchInput} placeholder="Search orders…" aria-label="Search orders" className="w-full" />
+								<div className="flex items-center gap-1.5">
+									<WorkspaceSearchField
+										value={searchInput}
+										onChange={setSearchInput}
+										placeholder="Order #, name, phone, city…"
+										aria-label="Search orders"
+										className="min-w-0 flex-1"
+									/>
+									<button
+										type="button"
+										aria-expanded={isFilterOpen}
+										onClick={() => setIsFilterOpen((current) => !current)}
+										className={classNames(
+											"inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-md)] border px-2 text-[11px] font-semibold",
+											activeFilterCount > 0 || isFilterOpen
+												? "border-[var(--color-accent-300)] bg-[var(--color-accent-50)] text-[var(--color-accent-800)]"
+												: "border-[var(--color-ink-200)] text-[var(--color-ink-600)] hover:bg-[var(--color-canvas-deep)]",
+										)}
+									>
+										<SlidersHorizontal size={12} aria-hidden /> Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
+									</button>
+								</div>
+								{isFilterOpen ? <OrdersFilterPanel values={filterValues} onChange={replace} /> : null}
 								<div className="flex flex-wrap gap-1 lg:hidden" role="group" aria-label="Status filter">
 									<WorkspaceFilterChip compact label="All" isActive={statusFilter === "all"} onClick={() => setStatusFilter("all")} />
 									{STATUS_OPTIONS.map((status) => (
@@ -231,21 +324,48 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 							<li className="px-4 py-6">
 								<WorkspaceEmptyPane
 									iconElement={<ShoppingCart size={22} />}
-									title={urlQuery.trim() ? "No matching orders" : "No orders in this view"}
-									description={urlQuery.trim() ? "Try a different search or status filter." : "Orders will appear here when customers checkout."}
+									title={urlQuery.trim() || activeFilterCount > 0 ? "No matching orders" : "No orders in this view"}
+									description={urlQuery.trim() || activeFilterCount > 0 ? "Try a different search or clear some filters." : "Orders will appear here when customers checkout."}
 								/>
 							</li>
 						) : (
 							<>
+								{isSelecting ? (
+									<li className="flex items-center gap-2 border-b border-[var(--color-ink-100)] bg-[var(--color-canvas)] px-3 py-1.5 text-[11px] text-[var(--color-ink-600)]">
+										<input
+											type="checkbox"
+											aria-label="Select all loaded orders"
+											checked={orders.length > 0 && orders.every((order) => selectedIds.includes(order.id))}
+											onChange={(event) => setSelectedIds(event.target.checked ? orders.slice(0, BULK_SELECTION_LIMIT).map((order) => order.id) : [])}
+										/>
+										Select all loaded ({Math.min(orders.length, BULK_SELECTION_LIMIT)})
+									</li>
+								) : null}
 								{orders.map((order) => (
-									<li key={order.id} className="reveal">
-										<OrderListItem order={order} isActive={order.id === activeOrderId} onSelect={() => setActiveOrderUrl(order.id)} />
+									<li key={order.id} className={classNames("reveal", isSelecting && "flex items-stretch")}>
+										{isSelecting ? (
+											<label className="flex shrink-0 items-center border-b border-[var(--color-ink-100)] pl-3">
+												<input
+													type="checkbox"
+													aria-label={`Select order ${order.orderNumber}`}
+													checked={selectedIds.includes(order.id)}
+													disabled={!selectedIds.includes(order.id) && selectedIds.length >= BULK_SELECTION_LIMIT}
+													onChange={() => toggleSelected(order.id)}
+												/>
+											</label>
+										) : null}
+										<div className="min-w-0 flex-1">
+											<OrderListItem order={order} isActive={order.id === activeOrderId} onSelect={() => setActiveOrderUrl(order.id)} />
+										</div>
 									</li>
 								))}
 								<InfiniteScrollSentinel hasMore={hasMore} isLoadingMore={isLoadingMore} hasError={hasError} onLoadMore={loadMore} />
 							</>
 						)}
 					</ul>
+					{isSelecting && selectedIds.length > 0 ? (
+						<OrdersBulkBar selectedIds={selectedIds} canUpdate={canUpdate} onClear={() => setSelectedIds([])} onChanged={() => startNavigation(() => router.refresh())} />
+					) : null}
 				</section>
 
 				<section className={classNames("flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-canvas)]", !activeOrderId && "hidden lg:flex")}>

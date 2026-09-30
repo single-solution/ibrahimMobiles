@@ -60,6 +60,10 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
 	order_cancel: "Cancel orders",
 	order_refund: "Issue refunds",
 	order_delete: "Delete orders",
+	payments_record: "Record payments received",
+
+	returns_view: "View return & warranty claims",
+	returns_update: "Process return & warranty claims",
 
 	customer_view: "View customers",
 	customer_update: "Edit customer profiles",
@@ -75,6 +79,7 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
 	category_manage: "Manage categories",
 	brand_manage: "Manage brands",
 	offer_manage: "Manage offers & promotions",
+	review_manage: "Moderate product reviews",
 
 	media_view: "Browse media library",
 	media_upload: "Upload media",
@@ -91,6 +96,7 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
 	activity_view: "Read activity log",
 	analytics_view: "View analytics & speed insights",
 	ai_view: "Use AI tools",
+	data_export: "Export CSV data & view sales reports",
 
 	data_cleanup: "Run destructive data cleanup",
 };
@@ -107,13 +113,19 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 		id: "catalog",
 		label: "Products & catalog",
 		description: "Phones, categories, brands, and storefront merchandising.",
-		permissions: ["product_view", "product_create", "product_update", "product_delete", "category_manage", "brand_manage", "offer_manage"],
+		permissions: ["product_view", "product_create", "product_update", "product_delete", "category_manage", "brand_manage", "offer_manage", "review_manage"],
 	},
 	{
 		id: "orders",
 		label: "Orders",
 		description: "Order lifecycle from confirmation through refunds.",
-		permissions: ["order_view", "order_update", "order_cancel", "order_refund", "order_delete"],
+		permissions: ["order_view", "order_update", "order_cancel", "order_refund", "order_delete", "payments_record"],
+	},
+	{
+		id: "returns",
+		label: "Returns & warranty",
+		description: "Customer return, exchange and warranty claims — approve, receive, restock and resolve.",
+		permissions: ["returns_view", "returns_update"],
 	},
 	{
 		id: "customers",
@@ -149,7 +161,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 		id: "observability",
 		label: "Analytics, Activity & AI",
 		description: "Storefront traffic, Core Web Vitals, audit log, and AI tools.",
-		permissions: ["analytics_view", "activity_view", "ai_view"],
+		permissions: ["analytics_view", "activity_view", "ai_view", "data_export"],
 	},
 ];
 

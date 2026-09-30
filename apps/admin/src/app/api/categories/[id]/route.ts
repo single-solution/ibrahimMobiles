@@ -36,6 +36,7 @@ interface CategoryUpdateInput {
 	slug?: unknown;
 	icon?: unknown;
 	isActive?: unknown;
+	requiresSerial?: unknown;
 	sortOrder?: unknown;
 	content?: unknown;
 	seo?: unknown;
@@ -114,6 +115,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	}
 	if (body.isActive !== undefined) {
 		update.isActive = Boolean(body.isActive);
+	}
+	if (typeof body.requiresSerial === "boolean") {
+		update.requiresSerial = body.requiresSerial;
 	}
 	if (typeof body.sortOrder === "number") {
 		update.sortOrder = body.sortOrder;

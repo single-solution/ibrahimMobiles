@@ -1,6 +1,7 @@
 "use client";
 
 import { Layers, MapPin, Monitor, Smartphone, Tablet } from "lucide-react";
+import { formatStoreNumber } from "@store/shared";
 import type { AnalyticsSummary, FunnelSummary } from "@/lib/server/analyticsData";
 
 export function AnalyticsTrafficGrid({
@@ -50,7 +51,7 @@ export function AnalyticsTrafficGrid({
 												<p className="font-semibold text-[var(--color-ink-900)] truncate max-w-[280px] sm:max-w-md">{page.title || page.path}</p>
 												<p className="font-mono text-[11px] text-[var(--color-ink-500)] truncate">{page.path}</p>
 											</td>
-											<td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--color-ink-900)]">{page.views.toLocaleString()}</td>
+											<td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--color-ink-900)]">{formatStoreNumber(page.views)}</td>
 											<td className="px-3 py-2.5 text-right tabular-nums text-[var(--color-ink-600)]">{page.avgDuration}s</td>
 											<td className="px-4 py-2.5 text-right tabular-nums text-[var(--color-ink-600)]">{page.bounceRate}%</td>
 										</tr>
@@ -86,7 +87,7 @@ export function AnalyticsTrafficGrid({
 								<div className="flex items-center justify-between text-xs">
 									<span className="font-semibold text-[var(--color-ink-900)]">{stage.name}</span>
 									<div className="flex items-center gap-2">
-										<span className="font-bold tabular-nums text-[var(--color-ink-900)]">{stage.count.toLocaleString()}</span>
+										<span className="font-bold tabular-nums text-[var(--color-ink-900)]">{formatStoreNumber(stage.count)}</span>
 										<span className="rounded bg-[var(--color-accent-100)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--color-accent-900)]">{stage.conversionRate}%</span>
 									</div>
 								</div>

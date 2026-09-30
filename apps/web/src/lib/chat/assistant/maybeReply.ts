@@ -1,7 +1,16 @@
 import { Types } from "mongoose";
 import { after } from "next/server";
 
-import { getStoreSettings, Inquiry as InquiryModel, connectDB, getIntegrationSettings, resolveInquiryStaffNotifyTargets } from "@store/db";
+import {
+	appendInquiryMessages,
+	getStoreSettings,
+	Inquiry as InquiryModel,
+	connectDB,
+	getIntegrationSettings,
+	listRecentInquiryMessages,
+	resolveInquiryStaffNotifyTargets,
+	type InquiryMessageAttributes,
+} from "@store/db";
 import {
 	assistantReplyLooksUnsafe,
 	assistantReplyMatchesLanguage,
@@ -38,6 +47,11 @@ const ASSISTANT_BUBBLE_LIMIT = 5;
 
 /** Recent turns kept for context. Short on purpose to save tokens per call. */
 const HISTORY_TURN_LIMIT = 10;
+/**
+ * Messages loaded for context: agent turns are filtered out of the history,
+ * so read a little more than the turn limit (+1 for the current message).
+ */
+const HISTORY_FETCH_LIMIT = HISTORY_TURN_LIMIT * 2 + 1;
 
 /**
  * Grace window after escalation during which the bot stays silent so the
@@ -48,8 +62,8 @@ const HISTORY_TURN_LIMIT = 10;
  */
 const ESCALATION_GRACE_MS = 3 * 60_000;
 
-function historyFromInquiry(inquiry: InquiryLean): AssistantChatTurn[] {
-	return inquiry.messages
+function historyFromMessages(messages: InquiryMessageAttributes[]): AssistantChatTurn[] {
+	return messages
 		.filter((message) => message.author === "customer" || message.author === "assistant")
 		.slice(-HISTORY_TURN_LIMIT)
 		.map((message) => ({
@@ -179,8 +193,8 @@ export async function assistantWouldReply(inquiry: InquiryLean): Promise<boolean
 			return false;
 		}
 	}
-	const lastMessage = inquiry.messages[inquiry.messages.length - 1];
-	return Boolean(lastMessage && lastMessage.author === "customer");
+	// Denormalised on every append — no message read needed for this check.
+	return inquiry.lastMessageAuthor === "customer";
 }
 
 export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: MaybeReplyOptions): Promise<void> {
@@ -203,14 +217,17 @@ export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: Ma
 		}
 	}
 
-	const lastMessage = inquiry.messages[inquiry.messages.length - 1];
+	// Only the tail of the thread is needed (last message + short history).
+	await connectDB();
+	const recentMessages = await listRecentInquiryMessages(inquiry, HISTORY_FETCH_LIMIT);
+	const lastMessage = recentMessages[recentMessages.length - 1];
 	if (!lastMessage || lastMessage.author !== "customer") {
 		return;
 	}
 
 	const wantsHuman = customerWantsHumanSupport(lastMessage.body);
 	const requiredLanguage = detectCustomerMessageLanguage(lastMessage.body);
-	const history = historyFromInquiry(inquiry).slice(0, -1);
+	const history = historyFromMessages(recentMessages).slice(0, -1);
 
 	const supportLabel = customerChatSupportLabel(settings.assistantName);
 
@@ -317,20 +334,16 @@ export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: Ma
 	const lastBubble = bubbles[bubbles.length - 1];
 	const lastCreatedAt = messagesToPush[messagesToPush.length - 1].createdAt;
 
-	await InquiryModel.updateOne(
-		{ _id: inquiry._id },
-		{
-			$push: { messages: { $each: messagesToPush } },
-			$set: {
-				lastMessageAt: lastCreatedAt,
-				lastMessagePreview: lastBubble.slice(0, 280),
-				lastMessageAuthor: "assistant",
-				unreadByCustomer: (inquiry.unreadByCustomer ?? 0) + bubbles.length,
-				...escalationPatch,
-			},
-			...(flagTeam ? { $inc: { unreadByTeam: 1 } } : {}),
+	await appendInquiryMessages(inquiry, messagesToPush, {
+		$set: {
+			lastMessageAt: lastCreatedAt,
+			lastMessagePreview: lastBubble.slice(0, 280),
+			lastMessageAuthor: "assistant",
+			unreadByCustomer: (inquiry.unreadByCustomer ?? 0) + bubbles.length,
+			...escalationPatch,
 		},
-	);
+		...(flagTeam ? { $inc: { unreadByTeam: 1 } } : {}),
+	});
 
 	if (needsHumanHandoff && !inquiry.escalatedAt) {
 		const [integration, store] = await Promise.all([getIntegrationSettings(), getStoreSettings()]);

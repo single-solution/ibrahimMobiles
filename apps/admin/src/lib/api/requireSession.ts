@@ -18,7 +18,7 @@ const API_RATE_LIMIT_SCOPE = "api:admin";
  * cases. We only reject when the headers are present AND they point at a
  * different host than ours.
  */
-function isSameOriginRequest(headersList: Headers): boolean {
+export function isSameOriginRequest(headersList: Headers): boolean {
 	const host = headersList.get("x-forwarded-host") ?? headersList.get("host");
 	if (!host) {
 		return true;
@@ -56,10 +56,22 @@ function isSameOriginRequest(headersList: Headers): boolean {
  */
 type RequireSessionResult = { actor: VerifiedUser; response: null } | { actor: null; response: NextResponse };
 
-export async function requireSession(permission?: PermissionKey): Promise<RequireSessionResult> {
+export interface RequireSessionOptions {
+	/**
+	 * Allow admins who still have to enrol in required 2FA (account settings,
+	 * session and sidebar endpoints). Every other API answers 403 until they do.
+	 */
+	allowPendingTwoFactor?: boolean;
+}
+
+export async function requireSession(permission?: PermissionKey, options: RequireSessionOptions = {}): Promise<RequireSessionResult> {
 	const actor = await getVerifiedSession();
 	if (!actor) {
 		return { actor: null, response: unauthorized() };
+	}
+
+	if (actor.twoFactorSetupRequired && !options.allowPendingTwoFactor) {
+		return { actor: null, response: forbidden("Set up two-factor authentication in your account settings to continue.") };
 	}
 
 	if (permission && !hasPermission(actor, permission)) {

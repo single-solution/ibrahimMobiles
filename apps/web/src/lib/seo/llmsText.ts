@@ -5,7 +5,19 @@
  * hours or delivery promises. Unset settings are simply left out.
  */
 
-import { formatCurrencyCode, isVariantInStock, productDisplayName, STORE_CURRENCY, storeCountryName, type GradeDescriptor, type Product, type StoreSettings } from "@store/shared";
+import {
+	formatCurrencyCode,
+	hasPolicyContent,
+	isVariantInStock,
+	POLICY_DOCUMENTS,
+	policyPath,
+	productDisplayName,
+	STORE_CURRENCY,
+	storeCountryName,
+	type GradeDescriptor,
+	type Product,
+	type StoreSettings,
+} from "@store/shared";
 
 import type { CategoryMeta } from "@/lib/core";
 
@@ -52,6 +64,11 @@ function storeFacts(input: LlmsInput): string[] {
 	].filter((entry): entry is string => entry !== null);
 }
 
+/** Links to the published `/policies/*` pages (empty documents are skipped — they 404). */
+function policyLinks(store: StoreSettings, baseUrl: string): string[] {
+	return POLICY_DOCUMENTS.filter((doc) => hasPolicyContent(store[doc.field])).map((doc) => `- [${doc.title}](${baseUrl}${policyPath(doc.slug)}): ${doc.summary}`);
+}
+
 function policyFacts(store: StoreSettings, country: string): string[] {
 	const payments = paymentMethods(store);
 	return [
@@ -95,6 +112,7 @@ export function buildLlmsTxt(input: LlmsInput): string {
 		"",
 		"## Policies",
 		...policyFacts(store, country),
+		...policyLinks(store, baseUrl),
 		"",
 		"## Shop",
 		...active.map((category) => `- [${category.label}](${baseUrl}/${category.slug}): ${category.description?.trim() || `${category.label} at ${storeName}`}`),
@@ -148,6 +166,7 @@ export function buildLlmsFullTxt(input: LlmsInput & { products: Product[] }): st
 		"",
 		...storeFacts(input),
 		...policyFacts(store, country),
+		...policyLinks(store, baseUrl),
 		"",
 		sections.join("\n\n") || "No products are in stock right now.",
 		"",

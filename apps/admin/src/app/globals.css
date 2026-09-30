@@ -658,7 +658,27 @@ html {
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;
+		animation-delay: 0ms !important;
+		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
+		transition-delay: 0ms !important;
+	}
+
+	html {
+		scroll-behavior: auto !important;
+	}
+
+	/* Scroll-reveal elements start hidden and wait on stagger delays plus a
+	   2.5s safety animation — show them in their final state immediately.
+	   (Overlay/popover/banner enter keyframes don't start hidden, so the
+	   shortened durations above already land them on their end frame.) */
+	.reveal,
+	.reveal-fade,
+	.reveal-rise,
+	.reveal-rise:not([data-reveal="visible"]):not(.animate-in) {
+		opacity: 1 !important;
+		transform: none !important;
+		animation: none !important;
 	}
 }
 
@@ -828,4 +848,29 @@ html {
 }
 .animate-tab-panel-in {
 	animation: tab-panel-in 180ms var(--ease-out-quart);
+}
+
+/* Paper views (orders/print/*, invoice): one order per sheet, no screen chrome. */
+@media print {
+	@page {
+		margin: 12mm;
+	}
+	html,
+	body {
+		background: #fff !important;
+	}
+	.no-print {
+		display: none !important;
+	}
+	.print-page {
+		break-after: page;
+		page-break-after: always;
+	}
+	.print-page:last-of-type {
+		break-after: auto;
+		page-break-after: auto;
+	}
+	.break-inside-avoid {
+		break-inside: avoid;
+	}
 }

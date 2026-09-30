@@ -29,7 +29,15 @@ import {
 	getStoreSettings as getStoreSettingsRaw,
 	listIndexableIntentSurfacesForSitemap,
 } from "@store/db";
-import { CHAT_SETTING_DB_KEY_LIST, STORE_SETTING_DEFAULTS, type Product, type StoreSettings } from "@store/shared";
+import {
+	CHAT_SETTING_DB_KEY_LIST,
+	INTEGRATION_SETTING_DEFAULTS,
+	resolveIntegrationSettings,
+	STORE_SETTING_DEFAULTS,
+	type IntegrationSettingsValues,
+	type Product,
+	type StoreSettings,
+} from "@store/shared";
 
 import {
 	PUBLIC_PRODUCT_FILTER,
@@ -116,9 +124,12 @@ const loadStoreSettings = unstable_cache(
 // Throws inside the cache so a Mongo outage's env fallback is never cached for an hour.
 const loadIntegrationSettingsStrict = unstable_cache(() => getIntegrationSettingsOrThrow(), ["storefront-integration-settings"], SETTINGS_OPTS);
 
-async function loadIntegrationSettings() {
+async function loadIntegrationSettings(): Promise<IntegrationSettingsValues> {
 	try {
-		return await loadIntegrationSettingsStrict();
+		// Same defensive layering as store settings: an entry cached by an older
+		// deployment lacks fields added since; resolve again so they get their
+		// env fallback instead of `undefined`.
+		return resolveIntegrationSettings({ ...INTEGRATION_SETTING_DEFAULTS, ...(await loadIntegrationSettingsStrict()) });
 	} catch {
 		return getIntegrationSettingsRaw();
 	}
@@ -127,7 +138,10 @@ async function loadIntegrationSettings() {
 /** Cross-request (1h, tag-busted) + per-render dedupe — settings power the root layout. */
 export const getStoreSettingsCached = cache(async (): Promise<StoreSettings> => {
 	try {
-		return await loadStoreSettings();
+		// Layer over the defaults: a data-cache entry written by an older
+		// deployment lacks settings added since (the cache outlives deploys),
+		// and consumers call string methods on every field.
+		return { ...STORE_SETTING_DEFAULTS, ...(await loadStoreSettings()) };
 	} catch {
 		return STORE_SETTING_DEFAULTS;
 	}

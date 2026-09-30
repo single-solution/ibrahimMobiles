@@ -29,6 +29,8 @@ export interface VariantInput {
 	images?: unknown;
 	attributes?: unknown;
 	attributeDisplay?: unknown;
+	/** Optional unit cost (admin-only); `null` / `""` clears it. */
+	costRupees?: unknown;
 }
 
 type VariantValidationResult = { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
@@ -90,6 +92,18 @@ export async function validateVariant(input: VariantInput, requireAll: boolean, 
 			};
 		}
 		value.quantity = quantity;
+	}
+
+	if (input.costRupees !== undefined) {
+		if (input.costRupees === null || input.costRupees === "") {
+			value.costRupees = null;
+		} else {
+			const cost = Number(input.costRupees);
+			if (!Number.isFinite(cost) || cost < 0 || cost > MAX_RUPEE_AMOUNT) {
+				return { ok: false, error: "Cost must be a non-negative number." };
+			}
+			value.costRupees = Math.round(cost);
+		}
 	}
 
 	if (input.forceOutOfStock !== undefined) {

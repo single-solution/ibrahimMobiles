@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { formatPrice, formatStoreDateTime, formatWarrantyPeriod } from "@store/shared";
 import type { AdminOrder, AdminActivityEntry } from "@/types/models";
 import { ActivityDetailGrid } from "@/components/shared/ActivityDetailGrid";
 import { formatActivityAction } from "@/lib/activityLabels";
@@ -25,6 +25,10 @@ export function OrderLineItemsSection({ order }: { order: AdminOrder }) {
 								<td className="py-2 pr-2">
 									<div className="font-semibold text-[var(--color-ink-900)]">{line.productName}</div>
 									<div className="text-xs text-[var(--color-ink-500)]">{line.variantSummary}</div>
+									{typeof line.warrantyDays === "number" ? (
+										<div className="text-[11px] text-[var(--color-ink-500)]">Warranty: {formatWarrantyPeriod(line.warrantyDays)}</div>
+									) : null}
+									{line.serials && line.serials.length > 0 ? <div className="font-mono text-[11px] text-[var(--color-ink-600)]">IMEI / S/N: {line.serials.join(", ")}</div> : null}
 								</td>
 								<td className="py-2 pl-2 text-right">{line.quantity}</td>
 								<td className="py-2 pl-2 text-right">{formatPrice(line.unitPriceRupees)}</td>
@@ -54,7 +58,7 @@ export function OrderActivityTimeline({ activity }: { activity: AdminActivityEnt
 					<li key={entry.id} className="rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] px-3 py-2 text-sm">
 						<div className="mb-1 flex items-center justify-between">
 							<span className="font-medium text-[var(--color-ink-900)]">{formatActivityAction(entry.action)}</span>
-							<span className="text-xs text-[var(--color-ink-500)]">{new Date(entry.createdAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}</span>
+							<span className="text-xs text-[var(--color-ink-500)]">{formatStoreDateTime(entry.createdAt)}</span>
 						</div>
 						{entry.actorName ? (
 							<p className="text-xs text-[var(--color-ink-600)] mb-1">

@@ -24,6 +24,7 @@ import {
 
 import { PdpScrollReset } from "./_components/PdpScrollReset";
 import { ProductChatBeacon } from "./_components/ProductChatBeacon";
+import { ProductReviews } from "./_components/ProductReviews";
 import { PageJsonLd } from "@/app/_components/seo/SiteJsonLd";
 import { PdpPageSkeleton } from "@/components/shared/PdpPageSkeleton";
 import { GradeShowcase } from "@/components/shared/GradeShowcase";
@@ -53,6 +54,7 @@ import { getSeoSettings } from "@/lib/seo/seoSettings";
 import { getIndexableListingSurfaces } from "@/lib/seo/sitemapData";
 import { resolveProductRedirect, toQueryString } from "@/lib/seo/urlRedirects";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
+import { getApprovedReviewPage } from "@/lib/reviews/reviewQueries";
 
 /**
  * Category-agnostic product detail page at `/<categorySlug>/<productSlug>`.
@@ -234,7 +236,12 @@ async function ProductDetailContent({ category, slug }: { category: string; slug
 	const storefrontProduct = product;
 	const storeName = seoSettings.seoStoreName.trim() || seoSettings.siteName;
 
-	const brand = await getBrandBySlugCached(storefrontProduct.brandSlug, storefrontProduct.categorySlug);
+	// Approved reviews only — the denormalised count gates the (cached) query.
+	const rating = storefrontProduct.ratingCount && storefrontProduct.ratingAverage ? { average: storefrontProduct.ratingAverage, count: storefrontProduct.ratingCount } : null;
+	const [brand, reviewPage] = await Promise.all([
+		getBrandBySlugCached(storefrontProduct.brandSlug, storefrontProduct.categorySlug),
+		rating ? getApprovedReviewPage(storefrontProduct.id, 1) : Promise.resolve({ reviews: [], page: 1, pageCount: 0, total: 0 }),
+	]);
 	const brandName = brand?.name ?? storefrontProduct.brandName ?? storefrontProduct.brandSlug;
 	const brandFilterHref = `${categoryHref(categoryMeta.slug)}?brand=${storefrontProduct.brandSlug}`;
 	const gradeLabels = gradeLabelsForCategory(allGrades, storefrontProduct.categorySlug);
@@ -287,6 +294,14 @@ async function ProductDetailContent({ category, slug }: { category: string; slug
 				moneybackDays: storeSettings.moneybackDays,
 				deliveryNote: storeSettings.globalDeliveryNote,
 			},
+			rating,
+			reviews: reviewPage.reviews.map((review) => ({
+				rating: review.rating,
+				title: review.title,
+				body: review.body,
+				authorName: review.reviewerName,
+				datePublished: review.createdAt,
+			})),
 		}),
 		faqPageNode(canonicalUrl, faqs),
 	];
@@ -325,6 +340,8 @@ async function ProductDetailContent({ category, slug }: { category: string; slug
 				<div className="reveal mt-5 md:mt-0">
 					<GradeShowcase product={storefrontProduct} variant="responsive" />
 				</div>
+
+				<ProductReviews productId={storefrontProduct.id} productName={productName} rating={rating} firstPage={reviewPage} />
 
 				<ProductFaqSection productName={productName} faqs={faqs} />
 

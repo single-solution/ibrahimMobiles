@@ -11,6 +11,7 @@
 import type { ClientSession, Types } from "mongoose";
 
 import {
+	computeCodConfirmationExpiresAt,
 	computeReservationExpiresAt,
 	Customer,
 	decrementOfferUsageCounts,
@@ -28,10 +29,11 @@ import {
 	type OrderStatus,
 	type StockLine,
 } from "@store/db";
-import { conflict, logger } from "@store/shared";
+import { conflict, formatCurrencyAmount, logger, UNCONFIRMED_ORDER_STATUSES } from "@store/shared";
 
 import type { PricedOrder, ResolvedItem } from "@/lib/orders/pricing";
 import { buildVariantSummary, type PlaceablePaymentMethod, type ResolvedAddressValue } from "@/lib/orders/validation";
+import { buildOrderItemSnapshot } from "@/lib/orders/itemSnapshot";
 
 /** Attempts when an order number collides (should never happen with the counter; belt and braces). */
 const MAX_ORDER_NUMBER_ATTEMPTS = 3;
@@ -55,18 +57,35 @@ export async function findOrderByIdempotencyKey(customerId: Types.ObjectId | str
 	return OrderModel.findOne({ customerId, idempotencyKey }).select("_id orderNumber totals pointsEarned pointsRedeemed").lean<ExistingOrderSummary>();
 }
 
-/** Open (unpaid) orders a customer currently holds — each one reserves stock. */
-export async function countOpenPendingPaymentOrders(customerId: Types.ObjectId | string): Promise<number> {
-	return OrderModel.countDocuments({ customerId, status: "pending-payment" });
+/**
+ * Open, not-yet-confirmed orders a customer currently holds (unpaid bank
+ * transfers / COD advances and COD orders awaiting staff confirmation) —
+ * each one reserves stock, so the storefront caps how many one account holds.
+ */
+export async function countOpenUnconfirmedOrders(customerId: Types.ObjectId | string): Promise<number> {
+	return OrderModel.countDocuments({ customerId, status: { $in: [...UNCONFIRMED_ORDER_STATUSES] } });
 }
 
-/** COD is confirmed on placement; bank transfer waits for staff to verify the transfer. */
-export function initialStatusFor(payment: PlaceablePaymentMethod): OrderStatus {
-	return payment === "cod" ? "confirmed" : "pending-payment";
+/**
+ * Starting status:
+ *   - bank transfer → `pending-payment` (staff verify the transfer);
+ *   - COD with an advance → `pending-payment` (advance by bank transfer first);
+ *   - plain COD → `awaiting-confirmation` (staff confirm by call / WhatsApp).
+ */
+export function initialStatusFor(payment: PlaceablePaymentMethod, codAdvanceRupees = 0): OrderStatus {
+	if (payment === "cod") {
+		return codAdvanceRupees > 0 ? "pending-payment" : "awaiting-confirmation";
+	}
+	return "pending-payment";
 }
 
-export function placementNoteFor(payment: PlaceablePaymentMethod): string {
-	return payment === "cod" ? "Cash on delivery order placed." : "Order placed — transfer payment and send screenshot on WhatsApp.";
+export function placementNoteFor(payment: PlaceablePaymentMethod, codAdvanceRupees = 0): string {
+	if (payment === "cod") {
+		return codAdvanceRupees > 0
+			? `Cash on delivery order placed — pay the ${formatCurrencyAmount(codAdvanceRupees)} advance by bank transfer to confirm it; the rest is paid in cash on delivery.`
+			: "Cash on delivery order placed — we'll call or WhatsApp you to confirm it.";
+	}
+	return "Order placed — transfer payment and send screenshot on WhatsApp.";
 }
 
 export interface PlaceOrderInput {
@@ -78,6 +97,12 @@ export interface PlaceOrderInput {
 	address?: ResolvedAddressValue;
 	pricing: PricedOrder;
 	idempotencyKey: string;
+	/** `categorySlug:gradeSlug` → grade label, for the order-line snapshot. */
+	gradeLabels?: ReadonlyMap<string, string>;
+	/** COD advance due by bank transfer before dispatch (0 / undefined = none). */
+	codAdvanceRupees?: number;
+	/** Admin `codConfirmationHours` — deadline for staff to confirm a COD order. */
+	codConfirmationHours: number;
 }
 
 interface PlacementProgress {
@@ -100,8 +125,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<OrderDoc> {
 	}));
 	const reservedOfferIds = input.pricing.appliedOfferIds;
 	const { pointsRedeemed } = input.pricing;
-	const initialStatus = initialStatusFor(input.payment);
-	const placementNote = placementNoteFor(input.payment);
+	const codAdvanceRupees = input.payment === "cod" ? Math.max(0, Math.floor(input.codAdvanceRupees ?? 0)) : 0;
+	const initialStatus = initialStatusFor(input.payment, codAdvanceRupees);
+	const placementNote = placementNoteFor(input.payment, codAdvanceRupees);
 
 	const attempt = async (session: ClientSession | undefined): Promise<OrderDoc> => {
 		const completed: PlacementProgress = { stockReserved: false, offerUsageReserved: false, pointsDebited: false };
@@ -148,6 +174,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<OrderDoc> {
 
 			const placedAt = new Date();
 			const { totals } = input.pricing;
+			const reservationExpiresAt =
+				initialStatus === "pending-payment" ? computeReservationExpiresAt(placedAt) : computeCodConfirmationExpiresAt(placedAt, input.codConfirmationHours);
 			const [order] = await OrderModel.create(
 				[
 					{
@@ -162,6 +190,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<OrderDoc> {
 							variantSummary: buildVariantSummary(line.variant),
 							unitPriceRupees: line.variant.priceRupees,
 							quantity: line.quantity,
+							...buildOrderItemSnapshot(line, input.gradeLabels),
 							...(line.appliedOfferId
 								? {
 										appliedOfferId: line.appliedOfferId,
@@ -185,7 +214,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<OrderDoc> {
 						pointsRedeemed,
 						inventoryReserved: true,
 						...(reservedOfferIds.length > 0 ? { offerUsageIds: reservedOfferIds } : {}),
-						...(initialStatus === "pending-payment" ? { reservationExpiresAt: computeReservationExpiresAt(placedAt) } : {}),
+						...(reservationExpiresAt ? { reservationExpiresAt } : {}),
+						...(codAdvanceRupees > 0 ? { codAdvanceRupees } : {}),
 						idempotencyKey: input.idempotencyKey,
 						placedAt,
 					},

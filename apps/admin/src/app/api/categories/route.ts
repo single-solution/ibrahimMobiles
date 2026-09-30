@@ -46,6 +46,7 @@ interface CategoryCreateInput {
 	slug?: unknown;
 	icon?: unknown;
 	isActive?: unknown;
+	requiresSerial?: unknown;
 	sortOrder?: unknown;
 	content?: unknown;
 	seo?: unknown;
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
 			description: content.summary || descriptionResult,
 			icon,
 			isActive: body.isActive !== false,
+			...(typeof body.requiresSerial === "boolean" ? { requiresSerial: body.requiresSerial } : {}),
 			sortOrder: nextSortOrder,
 			content,
 		};

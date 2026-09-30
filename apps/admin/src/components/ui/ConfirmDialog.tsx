@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle } from "lucide-react";
 import { classNames } from "@store/shared";
-import { Button, useIsHydrated } from "@store/ui";
+import { Button, useFocusTrap, useIsHydrated } from "@store/ui";
 import { useOverlayPresence } from "@/components/ui/useOverlayPresence";
 
 interface ConfirmDialogProps {
@@ -21,6 +21,13 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ isOpen, title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", tone = "default", onConfirm, onCancel }: ConfirmDialogProps) {
 	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
+	const panelRef = useRef<HTMLDivElement>(null);
+	const cancelRef = useRef<HTMLButtonElement>(null);
+	const confirmRef = useRef<HTMLButtonElement>(null);
+	const titleId = useId();
+	const messageId = useId();
+	// Destructive confirms start on Cancel so a stray Enter can't delete anything.
+	useFocusTrap(panelRef, isOpen && isMounted && isHydrated, { initialFocusRef: tone === "danger" ? cancelRef : confirmRef });
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -40,7 +47,7 @@ export function ConfirmDialog({ isOpen, title, message, confirmLabel = "Confirm"
 	}
 
 	const dialogElement = (
-		<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
+		<div role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
 			<button
 				type="button"
 				aria-label="Close"
@@ -50,8 +57,10 @@ export function ConfirmDialog({ isOpen, title, message, confirmLabel = "Confirm"
 			{/* Concentric: inner buttons --radius-md (8) + p-4/p-5 (16/20)
           → outer 24/28 ≈ --radius-2xl (24). */}
 			<div
+				ref={panelRef}
+				tabIndex={-1}
 				className={classNames(
-					"relative w-full max-w-md rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-lg)] md:p-5",
+					"relative w-full max-w-md outline-none rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-lg)] md:p-5",
 					isClosing ? "animate-dialog-out" : "animate-dialog-in",
 				)}
 			>
@@ -62,15 +71,19 @@ export function ConfirmDialog({ isOpen, title, message, confirmLabel = "Confirm"
 						</span>
 					)}
 					<div className="flex-1">
-						<h2 className="text-[14px] font-semibold leading-snug text-[var(--color-ink-900)] md:text-[15px]">{title}</h2>
-						<div className="mt-1 text-[13px] text-[var(--color-ink-600)] md:text-sm">{message}</div>
+						<h2 id={titleId} className="text-[14px] font-semibold leading-snug text-[var(--color-ink-900)] md:text-[15px]">
+							{title}
+						</h2>
+						<div id={messageId} className="mt-1 text-[13px] text-[var(--color-ink-600)] md:text-sm">
+							{message}
+						</div>
 					</div>
 				</div>
 				<div className="mt-4 flex items-center justify-end gap-2 md:mt-5">
-					<Button variant="outline" size="md" onClick={onCancel}>
+					<Button ref={cancelRef} variant="outline" size="md" onClick={onCancel}>
 						{cancelLabel}
 					</Button>
-					<Button variant={tone === "danger" ? "danger" : "primary"} size="md" onClick={onConfirm}>
+					<Button ref={confirmRef} variant={tone === "danger" ? "danger" : "primary"} size="md" onClick={onConfirm}>
 						{confirmLabel}
 					</Button>
 				</div>

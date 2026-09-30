@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStoreSettings } from "@store/db";
-import { classNames, formatPrice, LOYALTY_PROGRAM_NAME, STORE_LOCALE } from "@store/shared";
-import { ChevronRight, LayoutDashboard, MapPin, Package, ShieldCheck, Sparkles, Truck, User } from "lucide-react";
+import { classNames, formatPrice, formatStoreDate, formatStoreNumber, LOYALTY_PROGRAM_NAME } from "@store/shared";
+import { ChevronRight, Hourglass, LayoutDashboard, MapPin, Package, ShieldCheck, Sparkles, Truck, User } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 
 import { auth } from "@/lib/auth";
 import { getAccountOverview } from "@/lib/core/account";
+import { getAccountLoyaltyHistory, type LoyaltyHistoryPage } from "@/lib/core/accountLoyalty";
 
 import { SignOutButton } from "@/app/account/_components/SignOutButton";
 import { OrderHistory } from "@/app/account/_components/OrderHistory";
+import { AccountDataCard } from "@/app/account/_components/AccountDataCard";
+import { LoyaltyHistory } from "@/app/account/_components/LoyaltyHistory";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 
 export const metadata: Metadata = {
@@ -30,9 +33,10 @@ export default async function AccountPage() {
 		redirect("/account/sign-out");
 	}
 
-	const [overview] = await Promise.all([
+	const [overview, , loyaltyHistory] = await Promise.all([
 		getAccountOverview(session.user.customerId),
 		getStoreSettings(), // Prefetch to warm cache
+		getAccountLoyaltyHistory(session.user.customerId),
 	]);
 	if (!overview) {
 		// Customer record was deleted under a still-valid session — sign them out
@@ -62,9 +66,19 @@ export default async function AccountPage() {
 				</div>
 
 				<aside className="reveal-stagger space-y-4 md:sticky md:top-[calc(var(--desktop-header-h)+24px)] md:self-start">
-					<div className="reveal">{overview.loyalty ? <LoyaltyCard loyalty={overview.loyalty} /> : <NotALoyaltyMember />}</div>
+					<div className="reveal">
+						{overview.loyalty ? <LoyaltyCard loyalty={overview.loyalty} expiry={loyaltyHistory?.expiryMonths ? loyaltyHistory.expiry : null} /> : <NotALoyaltyMember />}
+					</div>
+					{overview.loyalty && loyaltyHistory && (
+						<div className="reveal">
+							<LoyaltyHistory initial={loyaltyHistory} />
+						</div>
+					)}
 					<div className="reveal">
 						<ProfileCard customer={overview.customer} />
+					</div>
+					<div className="reveal">
+						<AccountDataCard />
 					</div>
 				</aside>
 			</div>
@@ -93,7 +107,7 @@ function AccountHeader({ name, joinedAt }: { name: string; joinedAt: string }) {
 	);
 }
 
-function LoyaltyCard({ loyalty }: { loyalty: { balance: number; lifetimeEarned: number; pendingFromShipping: number } }) {
+function LoyaltyCard({ loyalty, expiry }: { loyalty: { balance: number; lifetimeEarned: number; pendingFromShipping: number }; expiry: LoyaltyHistoryPage["expiry"] }) {
 	const { balance, lifetimeEarned, pendingFromShipping } = loyalty;
 	return (
 		<div className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-accent-200)] bg-gradient-to-br from-[var(--color-accent-100)] via-[var(--color-accent-50)] to-[var(--color-canvas)] shadow-[var(--shadow-sm)]">
@@ -105,21 +119,30 @@ function LoyaltyCard({ loyalty }: { loyalty: { balance: number; lifetimeEarned: 
 					<p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-800)]">{LOYALTY_PROGRAM_NAME}</p>
 				</div>
 				<div>
-					<p className="font-headline text-[36px] font-semibold leading-[1] tracking-tight text-[var(--color-ink-900)] md:text-[44px]">{balance.toLocaleString(STORE_LOCALE)}</p>
+					<p className="font-headline text-[36px] font-semibold leading-[1] tracking-tight text-[var(--color-ink-900)] md:text-[44px]">{formatStoreNumber(balance)}</p>
 					<p className="mt-1 text-[12px] font-medium text-[var(--color-accent-800)]">
 						{LOYALTY_PROGRAM_NAME.toLowerCase()} available · worth <span className="font-semibold text-[var(--color-ink-900)]">{formatPrice(balance)}</span> off
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[var(--color-ink-700)]">
 					<span>
-						<span className="font-semibold text-[var(--color-ink-900)]">{lifetimeEarned.toLocaleString(STORE_LOCALE)}</span> lifetime
+						<span className="font-semibold text-[var(--color-ink-900)]">{formatStoreNumber(lifetimeEarned)}</span> lifetime
 					</span>
 					{pendingFromShipping > 0 && (
 						<span>
-							<span className="font-semibold text-[var(--color-ink-900)]">{pendingFromShipping.toLocaleString(STORE_LOCALE)}</span> pending
+							<span className="font-semibold text-[var(--color-ink-900)]">{formatStoreNumber(pendingFromShipping)}</span> pending
 						</span>
 					)}
 				</div>
+				{expiry && (
+					<p className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--color-warn-800)]">
+						<Hourglass size={12} className="shrink-0" />
+						<span>
+							{formatStoreNumber(expiry.points)} {expiry.points === 1 ? "point expires" : "points expire"} on{" "}
+							{formatStoreDate(expiry.expiresAt, { day: "numeric", month: "short", year: "numeric" })}
+						</span>
+					</p>
+				)}
 			</div>
 		</div>
 	);

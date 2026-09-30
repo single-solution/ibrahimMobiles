@@ -12,7 +12,7 @@
  * - Bad attempts are rate-limited and the row is invalidated after 5 wrong tries.
  */
 
-import { OtpCode, connectDB, getStoreSettings } from "@store/db";
+import { OPS_COUNTERS, OtpCode, connectDB, getStoreSettings, incrementOpsCounter } from "@store/db";
 import {
 	checkRateLimit,
 	hashOtpCode,
@@ -185,10 +185,13 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 		});
 	} catch (error) {
 		logger.error({ error, phoneMasked: maskPhone(fingerprint) }, "OTP delivery failed");
+		// Daily counter for the health digest's OTP failure-rate alert.
+		void incrementOpsCounter(OPS_COUNTERS.otpFailed);
 		await OtpCode.deleteOne({ _id: otpDoc._id });
 		return { ok: false, error: "delivery-failed" };
 	}
 
+	void incrementOpsCounter(OPS_COUNTERS.otpSent);
 	return {
 		ok: true,
 		reused: false,

@@ -2,32 +2,54 @@ import { after } from "next/server";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { hasPermission } from "@/lib/permissions";
-import { badRequest, canTransitionOrderStatus, conflict, FIELD_LIMITS, forbidden, isValidId, noContent, notFound, ok, parseBody } from "@store/shared";
+import {
+	badRequest,
+	coerceStoredImage,
+	conflict,
+	FIELD_LIMITS,
+	forbidden,
+	isUnconfirmedOrderStatus,
+	isValidId,
+	noContent,
+	notFound,
+	ok,
+	parseBody,
+	parseCourierList,
+	resolveWarrantyDays,
+	TRACKING_NUMBER_MAX_CHARS,
+	UNCONFIRMED_ORDER_STATUSES,
+	validateLineSerials,
+} from "@store/shared";
 import {
 	applyOrderDeletionSideEffects,
 	applyOrderTransition,
 	claimOrderStatusTransition,
 	connectDB,
+	dispatchStockAlertsForReleasedStock,
 	fireOrderEventNotifications,
 	getStoreSettings,
 	handleMongoError,
 	Order,
+	ORDER_RETURN_REASONS,
 	ORDER_STATUSES,
 	Product,
 	releaseStock,
 	reserveStock,
 	type DeliveryMethod,
 	type OrderStatus,
+	type OrderReturnReason,
 	type PaymentMethod,
 } from "@store/db";
 
 import { bustAdminCaches, STOREFRONT_TAGS, bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toOrderResponse, type OrderLean } from "@/lib/serializers/order";
+import { loadOrderCustomerRisk } from "@/lib/orders/orderCustomerRisk";
+import { linesMissingSerials, loadSerialRequiredItemIds } from "@/lib/orders/serialRequirements";
+import { validateAdminStatusChange } from "@/lib/orders/statusChange";
 import { computeCodSurchargeRupees, computeCourierShippingRupees, pointsEarnedFor, pointsToRupees, type StoreSettings } from "@store/shared";
 
 const ALLOWED_STATUSES = new Set<string>(ORDER_STATUSES);
-const FULFILLMENT_PATH: OrderStatus[] = ["pending-payment", "confirmed", "packed", "dispatched", "delivered"];
 
 interface StockDeltaLine {
 	productId: string;
@@ -107,6 +129,13 @@ interface RouteContext {
 	params: Promise<{ id: string }>;
 }
 
+/** Admin order DTO + which lines need an IMEI/serial before dispatch. */
+async function toOrderResponseWithSerialFlags(doc: OrderLean) {
+	const order = toOrderResponse(doc);
+	const required = await loadSerialRequiredItemIds(doc.items ?? []).catch(() => new Set<string>());
+	return { ...order, items: order.items.map((line) => ({ ...line, requiresSerial: required.has(line.id) })) };
+}
+
 export async function GET(_request: Request, { params }: RouteContext) {
 	const { response } = await requireSession("order_view");
 	if (response) {
@@ -124,8 +153,10 @@ export async function GET(_request: Request, { params }: RouteContext) {
 		return notFound("Order not found");
 	}
 
-	const order = toOrderResponse(doc);
-	if (doc.payment === "bank-transfer" && doc.status === "pending-payment") {
+	const [serialized, customerRisk] = await Promise.all([toOrderResponseWithSerialFlags(doc), loadOrderCustomerRisk(doc.customerId)]);
+	const order = { ...serialized, customerRisk };
+	// Bank details for a transfer still to verify — the full amount, or a COD advance.
+	if ((doc.payment === "bank-transfer" || (doc.payment === "cod" && (doc.codAdvanceRupees ?? 0) > 0)) && doc.status === "pending-payment") {
 		const store = await getStoreSettings();
 		return ok({
 			...order,
@@ -147,6 +178,12 @@ interface OrderUpdateInput {
 	dispatchVideoUrl?: unknown;
 	estimatedDeliveryAt?: unknown;
 	timelineNote?: unknown;
+	/** Required when marking `returned`: `rto` (never delivered) or `customer-return`. */
+	returnReason?: unknown;
+	courier?: unknown;
+	trackingNumber?: unknown;
+	/** IMEI / serial per unit, keyed by order line id. */
+	itemSerials?: unknown;
 	items?: { productId: string; variantId: string; productName: string; variantSummary: string; unitPriceRupees: number; quantity: number }[];
 	address?: { recipientName: string; phoneNumber: string; city: string; area?: string; street?: string; postalCode?: string };
 	payment?: unknown;
@@ -176,13 +213,8 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			return notFound("Order not found");
 		}
 
-		const HAPPY_PATH = FULFILLMENT_PATH;
-		const DISPATCHED_INDEX = 3;
-
-		const currentStatusIndex = HAPPY_PATH.indexOf(order.status);
-
 		const isAttemptingEdit = Boolean(body.items || body.address || body.payment || body.delivery);
-		if (isAttemptingEdit && order.status !== "pending-payment") {
+		if (isAttemptingEdit && !isUnconfirmedOrderStatus(order.status)) {
 			return badRequest("Order details cannot be edited once confirmed.");
 		}
 
@@ -193,47 +225,54 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		let paymentOrDeliveryChanged = false;
 		let nextStatus: OrderStatus | null = null;
 
+		// IMEI / serial edits apply first so the same request can add the last
+		// serial and mark the order dispatched.
+		if (Array.isArray(body.itemSerials)) {
+			if (order.status === "cancelled" || order.status === "refunded") {
+				return badRequest("IMEI / serial numbers can't be changed on a closed order.");
+			}
+			const seenSerials = new Set<string>();
+			for (const entry of body.itemSerials as Array<{ itemId?: unknown; serials?: unknown }>) {
+				const itemId = typeof entry?.itemId === "string" ? entry.itemId : "";
+				const line = order.items.find((item) => String(item._id) === itemId);
+				if (!line) {
+					return badRequest("IMEI / serial entry refers to an unknown order line.");
+				}
+				const rawSerials = Array.isArray(entry.serials) ? entry.serials.filter((value): value is string => typeof value === "string") : [];
+				const validated = validateLineSerials(rawSerials, line.quantity);
+				if (!validated.ok) {
+					return badRequest(`${line.productName}: ${validated.error}`);
+				}
+				for (const serial of validated.serials) {
+					if (seenSerials.has(serial)) {
+						return badRequest(`${serial} is entered on more than one line.`);
+					}
+					seenSerials.add(serial);
+				}
+				line.serials = validated.serials.length > 0 ? validated.serials : undefined;
+			}
+			order.markModified("items");
+			detailParts.push("IMEI / serials updated");
+		}
 		if (typeof body.status === "string") {
 			if (!ALLOWED_STATUSES.has(body.status)) {
 				return badRequest(`Status must be one of: ${ORDER_STATUSES.join(", ")}`);
 			}
 			const candidate = body.status as OrderStatus;
-
-			if (FULFILLMENT_PATH.includes(candidate)) {
-				const newStatusIndex = FULFILLMENT_PATH.indexOf(candidate);
-				if (currentStatusIndex === -1) {
-					return badRequest("A closed order cannot re-enter the fulfillment path.");
-				}
-				if (newStatusIndex > currentStatusIndex + 1) {
-					return badRequest("Fulfillment status can only move forward one step at a time.");
-				}
+			const check = validateAdminStatusChange(order, candidate, {
+				permissions: { canCancel: hasPermission(actor, "order_cancel"), canRefund: hasPermission(actor, "order_refund") },
+				dispatchVideoUrl: typeof body.dispatchVideoUrl === "string" ? body.dispatchVideoUrl : undefined,
+				returnReason:
+					typeof body.returnReason === "string" && (ORDER_RETURN_REASONS as readonly string[]).includes(body.returnReason) ? (body.returnReason as OrderReturnReason) : null,
+				missingSerialLines: candidate === "dispatched" && order.status !== candidate ? linesMissingSerials(order.items, await loadSerialRequiredItemIds(order.items)) : undefined,
+			});
+			if (check.outcome === "reject") {
+				return check.kind === "forbidden" ? forbidden(check.reason) : badRequest(check.reason);
 			}
-
-			if (candidate === "returned" && order.status !== "delivered") {
-				return badRequest("Only delivered orders can be marked returned.");
-			}
-
-			const newStatusIndex = HAPPY_PATH.indexOf(candidate);
-			if (currentStatusIndex >= DISPATCHED_INDEX && newStatusIndex !== -1 && newStatusIndex < currentStatusIndex) {
-				return badRequest("Status cannot be moved backward once dispatched.");
-			}
-
-			if (candidate === "packed") {
-				const video = typeof body.dispatchVideoUrl === "string" ? body.dispatchVideoUrl.trim() : order.dispatchVideoUrl;
-				if (!video) {
-					return badRequest("Dispatch video URL is required when order is packed.");
-				}
-			}
-
-			if (order.status !== candidate) {
-				if (!canTransitionOrderStatus(order.status, candidate)) {
-					return badRequest(`An order can't move from ${order.status} to ${candidate}.`);
-				}
-				if (candidate === "cancelled" && !hasPermission(actor, "order_cancel")) {
-					return forbidden("You do not have permission to cancel orders.");
-				}
-				if (candidate === "refunded" && !hasPermission(actor, "order_refund")) {
-					return forbidden("You do not have permission to refund orders.");
+			if (check.outcome === "apply") {
+				if (check.returnReason) {
+					order.returnReason = check.returnReason;
+					detailParts.push(`Return reason → ${check.returnReason === "rto" ? "return to origin" : "customer return"}`);
 				}
 				nextStatus = candidate;
 				detailParts.push(`Status → ${previousStatus} to ${candidate}`);
@@ -242,6 +281,21 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		if (typeof body.trackingNote === "string") {
 			order.trackingNote = body.trackingNote.trim().slice(0, FIELD_LIMITS.operatorNote);
 			detailParts.push("Tracking note updated");
+		}
+		if (typeof body.courier === "string") {
+			const courierSlug = body.courier.trim();
+			if (courierSlug) {
+				const { couriersJson } = await getStoreSettings();
+				if (!parseCourierList(couriersJson).some((courier) => courier.slug === courierSlug)) {
+					return badRequest("Choose a courier from Settings → Delivery.");
+				}
+			}
+			order.courier = courierSlug || undefined;
+			detailParts.push(courierSlug ? `Courier → ${courierSlug}` : "Courier cleared");
+		}
+		if (typeof body.trackingNumber === "string") {
+			order.trackingNumber = body.trackingNumber.trim().slice(0, TRACKING_NUMBER_MAX_CHARS) || undefined;
+			detailParts.push("Tracking number updated");
 		}
 		const DISPATCH_VIDEO_URL_MAX = 1000;
 		if (typeof body.dispatchVideoUrl === "string") {
@@ -263,8 +317,16 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			const productDocs =
 				productIds.length > 0
 					? await Product.find({ _id: { $in: productIds } })
-							.select({ variants: 1 })
-							.lean<Array<{ _id: { toString(): string }; variants?: Array<{ _id: { toString(): string } }> }>>()
+							.select({ variants: 1, slug: 1, categorySlug: 1, images: { $slice: 1 } })
+							.lean<
+								Array<{
+									_id: { toString(): string };
+									slug?: string;
+									categorySlug?: string;
+									images?: unknown[];
+									variants?: Array<{ _id: { toString(): string }; gradeSlug?: string; warrantyDays?: number }>;
+								}>
+							>()
 					: [];
 			const productById = new Map(productDocs.map((product) => [product._id.toString(), product]));
 
@@ -296,6 +358,30 @@ export async function PUT(request: Request, { params }: RouteContext) {
 					});
 				}
 
+				// Keep the placement snapshot (warranty, grade, image, link) when the
+				// line is unchanged; re-snapshot from the catalog for swapped lines.
+				const previousLine = order.items.find((line) => String(line.variantId) === item.variantId);
+				const catalogVariant = productDoc?.variants?.find((variant) => variant._id.toString() === item.variantId);
+				const snapshot = previousLine
+					? {
+							warrantyDays: previousLine.warrantyDays,
+							gradeSlug: previousLine.gradeSlug,
+							gradeLabel: previousLine.gradeLabel,
+							imageUrl: previousLine.imageUrl,
+							productSlug: previousLine.productSlug,
+							categorySlug: previousLine.categorySlug,
+							serials: previousLine.serials?.slice(0, quantity),
+						}
+					: catalogVariant && productDoc
+						? {
+								warrantyDays: resolveWarrantyDays(catalogVariant),
+								gradeSlug: catalogVariant.gradeSlug,
+								imageUrl: coerceStoredImage(productDoc.images?.[0])?.variants.thumb,
+								productSlug: productDoc.slug,
+								categorySlug: productDoc.categorySlug,
+							}
+						: {};
+
 				newItems.push({
 					productId: item.productId,
 					variantId: item.variantId,
@@ -303,6 +389,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 					variantSummary: String(item.variantSummary ?? "").slice(0, 200),
 					unitPriceRupees,
 					quantity,
+					...snapshot,
 				});
 			}
 
@@ -325,7 +412,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 				// confirm already moved the inventory and our delta would be wrong.
 				const loadedUpdatedAt = order.get("updatedAt") as Date | undefined;
 				const guarded = await Order.updateOne(
-					{ _id: order._id, status: "pending-payment", inventoryReserved: true, ...(loadedUpdatedAt ? { updatedAt: loadedUpdatedAt } : {}) },
+					{ _id: order._id, status: { $in: [...UNCONFIRMED_ORDER_STATUSES] }, inventoryReserved: true, ...(loadedUpdatedAt ? { updatedAt: loadedUpdatedAt } : {}) },
 					{ $set: { items: newItems } },
 				);
 				if (guarded.matchedCount === 0) {
@@ -336,6 +423,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 				}
 				if (toRelease.length > 0) {
 					await releaseStock(toRelease);
+					after(() => dispatchStockAlertsForReleasedStock(toRelease));
 				}
 			}
 
@@ -427,12 +515,15 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		// Best-effort — failures are logged but do not roll back the status update,
 		// because the human admin is the source of truth for order state.
 		if (nextStatus) {
-			await applyOrderTransition({
+			const { releasedStock } = await applyOrderTransition({
 				order,
 				previousStatus,
 				nextStatus,
 				actor,
 			});
+			if (releasedStock.length > 0) {
+				after(() => dispatchStockAlertsForReleasedStock(releasedStock));
+			}
 			const notifyEvent = nextStatus === "cancelled" ? "cancelled" : "status_changed";
 			after(() =>
 				fireOrderEventNotifications({
@@ -463,7 +554,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			bustAdminOnlyCaches();
 		}
 
-		return ok(toOrderResponse(order.toObject() as unknown as OrderLean));
+		return ok(await toOrderResponseWithSerialFlags(order.toObject() as unknown as OrderLean));
 	} catch (error) {
 		return handleMongoError(error);
 	}
@@ -505,7 +596,10 @@ export async function DELETE(request: Request, { params }: RouteContext) {
 		// Anything else runs the idempotent cancel side effects first so reserved
 		// stock isn't leaked.
 		const isSettled = previousStatus === "delivered" || previousStatus === "returned" || previousStatus === "cancelled" || previousStatus === "refunded";
-		await applyOrderDeletionSideEffects({ order, actor });
+		const { releasedStock } = await applyOrderDeletionSideEffects({ order, actor });
+		if (releasedStock.length > 0) {
+			after(() => dispatchStockAlertsForReleasedStock(releasedStock));
+		}
 
 		await order.deleteOne();
 

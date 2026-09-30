@@ -647,6 +647,18 @@ html {
 	}
 }
 
+/* Cookie-consent banner: fixed (no layout shift), clears the mobile tab bar
+   (visible below `md`) and the home-indicator safe area. */
+.consent-banner {
+	bottom: calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+@media (min-width: 48rem) {
+	.consent-banner {
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+	}
+}
+
 /* Short / form-only pages: center their content, but enforce a minimum height
    that ensures the footer is pushed partially below the viewport edge. This
    provides a visual hint that there is more content to scroll to, rather than

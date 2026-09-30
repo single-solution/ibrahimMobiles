@@ -14,7 +14,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { getInitials } from "@/lib/initials";
 import { formatActivityAction } from "@/lib/activityLabels";
 import { ROLE_DESCRIPTIONS, ROLE_LABEL, ROLE_OPTIONS, ROLE_TAGLINE, ROLE_TONE, rolePermissionCount } from "@/lib/roleCatalog";
-import { FIELD_LIMITS, classNames, formatTimeAgo, scheduleStateUpdate, STORE_PHONE_EXAMPLE } from "@store/shared";
+import { FIELD_LIMITS, classNames, formatTimeAgo, scheduleStateUpdate, STORE_PHONE_EXAMPLE, NEW_PASSWORD_MIN_CHARS } from "@store/shared";
 import type { AdminActivityEntry, AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 
@@ -24,7 +24,7 @@ import { ActivityTab, OverviewTab, RoleSummaryCard } from "./teamMemberDetailTab
 
 const EMAIL_MAX_CHARS = 320;
 const PASSWORD_MAX_CHARS = 128;
-const PASSWORD_MIN_CHARS = 8;
+const PASSWORD_MIN_CHARS = NEW_PASSWORD_MIN_CHARS;
 const NAME_MAX_CHARS = FIELD_LIMITS.shortText;
 const RECENT_ACTIVITY_LIMIT = 30;
 
@@ -471,7 +471,7 @@ export function TeamMemberDetailPanel({
 											onChange={(event) => setPassword(event.target.value)}
 											minLength={PASSWORD_MIN_CHARS}
 											maxLength={PASSWORD_MAX_CHARS}
-											placeholder="At least 8 characters"
+											placeholder={`At least ${PASSWORD_MIN_CHARS} characters`}
 											autoComplete="new-password"
 											hint="Must be 8+ chars with at least one letter and one number."
 										/>

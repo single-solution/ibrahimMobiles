@@ -2,7 +2,14 @@
 
 import { useMemo } from "react";
 import { Trash2, GripVertical } from "lucide-react";
-import { classNames, formatWarrantyPeriod, filterAttributesForProduct, mergeProductPoolIntoAttributeOptions, type ProductAttributeConfig } from "@store/shared";
+import {
+	classNames,
+	formatWarrantyPeriod,
+	filterAttributesForProduct,
+	mergeProductPoolIntoAttributeOptions,
+	STORE_CURRENCY_SYMBOL,
+	type ProductAttributeConfig,
+} from "@store/shared";
 import { coloredPillStyle, compareAlphabetically, formatAttributeOptionLabel, sortAttributeOptions } from "@store/shared";
 
 import type { AdminAttribute, AdminGrade } from "@/types/models";
@@ -164,7 +171,7 @@ export function VariantCard({
 			{!embedded && (
 				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 					<NumberField
-						label="Price (Rs)"
+						label={`Price (${STORE_CURRENCY_SYMBOL})`}
 						value={variant.priceRupees}
 						min={0}
 						onChange={(value) => onChange({ ...variant, priceRupees: value })}
@@ -172,6 +179,7 @@ export function VariantCard({
 					/>
 					<NumberField label="Quantity" value={variant.quantity} min={0} onChange={(value) => onChange({ ...variant, quantity: value })} error={fieldError("quantity")} />
 					<WarrantyDaysField value={variant.warrantyDays} onChange={(value) => onChange({ ...variant, warrantyDays: value })} error={fieldError("warrantyDays")} />
+					<CostField value={variant.costRupees ?? null} onChange={(value) => onChange({ ...variant, costRupees: value })} error={fieldError("costRupees")} />
 				</div>
 			)}
 		</article>
@@ -195,7 +203,7 @@ export function VariantDetailFooter({ variant, errorPathPrefix, errorByPath, onC
 		<footer className="shrink-0 border-t border-[var(--color-ink-100)] bg-[var(--color-canvas)] px-3 py-2.5">
 			<div className="flex flex-wrap items-end gap-2 sm:gap-3">
 				<NumberField
-					label="Price (Rs)"
+					label={`Price (${STORE_CURRENCY_SYMBOL})`}
 					value={variant.priceRupees}
 					min={0}
 					compact
@@ -204,6 +212,7 @@ export function VariantDetailFooter({ variant, errorPathPrefix, errorByPath, onC
 				/>
 				<NumberField label="Quantity" value={variant.quantity} min={0} compact onChange={(value) => onChange({ ...variant, quantity: value })} error={fieldError("quantity")} />
 				<WarrantyDaysField value={variant.warrantyDays} compact onChange={(value) => onChange({ ...variant, warrantyDays: value })} error={fieldError("warrantyDays")} />
+				<CostField value={variant.costRupees ?? null} compact onChange={(value) => onChange({ ...variant, costRupees: value })} error={fieldError("costRupees")} />
 				<button
 					type="button"
 					onClick={onRemove}
@@ -388,6 +397,48 @@ function WarrantyDaysField({ value, onChange, error, compact = false }: { value:
 				/>
 				<span className={summaryClass}>{summary}</span>
 			</div>
+			<FieldError message={error} />
+		</label>
+	);
+}
+
+/**
+ * Optional unit cost (what the store paid) — admin-only, feeds the gross-margin
+ * report. Blank = unknown (cleared on save).
+ */
+function CostField({ value, onChange, error, compact = false }: { value: number | null; onChange: (value: number | null) => void; error?: string; compact?: boolean }) {
+	return (
+		<label
+			className={classNames("flex flex-col gap-0.5", compact ? "min-w-[5.5rem] flex-1 sm:max-w-[7rem]" : "gap-1")}
+			title="Your cost per unit — used for margin reports only, never shown to customers."
+		>
+			<span
+				className={
+					compact
+						? "text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-ink-500)]"
+						: "text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]"
+				}
+			>
+				Cost ({STORE_CURRENCY_SYMBOL})
+			</span>
+			<input
+				type="number"
+				value={value ?? ""}
+				min={0}
+				placeholder="Optional"
+				onChange={(event) => {
+					if (event.target.value === "") {
+						onChange(null);
+						return;
+					}
+					const parsed = event.target.valueAsNumber;
+					onChange(Number.isFinite(parsed) ? parsed : null);
+				}}
+				className={classNames(
+					"rounded-[var(--radius-md)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] focus:border-[var(--color-accent-500)] focus:outline-none",
+					compact ? "h-8 px-2 text-xs" : "w-full px-3 py-1.5 text-[14px]",
+				)}
+			/>
 			<FieldError message={error} />
 		</label>
 	);

@@ -10,16 +10,31 @@ import { PhoneOtp } from "@/app/account/_components/PhoneOtp";
 import { Card } from "@/components/ui/Card";
 import { ChoiceTile, Field, PanelHeader } from "@/app/checkout/_components/CheckoutPrimitives";
 import { useStoreSettings } from "@store/ui";
+import { useCart } from "@/lib/cart/useCart";
+import { buildWhatsAppOrderMessage } from "@/lib/cart/whatsAppOrderMessage";
 
 export type DeliveryMethod = "pickup" | "delivery";
 export type { PaymentMethodId };
 
 export interface AddressFormState {
 	street: string;
+	/** Optional neighbourhood / sector. */
+	area: string;
 	/** Required for courier delivery. */
 	city: string;
 	/** Optional. */
 	postalCode: string;
+	/** Optional — someone else receiving the parcel. Blank = the account phone. */
+	recipientPhone: string;
+}
+
+/** A saved address the customer can pick at checkout. */
+export interface SavedAddressOption {
+	id: string;
+	label?: string;
+	street?: string;
+	area?: string;
+	city: string;
 }
 
 export function EmptyCartState() {
@@ -63,6 +78,9 @@ export function CheckoutHeader() {
 
 export function CheckoutSignInPanel() {
 	const router = useRouter();
+	const cart = useCart();
+	const { siteName } = useStoreSettings();
+	const whatsAppOrderMessage = cart.items.length > 0 ? buildWhatsAppOrderMessage(cart.items, siteName) : undefined;
 
 	return (
 		<Card className="p-5 md:p-6">
@@ -71,7 +89,7 @@ export function CheckoutSignInPanel() {
 				We use your WhatsApp number for order updates, dispatch videos, and to keep your order history in one account.
 			</p>
 			<div className="mt-5">
-				<PhoneOtp phoneSubmitLabel="Send OTP" codeSubmitLabel="Verify and continue" onVerified={() => router.refresh()} />
+				<PhoneOtp phoneSubmitLabel="Send OTP" codeSubmitLabel="Verify and continue" onVerified={() => router.refresh()} whatsAppOrderMessage={whatsAppOrderMessage} />
 			</div>
 		</Card>
 	);
@@ -82,9 +100,11 @@ export interface ContactPanelProps {
 	phoneNumber: string;
 	onFullName: (value: string) => void;
 	isPlacing?: boolean;
+	fullNameError?: string | null;
+	fullNameRef?: React.Ref<HTMLInputElement>;
 }
 
-export function ContactPanel({ fullName, phoneNumber, onFullName, isPlacing }: ContactPanelProps) {
+export function ContactPanel({ fullName, phoneNumber, onFullName, isPlacing, fullNameError, fullNameRef }: ContactPanelProps) {
 	return (
 		<Card className="p-4 md:p-5">
 			<PanelHeader icon={<User size={14} />} eyebrow="01 · Contact" title="Who is this order for?" />
@@ -100,6 +120,8 @@ export function ContactPanel({ fullName, phoneNumber, onFullName, isPlacing }: C
 						minLength={2}
 						isLoading={isPlacing}
 						disabled={isPlacing}
+						error={fullNameError}
+						inputRef={fullNameRef}
 					/>
 				</div>
 				<div className="reveal">
@@ -126,9 +148,34 @@ export interface DeliveryPanelProps {
 	address: AddressFormState;
 	onAddressChange: (next: AddressFormState) => void;
 	isPlacing?: boolean;
+	/** Shown as a picker when the customer has more than one saved address. */
+	savedAddresses?: SavedAddressOption[];
+	selectedSavedAddressId?: string;
+	onSelectSavedAddress?: (id: string) => void;
+	/** Submit-time validation messages (A20). */
+	fieldErrors?: { street?: string; city?: string };
+	streetRef?: React.Ref<HTMLInputElement>;
+	cityRef?: React.Ref<HTMLInputElement>;
 }
 
-export function DeliveryPanel({ delivery, onChange, address, onAddressChange, isPlacing }: DeliveryPanelProps) {
+function savedAddressLabel(address: SavedAddressOption): string {
+	const line = [address.street, address.area, address.city && address.city !== "—" ? address.city : ""].filter(Boolean).join(", ");
+	return address.label?.trim() ? `${address.label.trim()} — ${line}` : line;
+}
+
+export function DeliveryPanel({
+	delivery,
+	onChange,
+	address,
+	onAddressChange,
+	isPlacing,
+	savedAddresses = [],
+	selectedSavedAddressId,
+	onSelectSavedAddress,
+	fieldErrors,
+	streetRef,
+	cityRef,
+}: DeliveryPanelProps) {
 	const settings = useStoreSettings();
 	const { globalDeliveryNote, courierFlatFeeRupees, freeDeliveryThresholdRupees } = settings;
 	const courierFeeLabel = formatPrice(courierFlatFeeRupees);
@@ -168,6 +215,27 @@ export function DeliveryPanel({ delivery, onChange, address, onAddressChange, is
 
 			{delivery === "delivery" && (
 				<div className="reveal-stagger mt-4">
+					{savedAddresses.length > 1 && onSelectSavedAddress ? (
+						<div className="reveal mb-3">
+							<label className="block text-[12px] font-semibold text-[var(--color-ink-700)]" htmlFor="checkout-saved-address">
+								Saved addresses
+							</label>
+							<select
+								id="checkout-saved-address"
+								className="mt-1.5 w-full rounded-[var(--radius-md)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] px-3 py-2.5 text-[14px] text-[var(--color-ink-900)]"
+								value={selectedSavedAddressId ?? ""}
+								onChange={(event) => onSelectSavedAddress(event.target.value)}
+								disabled={isPlacing}
+							>
+								{savedAddresses.map((saved) => (
+									<option key={saved.id} value={saved.id}>
+										{savedAddressLabel(saved)}
+									</option>
+								))}
+								<option value="">Use a different address</option>
+							</select>
+						</div>
+					) : null}
 					<div className="reveal">
 						<Field
 							label="Delivery address"
@@ -178,6 +246,19 @@ export function DeliveryPanel({ delivery, onChange, address, onAddressChange, is
 							isRequired
 							minLength={2}
 							isLoading={isPlacing}
+							disabled={isPlacing}
+							error={fieldErrors?.street}
+							inputRef={streetRef}
+						/>
+					</div>
+					<div className="reveal mt-3">
+						<Field
+							label="Area / sector (optional)"
+							value={address.area}
+							onChange={(value) => onAddressChange({ ...address, area: value })}
+							placeholder="e.g. DHA Phase 5"
+							autoComplete="shipping address-level3"
+							maxLength={120}
 							disabled={isPlacing}
 						/>
 					</div>
@@ -192,6 +273,8 @@ export function DeliveryPanel({ delivery, onChange, address, onAddressChange, is
 							minLength={2}
 							maxLength={80}
 							disabled={isPlacing}
+							error={fieldErrors?.city}
+							inputRef={cityRef}
 						/>
 						<Field
 							label="Postal code (optional)"
@@ -200,6 +283,18 @@ export function DeliveryPanel({ delivery, onChange, address, onAddressChange, is
 							autoComplete="shipping postal-code"
 							inputMode="numeric"
 							maxLength={16}
+							disabled={isPlacing}
+						/>
+					</div>
+					<div className="reveal mt-3">
+						<Field
+							label="Recipient phone (optional)"
+							value={address.recipientPhone}
+							onChange={(value) => onAddressChange({ ...address, recipientPhone: value })}
+							placeholder="Only if someone else receives the parcel"
+							autoComplete="shipping tel"
+							inputMode="tel"
+							maxLength={32}
 							disabled={isPlacing}
 						/>
 					</div>

@@ -27,6 +27,8 @@ function toVariantResponse(variant: VariantAttributes): AdminVariant {
 		warrantyDays: resolveWarrantyDays(variant),
 		attributes: variant.attributes ?? {},
 		attributeDisplay: variant.attributeDisplay,
+		...(typeof variant.costRupees === "number" ? { costRupees: variant.costRupees } : {}),
+		...(variant.restockedAt ? { restockedAt: toIsoDate(variant.restockedAt) } : {}),
 	};
 }
 

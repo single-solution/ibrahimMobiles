@@ -2,44 +2,31 @@ import { Types } from "mongoose";
 
 import { cookies } from "next/headers";
 
-import { Customer, Inquiry as InquiryModel, connectDB } from "@store/db";
-import type { InquiryMessageAttributes } from "@store/db";
+import { Customer, Inquiry as InquiryModel, connectDB, mergeInquiryMessagesInto } from "@store/db";
 import { isAnonymousChatPhone, isValidId, verifyGuestToken } from "@store/shared";
 
 import type { InquiryLean } from "@/lib/chat/serializer";
 
 const GUEST_THREAD_COOKIE = "inquiry_thread_token";
 
-function sortedByCreatedAt(messages: InquiryMessageAttributes[]): InquiryMessageAttributes[] {
-	return [...messages].sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
-}
-
 /**
  * Fold a just-signed-in guest's preview thread into the customer's canonical
  * conversation, then delete the guest doc — a customer must only ever hold ONE
  * thread (enforced by the unique `customerId` index). The guest's messages are
- * appended chronologically so history reads as a single timeline.
+ * re-pointed to the canonical thread in the `InquiryMessage` collection (legacy
+ * embedded ones are migrated first), so history reads as a single timeline
+ * without loading it into memory; a leading guest welcome is dropped when the
+ * canonical thread already has history.
  */
 async function mergeGuestIntoCanonical(canonical: InquiryLean, guest: InquiryLean, customer: { name: string; phoneNumber: string }): Promise<InquiryLean> {
-	const canonicalMessages = canonical.messages ?? [];
-	const guestMessages = [...(guest.messages ?? [])];
-
-	// The guest thread always starts with a welcome message. If we append it to a canonical
-	// thread that already has messages, we'll get a duplicate welcome message in the middle
-	// of the history. Drop the guest's initial welcome message if it exists.
-	if (canonicalMessages.length > 0 && guestMessages.length > 0 && guestMessages[0].author === "assistant") {
-		guestMessages.shift();
-	}
-
-	const messages = sortedByCreatedAt([...canonicalMessages, ...guestMessages]);
-	const last = messages[messages.length - 1];
+	const { lastMessage: last, messageCount } = await mergeInquiryMessagesInto(guest, canonical);
 	const status = last?.author === "customer" ? "open" : canonical.status;
 
 	await InquiryModel.updateOne(
 		{ _id: canonical._id },
 		{
 			$set: {
-				messages,
+				messageCount,
 				status,
 				customerName: customer.name,
 				phoneNumber: customer.phoneNumber,

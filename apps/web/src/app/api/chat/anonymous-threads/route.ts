@@ -94,7 +94,9 @@ export async function POST(request: Request) {
 			unreadByTeam: 0,
 			subjectProductId,
 			subjectProductName,
-			messages: [],
+			// New threads keep their messages in the InquiryMessage collection.
+			messageCount: 0,
+			messagesMigratedAt: now,
 		});
 
 		const lean = await InquiryModel.findById(doc._id).lean<InquiryLean>();
@@ -102,7 +104,7 @@ export async function POST(request: Request) {
 			return serverError("Thread vanished after creation.");
 		}
 
-		const thread = toThreadLatestPage(lean);
+		const thread = await toThreadLatestPage(lean);
 		const cookieJar = await cookies();
 		const existing = cookieJar.get(COOKIE_NAME)?.value;
 		const reissued = await appendInquiryToGuestToken(existing, thread.id, phoneNumber, { days: settings.guestThreadTokenDays });

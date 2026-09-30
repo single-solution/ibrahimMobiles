@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache";
 import { reconcileAllSeoSurfaces } from "@store/db";
 import { logger } from "@store/shared";
 
-import { isCronRequestAuthorized } from "@/lib/api/cronAuth";
+import { withCronRun } from "@/lib/api/cronRun";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,11 +16,7 @@ export const maxDuration = 300;
  * Each run also expires the `catalog` cache tag, so schedule it about daily
  * rather than every few minutes.
  */
-export async function GET(request: Request) {
-	if (!isCronRequestAuthorized(request)) {
-		return new Response("Unauthorized", { status: 401 });
-	}
-
+export const GET = withCronRun("seo-reconcile", async (): Promise<Response> => {
 	try {
 		const result = await reconcileAllSeoSurfaces();
 		// Surfaces feed catalog pages only — expire now so the next visitor sees fresh stats.
@@ -30,4 +26,4 @@ export async function GET(request: Request) {
 		logger.error({ error }, "cron/seo-reconcile: failed");
 		return Response.json({ ok: false, error: "Reconciliation failed" }, { status: 500 });
 	}
-}
+});

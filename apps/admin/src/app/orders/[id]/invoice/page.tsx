@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { Order, connectDB, getStoreSettings } from "@store/db";
-import { formatPrice, isLocalPublicSiteUrlFallback, isValidId, resolvePublicSiteUrl, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { buildInvoiceViewModel, formatStoreDate, isValidId } from "@store/shared";
 import { requirePagePermission } from "@/lib/server/requirePageSession";
 import type { OrderLean } from "@/lib/serializers/order";
 import { AutoPrint } from "./_components/AutoPrint";
-import { formatOrderAddressLine } from "@/lib/orders/formatOrderAddress";
+import { InvoicePaymentsSummary } from "./_components/InvoicePaymentsSummary";
 
 export default async function InvoicePage(props: { params: Promise<{ id: string }> }) {
 	await requirePagePermission("order_view", "/orders");
@@ -22,45 +22,52 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 		return notFound();
 	}
 
-	const paymentLabel = order.payment === "cod" ? "Cash on Delivery" : order.payment;
-	const deliveryLabel = order.delivery === "pickup" ? "Store Pickup" : "Courier";
-	const storeName = store.siteName.trim();
-	const siteUrl = resolvePublicSiteUrl(store.publicSiteUrl);
-	const siteHost = isLocalPublicSiteUrlFallback(siteUrl) ? "" : siteUrl.replace(/^https?:\/\//, "");
-	const storeContact = store.supportPhone.trim() || store.supportEmail.trim();
+	// Warranty, grade, payment label, recipient and branding all come from the
+	// order's placement snapshots + store settings (see `buildInvoiceViewModel`).
+	const invoice = buildInvoiceViewModel(order, store);
+	const hasSerials = invoice.lines.some((line) => line.serials.length > 0);
 
 	return (
 		<div className="mx-auto max-w-3xl bg-white p-8 text-black print:p-0">
 			<div className="mb-8 flex items-start justify-between border-b border-print-200 pb-4">
 				<div>
 					<h1 className="text-3xl font-bold uppercase tracking-widest text-print-900">Invoice</h1>
-					<p className="mt-1 text-sm text-print-500">Order #{order.orderNumber}</p>
+					<p className="mt-1 text-sm text-print-500">Order #{invoice.orderNumber}</p>
 				</div>
 				<div className="text-right">
-					<p className="text-xl font-bold">{storeName}</p>
-					{store.siteTagline.trim() ? <p className="text-sm text-print-500">{store.siteTagline.trim()}</p> : null}
-					{siteHost ? <p className="text-sm text-print-500">{siteHost}</p> : null}
-					{storeContact ? <p className="text-sm text-print-500">{storeContact}</p> : null}
+					{invoice.store.logoUrl ? (
+						// eslint-disable-next-line @next/next/no-img-element -- print view; storage-hosted brand logo
+						<img src={invoice.store.logoUrl} alt={invoice.store.name} className="mb-2 ml-auto h-10 w-auto object-contain" />
+					) : null}
+					<p className="text-xl font-bold">{invoice.store.name}</p>
+					{invoice.store.tagline ? <p className="text-sm text-print-500">{invoice.store.tagline}</p> : null}
+					{invoice.store.addressLines.map((line) => (
+						<p key={line} className="text-sm text-print-500">
+							{line}
+						</p>
+					))}
+					{invoice.store.siteHost ? <p className="text-sm text-print-500">{invoice.store.siteHost}</p> : null}
+					{invoice.store.contact.length > 0 ? <p className="text-sm text-print-500">{invoice.store.contact.join(" · ")}</p> : null}
 				</div>
 			</div>
 
 			<div className="mb-8 grid grid-cols-2 gap-8">
 				<div>
-					<h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-print-500">Billed To</h2>
-					<p className="font-semibold text-print-900">{order.address?.recipientName || "Customer"}</p>
-					<p className="text-sm text-print-700">{order.address?.phoneNumber}</p>
-					<p className="mt-1 text-sm leading-relaxed text-print-700">{formatOrderAddressLine(order.address)}</p>
+					<h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-print-500">{invoice.billedTo.heading}</h2>
+					<p className="font-semibold text-print-900">{invoice.billedTo.name}</p>
+					{invoice.billedTo.phone ? <p className="text-sm text-print-700">{invoice.billedTo.phone}</p> : null}
+					{invoice.billedTo.addressLine ? <p className="mt-1 text-sm leading-relaxed text-print-700">{invoice.billedTo.addressLine}</p> : null}
 				</div>
 				<div className="text-right">
 					<h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-print-500">Order Details</h2>
 					<p className="text-sm text-print-700">
-						<span className="font-medium">Date:</span> {new Date(order.createdAt).toLocaleDateString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}
+						<span className="font-medium">Date:</span> {invoice.placedAt ? formatStoreDate(invoice.placedAt) : "—"}
 					</p>
 					<p className="text-sm text-print-700">
-						<span className="font-medium">Payment:</span> {paymentLabel}
+						<span className="font-medium">Payment:</span> {invoice.paymentLabel}
 					</p>
 					<p className="text-sm text-print-700">
-						<span className="font-medium">Delivery:</span> {deliveryLabel}
+						<span className="font-medium">Delivery:</span> {invoice.deliveryLabel}
 					</p>
 				</div>
 			</div>
@@ -77,19 +84,17 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 						</tr>
 					</thead>
 					<tbody className="divide-y divide-print-200">
-						{order.items.map((item) => (
-							<tr key={String(item._id)}>
+						{invoice.lines.map((line, index) => (
+							<tr key={`${line.name}-${index}`}>
 								<td className="py-3 pr-2">
-									<p className="font-semibold text-print-900">{item.productName}</p>
-									<p className="text-xs text-print-500">{item.variantSummary}</p>
+									<p className="font-semibold text-print-900">{line.name}</p>
+									{line.detail ? <p className="text-xs text-print-500">{line.detail}</p> : null}
+									{line.serials.length > 0 ? <p className="mt-0.5 font-mono text-[11px] text-print-700">IMEI / S/N: {line.serials.join(", ")}</p> : null}
 								</td>
-								<td className="py-3 text-center text-xs text-print-500">
-									{/* Default warranty text, can be dynamic if order stores it */}
-									Official Warranty
-								</td>
-								<td className="py-3 pl-2 text-right font-medium">{item.quantity}</td>
-								<td className="py-3 pl-2 text-right">{formatPrice(item.unitPriceRupees)}</td>
-								<td className="py-3 pl-2 text-right font-semibold text-print-900">{formatPrice(item.unitPriceRupees * item.quantity)}</td>
+								<td className="py-3 text-center text-xs text-print-500">{line.warranty}</td>
+								<td className="py-3 pl-2 text-right font-medium">{line.quantity}</td>
+								<td className="py-3 pl-2 text-right">{line.unitPrice}</td>
+								<td className="py-3 pl-2 text-right font-semibold text-print-900">{line.lineTotal}</td>
 							</tr>
 						))}
 					</tbody>
@@ -97,37 +102,30 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 			</div>
 
 			<div className="flex justify-end">
-				<div className="w-64 space-y-2 text-sm text-print-800">
-					<div className="flex justify-between">
-						<span className="text-print-500">Subtotal</span>
-						<span>{formatPrice(order.totals.subtotalRupees)}</span>
-					</div>
-					<div className="flex justify-between">
-						<span className="text-print-500">Shipping</span>
-						<span>{formatPrice(order.totals.shippingRupees)}</span>
-					</div>
-					{order.totals.discountRupees > 0 && (
-						<div className="flex justify-between">
-							<span className="text-print-500">Discount</span>
-							<span>-{formatPrice(order.totals.discountRupees)}</span>
-						</div>
+				<div className="w-72 space-y-2 text-sm text-print-800">
+					{invoice.totals.map((row) =>
+						row.isTotal ? (
+							<div key={row.label} className="mt-2 flex justify-between border-t-2 border-print-900 pt-2 text-lg font-bold text-print-900">
+								<span>{row.label}</span>
+								<span>{row.value}</span>
+							</div>
+						) : (
+							<div key={row.label} className="flex justify-between">
+								<span className="text-print-500">{row.label}</span>
+								<span>{row.value}</span>
+							</div>
+						),
 					)}
-					{(order.totals.paymentSurchargeRupees ?? 0) > 0 && (
-						<div className="flex justify-between">
-							<span className="text-print-500">Cash handling</span>
-							<span>+{formatPrice(order.totals.paymentSurchargeRupees!)}</span>
-						</div>
-					)}
-					<div className="mt-2 flex justify-between border-t-2 border-print-900 pt-2 text-lg font-bold text-print-900">
-						<span>Total</span>
-						<span>{formatPrice(order.totals.totalRupees)}</span>
-					</div>
 				</div>
 			</div>
 
+			<InvoicePaymentsSummary totalRupees={order.totals?.totalRupees ?? 0} payments={order.payments} refunds={order.refunds} isCashOnDelivery={order.payment === "cod"} />
+
 			<div className="mt-16 border-t border-print-200 pt-8 text-center text-xs text-print-500 print:mt-32">
-				<p>Thank you for shopping with {storeName}!</p>
-				<p className="mt-1">For support or warranty claims, please contact us with this invoice.</p>
+				<p>Thank you for shopping with {invoice.store.name}!</p>
+				<p className="mt-1">
+					For support or warranty claims, please contact us with this invoice{hasSerials ? " — warranty applies to the IMEI / serial numbers listed above" : ""}.
+				</p>
 			</div>
 
 			<AutoPrint />

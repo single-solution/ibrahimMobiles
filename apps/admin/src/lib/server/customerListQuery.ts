@@ -11,7 +11,7 @@
 import type { Types } from "mongoose";
 
 import { Customer, LoyaltyAccount, Order, connectDB } from "@store/db";
-import { MAX_INPUT_LENGTH, escapeRegex } from "@store/shared";
+import { MAX_INPUT_LENGTH, ORDER_NET_REVENUE_IF_REVENUE_EXPR, buildPhoneSearchClauses, escapeRegex, parsePhoneSearch } from "@store/shared";
 
 import { toCustomerResponse, type CustomerLean } from "@/lib/serializers/customer";
 import type { ListResponse } from "@/lib/api/listOptions";
@@ -80,13 +80,33 @@ export async function loadCustomerListCounts(): Promise<CustomerListCounts> {
 	};
 }
 
-async function buildCustomerFilter(params: CustomerListParams): Promise<Record<string, unknown>> {
+/**
+ * Phone-normalized customer search: a full number (any shape — `0320-…`,
+ * `+92 …`) matches the last 10 digits by equality on the indexed
+ * `phoneDigits` / canonical `phoneNumber`; a partial digit run matches a
+ * substring of `phoneDigits`; anything else searches name / phone / city text.
+ */
+export function buildCustomerSearchClauses(search: string): Record<string, unknown>[] {
+	const phone = parsePhoneSearch(search);
+	const phoneClauses = buildPhoneSearchClauses(phone, { digitsField: "phoneDigits", e164Field: "phoneNumber" });
+	if (phone.fingerprint) {
+		return phoneClauses;
+	}
+	const pattern = escapeRegex(search);
+	const textClauses: Record<string, unknown>[] = [{ name: { $regex: pattern, $options: "i" } }, { city: { $regex: pattern, $options: "i" } }];
+	if (!phone.partialDigits) {
+		textClauses.push({ phoneNumber: { $regex: pattern, $options: "i" } });
+	}
+	return [...textClauses, ...phoneClauses];
+}
+
+/** Mongo filter for a customer list query (search + segment) — shared with the CSV export. */
+export async function buildCustomerFilter(params: CustomerListParams): Promise<Record<string, unknown>> {
 	const filter: Record<string, unknown> = {};
 
 	const search = (params.search ?? "").trim().slice(0, MAX_INPUT_LENGTH);
 	if (search) {
-		const pattern = escapeRegex(search);
-		filter.$or = [{ name: { $regex: pattern, $options: "i" } }, { phoneNumber: { $regex: pattern, $options: "i" } }, { city: { $regex: pattern, $options: "i" } }];
+		filter.$or = buildCustomerSearchClauses(search);
 	}
 
 	if (params.segment === "loyalty") {
@@ -101,7 +121,8 @@ async function buildCustomerFilter(params: CustomerListParams): Promise<Record<s
 	return filter;
 }
 
-async function attachCustomerStats(docs: CustomerLean[]): Promise<AdminCustomerSummary[]> {
+/** Order stats + loyalty joined onto a page of customers — shared with the CSV export. */
+export async function attachCustomerStats(docs: CustomerLean[]): Promise<AdminCustomerSummary[]> {
 	const customerIds = docs.map((customer) => customer._id);
 
 	const [stats, loyaltyDocs] = await Promise.all([
@@ -111,7 +132,8 @@ async function attachCustomerStats(docs: CustomerLean[]): Promise<AdminCustomerS
 				$group: {
 					_id: "$customerId",
 					orderCount: { $sum: 1 },
-					lifetimeSpendRupees: { $sum: "$totals.totalRupees" },
+					// REVENUE_STATUSES only, net of refunds (same as the dashboard).
+					lifetimeSpendRupees: { $sum: ORDER_NET_REVENUE_IF_REVENUE_EXPR },
 					lastOrderAt: { $max: "$placedAt" },
 				},
 			},

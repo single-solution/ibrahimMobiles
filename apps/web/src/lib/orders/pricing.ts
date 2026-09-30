@@ -25,8 +25,8 @@ import {
 import type { Types } from "mongoose";
 
 export interface ResolvedItem {
-	productDoc: Pick<ProductAttributes, "name" | "categorySlug" | "brandSlug"> & { _id: Types.ObjectId | string };
-	variant: Pick<VariantAttributes, "priceRupees" | "gradeSlug" | "attributes"> & { _id: Types.ObjectId | string };
+	productDoc: Pick<ProductAttributes, "name" | "categorySlug" | "brandSlug"> & Partial<Pick<ProductAttributes, "slug" | "images">> & { _id: Types.ObjectId | string };
+	variant: Pick<VariantAttributes, "priceRupees" | "gradeSlug" | "attributes"> & Partial<Pick<VariantAttributes, "warrantyDays">> & { _id: Types.ObjectId | string };
 	quantity: number;
 	appliedOfferId?: string;
 	appliedOfferTitle?: string;

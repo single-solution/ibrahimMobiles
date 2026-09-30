@@ -8,6 +8,9 @@
  * Jobs (see docs/go-live.md → Scheduled jobs):
  *   expire-orders   cancel unpaid bank-transfer orders past their hold (hourly)
  *   seo-reconcile   refresh SEO surface stats + catalog cache (daily)
+ *   loyalty-expiry  debit loyalty points past the store expiry setting (daily)
+ *   health-digest   email staff the daily ops health digest (daily)
+ *   notifications   retry failed customer WhatsApp / staff email sends (every 15 min)
  *
  * Env:
  *   STOREFRONT_URL  storefront origin (falls back to STOREFRONT_BASE_URL / NEXT_PUBLIC_STOREFRONT_URL)
@@ -20,7 +23,7 @@
  * Only Node built-ins (Node 22 global fetch) — runs without `npm install`.
  */
 
-const JOBS = new Set(["expire-orders", "seo-reconcile"]);
+const JOBS = new Set(["expire-orders", "seo-reconcile", "loyalty-expiry", "notifications", "health-digest"]);
 const DEFAULT_TIMEOUT_MS = 300_000;
 
 function fail(code, message) {

@@ -1,8 +1,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { safeRedirectPath } from "@store/shared";
+
 import { signOut } from "@/lib/auth";
+import { enforceSameOrigin } from "@/lib/api/sameOrigin";
 import { CHAT_ANON_ID_COOKIE } from "@/lib/chat/anonymousSession";
+import { getVerifiedCustomer } from "@/lib/server/customerSession";
 
 const INQUIRY_THREAD_TOKEN_COOKIE = "inquiry_thread_token";
 
@@ -34,22 +38,17 @@ const ALL_STOREFRONT_AUTH_COOKIES = [
 	INQUIRY_THREAD_TOKEN_COOKIE,
 ];
 
-/**
- * Server-side sign-out endpoint.
- *
- * Two callers:
- *   - The explicit "Sign out" button (passes `?to=/`).
- *   - Account pages whose JWT is valid but whose `Customer` is gone.
- *
- * Clears NextAuth session cookies + httpOnly chat cookies so a
- * shared device cannot retain the previous visitor's session or conversations.
- */
-export async function GET(request: Request) {
+/** Only same-origin relative paths (no `//host`, no sign-out loop). */
+function safeTarget(raw: string | null | undefined): string {
+	return safeRedirectPath(raw, "/account/sign-in", { disallowPrefixes: ["/account/sign-out"] });
+}
+
+/** Clear every session / chat cookie and redirect (303 → the browser follows with GET). */
+async function clearSessionAndRedirect(request: Request, redirectTo: string): Promise<Response> {
 	const cookieStore = await cookies();
 
 	// 1. Delete all matching cookies from server cookieStore
-	const currentCookies = cookieStore.getAll();
-	for (const c of currentCookies) {
+	for (const c of cookieStore.getAll()) {
 		if (
 			c.name.includes("session-token") ||
 			c.name.includes("csrf-token") ||
@@ -63,13 +62,9 @@ export async function GET(request: Request) {
 			cookieStore.delete(c.name);
 		}
 	}
-
 	for (const name of ALL_STOREFRONT_AUTH_COOKIES) {
 		cookieStore.delete(name);
 	}
-
-	const requested = new URL(request.url).searchParams.get("to");
-	const redirectTo = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/account/sign-in";
 
 	try {
 		await signOut({ redirectTo });
@@ -77,9 +72,8 @@ export async function GET(request: Request) {
 		// Auth.js may throw NEXT_REDIRECT internally, which is safe to swallow
 	}
 
-	const response = NextResponse.redirect(new URL(redirectTo, request.url));
-
-	// 2. Explicitly write deletion Set-Cookie headers on response to force immediate client purge
+	const response = NextResponse.redirect(new URL(redirectTo, request.url), 303);
+	// 2. Explicit deletion Set-Cookie headers force an immediate client purge.
 	for (const name of ALL_STOREFRONT_AUTH_COOKIES) {
 		response.cookies.set(name, "", {
 			path: "/",
@@ -90,6 +84,42 @@ export async function GET(request: Request) {
 			sameSite: "lax",
 		});
 	}
-
 	return response;
+}
+
+/**
+ * Sign-out (A27) is a same-origin POST — the "Sign out" button submits a
+ * form here. A cross-site `<img src>` / link can no longer log a customer out.
+ */
+export async function POST(request: Request) {
+	const csrf = enforceSameOrigin(request);
+	if (csrf) {
+		return csrf;
+	}
+	let requested: string | null = null;
+	try {
+		const form = await request.formData();
+		const value = form.get("to");
+		requested = typeof value === "string" ? value : null;
+	} catch {
+		requested = new URL(request.url).searchParams.get("to");
+	}
+	return clearSessionAndRedirect(request, safeTarget(requested));
+}
+
+/**
+ * GET never signs a *valid* session out — it shows a confirm page with the
+ * POST form. It still clears a session that is already unusable (JWT whose
+ * Customer is gone / bad claims): account pages redirect here for that, and
+ * dropping a dead cookie is harmless, so it needs no CSRF protection.
+ */
+export async function GET(request: Request) {
+	const to = safeTarget(new URL(request.url).searchParams.get("to"));
+	const customer = await getVerifiedCustomer().catch(() => null);
+	if (!customer) {
+		return clearSessionAndRedirect(request, to);
+	}
+	const confirmUrl = new URL("/account/sign-out/confirm", request.url);
+	confirmUrl.searchParams.set("to", to);
+	return NextResponse.redirect(confirmUrl, 303);
 }

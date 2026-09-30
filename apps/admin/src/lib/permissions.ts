@@ -1,6 +1,6 @@
 import { cache } from "react";
 
-import { User, connectDB, type UserRole } from "@store/db";
+import { User, connectDB, getAdminSecurityPolicy, isTwoFactorRequiredFor, type UserRole } from "@store/db";
 import { SESSION_CACHE_TTL_MS, logger } from "@store/shared";
 
 import { auth } from "@/lib/auth";
@@ -18,6 +18,14 @@ export interface VerifiedUser {
 	role: UserRole;
 	isSuperAdmin: boolean;
 	isActive: boolean;
+	/** TOTP two-factor sign-in is on for this account. */
+	twoFactorEnabled?: boolean;
+	/**
+	 * The team policy (`security.require2faForRoles`) requires 2FA for this
+	 * role but the admin has not enrolled yet — pages redirect to /account and
+	 * APIs other than account / session endpoints answer 403 until they do.
+	 */
+	twoFactorSetupRequired?: boolean;
 }
 
 interface CacheEntry {
@@ -70,7 +78,7 @@ async function getVerifiedSessionUncached(): Promise<VerifiedUser | null> {
 	}
 
 	await connectDB();
-	const user = await User.findById(userId).select({ email: 1, name: 1, role: 1, isSuperAdmin: 1, isActive: 1, passwordChangedAt: 1 }).lean();
+	const user = await User.findById(userId).select({ email: 1, name: 1, role: 1, isSuperAdmin: 1, isActive: 1, passwordChangedAt: 1, twoFactorEnabled: 1 }).lean();
 	if (!user || user.isActive === false) {
 		sessionCache.delete(userId);
 		logger.info({ userId }, "Session rejected: user not found or inactive");
@@ -92,7 +100,12 @@ async function getVerifiedSessionUncached(): Promise<VerifiedUser | null> {
 		role: user.role,
 		isSuperAdmin: user.isSuperAdmin === true,
 		isActive: user.isActive,
+		twoFactorEnabled: user.twoFactorEnabled === true,
 	};
+	if (!verified.twoFactorEnabled) {
+		const policy = await getAdminSecurityPolicy();
+		verified.twoFactorSetupRequired = isTwoFactorRequiredFor(verified, policy);
+	}
 	sessionCache.set(userId, { user: verified, cachedAt: Date.now() });
 	return verified;
 }

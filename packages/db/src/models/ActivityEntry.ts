@@ -1,6 +1,33 @@
 import mongoose, { Schema, type Model } from "mongoose";
 
-export const ACTIVITY_ACTIONS = ["created", "updated", "deleted", "archived", "restored", "status_changed", "login", "logout", "invited", "signin_code_issued"] as const;
+export const ACTIVITY_ACTIONS = [
+	"created",
+	"updated",
+	"deleted",
+	"archived",
+	"restored",
+	"status_changed",
+	"login",
+	"logout",
+	"invited",
+	"signin_code_issued",
+	"payment_recorded",
+	"refund_recorded",
+	"blocked",
+	"unblocked",
+	"exported",
+	"imported",
+	// Admin security audit trail (A23).
+	"login_failed",
+	"email_changed",
+	"password_changed",
+	"password_reset_requested",
+	"password_reset_completed",
+	"two_factor_enabled",
+	"two_factor_disabled",
+	"recovery_codes_regenerated",
+	"uploaded",
+] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 /**
@@ -20,6 +47,8 @@ export const ACTIVITY_RESOURCE_TYPES = [
 	"team",
 	"settings",
 	"auth",
+	"return_request",
+	"media",
 ] as const;
 export type ActivityResourceType = (typeof ACTIVITY_RESOURCE_TYPES)[number];
 

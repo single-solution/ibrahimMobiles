@@ -178,7 +178,9 @@ export function OrderSummaryPanel({ totals, payment, delivery, isPlacing, isVali
 				<hr className="border-[var(--color-ink-100)]" />
 				<div className="flex items-baseline justify-between">
 					<p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-700)]">Total</p>
-					<p className="text-[20px] font-semibold tracking-tight text-[var(--color-ink-900)]">{formatPrice(totals.totalRupees)}</p>
+					<p data-testid="checkout-total" className="text-[20px] font-semibold tracking-tight text-[var(--color-ink-900)]">
+						{formatPrice(totals.totalRupees)}
+					</p>
 				</div>
 				{pointsEarnedOnThisOrder > 0 && (
 					<div className="flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-50)] px-3 py-2 text-[12px] text-[var(--color-accent-800)]">

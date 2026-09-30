@@ -1,10 +1,10 @@
-import mongoose from "mongoose";
+import mongoose, { type HydratedDocument } from "mongoose";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { readListOptions } from "@/lib/api/listOptions";
-import { FIELD_LIMITS, badRequest, conflict, isValidationError, normalizePhoneNumber, ok, parseBody, validateString } from "@store/shared";
+import { FIELD_LIMITS, badRequest, conflict, isValidationError, normalizePhoneNumber, ok, parseBody, validateString, formatStoreNumber } from "@store/shared";
 
-import { connectDB, Customer, handleMongoError, LoyaltyAccount } from "@store/db";
+import { connectDB, Customer, handleMongoError, isMongoDuplicateKeyErrorOn, LoyaltyAccount, type CustomerAttributes } from "@store/db";
 
 import { bustAdminOnlyCaches } from "@/lib/cached";
 import { loadCustomerListPage, type CustomerSegment } from "@/lib/server/customerListQuery";
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
 			return badRequest("Loyalty points must be a whole number of zero or more.");
 		}
 		if (parsed > LOYALTY_POINTS_MAX) {
-			return badRequest(`Loyalty points cannot exceed ${LOYALTY_POINTS_MAX.toLocaleString()}.`);
+			return badRequest(`Loyalty points cannot exceed ${formatStoreNumber(LOYALTY_POINTS_MAX)}.`);
 		}
 		loyaltyPoints = parsed;
 	}
@@ -112,9 +112,19 @@ export async function POST(request: Request) {
 		return conflict("A customer with this phone number already exists.");
 	}
 
+	let doc: HydratedDocument<CustomerAttributes>;
 	try {
-		const doc = await Customer.create(create);
+		doc = await Customer.create(create);
+	} catch (error) {
+		// Unique `phoneNumber` index: a concurrent create (or OTP first sign-in)
+		// won the race after the pre-check above.
+		if (isMongoDuplicateKeyErrorOn(error, "phoneNumber")) {
+			return conflict("A customer with this phone number already exists.");
+		}
+		return handleMongoError(error);
+	}
 
+	try {
 		await recordActivity({
 			actor,
 			action: "created",

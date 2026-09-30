@@ -15,7 +15,7 @@ import type { Product, StoredImage } from "@store/shared";
 
 import { ProductImage } from "@/components/shared/ProductImage";
 import { usePresence } from "@/components/shared/motion/usePresence";
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 import { buildProductImageAlt, scheduleStateUpdate } from "@store/shared";
 
 /** Minimum horizontal distance for a touch gesture to register as a swipe. */

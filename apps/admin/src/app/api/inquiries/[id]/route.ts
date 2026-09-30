@@ -1,7 +1,6 @@
 import { requireSession } from "@/lib/api/requireSession";
-import { connectDB, handleMongoError, Inquiry, INQUIRY_STATUSES, type InquiryMessageAttributes, type InquiryStatus } from "@store/db";
+import { connectDB, deleteInquiryMessages, handleMongoError, Inquiry, INQUIRY_STATUSES, listInquiryMessages, type InquiryStatus } from "@store/db";
 import {
-	asArray,
 	badRequest,
 	CHAT_MESSAGE_PAGE_SIZE,
 	FIELD_LIMITS,
@@ -13,7 +12,6 @@ import {
 	ok,
 	parseBody,
 	parsePollSince,
-	sliceChatMessages,
 	threadPollEtag,
 } from "@store/shared";
 
@@ -69,21 +67,14 @@ export async function GET(request: Request, { params }: RouteContext) {
 		return notModified(etag);
 	}
 
-	const allMessages = asArray<InquiryMessageAttributes>(doc.messages);
-	const slice = sliceChatMessages(allMessages, {
+	// Indexed page from the InquiryMessage collection (legacy embedded threads
+	// are merged in by the helper) — polls fetch only messages at/after `since`.
+	const page = await listInquiryMessages(doc, {
 		beforeId,
 		sinceMillis: since ? since.getTime() : null,
 		limit: CHAT_MESSAGE_PAGE_SIZE,
 	});
-	const res = ok(
-		toInquiryResponse(doc, {
-			includeInternal: true,
-			page: {
-				messages: allMessages.slice(slice.start, slice.end),
-				hasMoreOlder: slice.hasMoreOlder,
-			},
-		}),
-	);
+	const res = ok(toInquiryResponse(doc, { includeInternal: true, page }));
 	res.headers.set("ETag", etag);
 	return res;
 }
@@ -154,7 +145,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: nextStatus ? `Status → ${nextStatus}` : undefined,
 		});
 		bustAdminOnlyCaches();
-		return ok(toInquiryLatestPage(doc));
+		return ok(await toInquiryLatestPage(doc));
 	} catch (error) {
 		return handleMongoError(error);
 	}
@@ -177,6 +168,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 		if (!doc) {
 			return notFound("Inquiry not found");
 		}
+		await deleteInquiryMessages(doc._id);
 
 		const label = doc.subjectProductName ? `${doc.customerName} · ${doc.subjectProductName}` : doc.customerName;
 		await recordActivity({

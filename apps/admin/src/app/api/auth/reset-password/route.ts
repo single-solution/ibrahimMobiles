@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { connectDB, User, handleMongoError } from "@store/db";
+import { clearAdminLoginFailures, connectDB, User, handleMongoError } from "@store/db";
 import {
 	logger,
-	validatePassword,
+	validateNewPassword,
 	isValidationError,
 	hashPassword,
 	checkRateLimit,
@@ -17,6 +17,7 @@ import {
 } from "@store/shared";
 
 import { invalidateSessionCache } from "@/lib/permissions";
+import { recordAuthActivity } from "@/lib/services/activityLog";
 
 const RESET_PASSWORD_RATE_LIMIT_SCOPE = "admin:reset-password";
 const MS_PER_SECOND = 1000;
@@ -56,9 +57,10 @@ export async function POST(request: Request) {
 		return badRequest("Invalid or missing token.");
 	}
 
-	const validationResult = validatePassword(password);
-	if (isValidationError(validationResult)) {
-		return badRequest(validationResult.error);
+	// Cheap policy checks first (length / common list); personal-term check after the lookup.
+	const preliminary = validateNewPassword(password);
+	if (isValidationError(preliminary)) {
+		return badRequest(preliminary.error);
 	}
 
 	try {
@@ -79,6 +81,11 @@ export async function POST(request: Request) {
 			return badRequest("This password reset link is invalid or has expired. Please request a new one.");
 		}
 
+		const validationResult = validateNewPassword(password, { userInputs: [user.email, user.name] });
+		if (isValidationError(validationResult)) {
+			return badRequest(validationResult.error);
+		}
+
 		// Update password
 		const passwordHash = await hashPassword(validationResult);
 		user.passwordHash = passwordHash;
@@ -95,6 +102,12 @@ export async function POST(request: Request) {
 		await clearRateLimit(RESET_PASSWORD_RATE_LIMIT_SCOPE, rateLimitKey, LOGIN_RATE_LIMIT_WINDOW_MS);
 
 		logger.info({ userId: String(user.id) }, "User password successfully reset via token");
+		await clearAdminLoginFailures(user.email);
+		await recordAuthActivity({
+			user: { id: String(user._id), name: user.name, role: user.role, isSuperAdmin: user.isSuperAdmin },
+			action: "password_reset_completed",
+			detail: `Password reset via emailed link · IP ${ip}`,
+		});
 
 		return ok({ message: "Password updated successfully." });
 	} catch (error) {

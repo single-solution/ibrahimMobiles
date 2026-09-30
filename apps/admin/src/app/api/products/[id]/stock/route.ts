@@ -4,7 +4,9 @@ import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory"
 import { recordActivity } from "@/lib/services/activityLog";
 import { type BrandLean } from "@/lib/serializers/brand";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
-import { Brand, connectDB, handleMongoError, Product } from "@store/db";
+import { after } from "next/server";
+
+import { Brand, connectDB, dispatchStockAlertsForProduct, handleMongoError, Product, snapshotVariantCommerce } from "@store/db";
 import { badRequest, conflict, isValidId, notFound, ok, parseBody } from "@store/shared";
 
 interface RouteContext {
@@ -73,6 +75,11 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: body.inStock ? "Marked in stock" : "Marked sold out",
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (body.inStock) {
+			// Back on sale → send pending back-in-stock alerts (best-effort, after the response).
+			const commerceBefore = snapshotVariantCommerce(variants);
+			after(() => dispatchStockAlertsForProduct(id, commerceBefore));
+		}
 		if (lean) scheduleIndexNow(productIndexNowPaths({ slug: lean.slug, categorySlug: lean.categorySlug }));
 
 		return ok(toProductResponse(lean, brand ?? undefined));

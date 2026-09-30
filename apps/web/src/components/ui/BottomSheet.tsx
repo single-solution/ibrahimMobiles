@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { classNames } from "@store/shared";
 
 import { usePresence } from "@/components/shared/motion/usePresence";
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 
 /** Matches the `sheet-down` / `sheet-fade-out` exit duration in globals.css. */
 const SHEET_EXIT_MS = 240;

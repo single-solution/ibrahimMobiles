@@ -127,6 +127,15 @@ describe("parseAddress", () => {
 		expect("value" in submittedWins && submittedWins.value.city).toBe("Multan");
 	});
 
+	it("uses a valid recipient phone and rejects invalid ones", () => {
+		const withPhone = parseAddress({ street: "House 1", city: "Lahore", area: "DHA", phoneNumber: "0321 7654321" }, fallbacks);
+		expect("value" in withPhone && withPhone.value.phoneNumber).toBe("0321 7654321");
+		expect("value" in withPhone && withPhone.value.area).toBe("DHA");
+		expect(parseAddress({ street: "House 1", city: "Lahore", phoneNumber: "12345" }, fallbacks)).toHaveProperty("error");
+		const blank = parseAddress({ street: "House 1", city: "Lahore", phoneNumber: "  " }, fallbacks);
+		expect("value" in blank && blank.value.phoneNumber).toBe("+923001234567");
+	});
+
 	it("rejects over-long optional fields", () => {
 		expect(parseAddress({ street: "House 1", city: "Lahore", postalCode: "1".repeat(40) }, fallbacks)).toHaveProperty("error");
 	});
@@ -144,6 +153,15 @@ describe("resolveCustomerCity", () => {
 describe("mergeCheckoutAddress", () => {
 	const checkout = { recipientName: "Ali", phoneNumber: "+92300", city: "Lahore", street: "House 1" };
 	const saved = (label: string, isDefault: boolean) => ({ label, recipientName: "X", phoneNumber: "+92", city: "Karachi", isDefault });
+
+	it("promotes a matching saved address instead of overwriting the default", () => {
+		const home = { label: "Home", recipientName: "X", phoneNumber: "+92", city: "lahore", street: "house 1", isDefault: false };
+		const result = mergeCheckoutAddress([home, saved("Office", true)], checkout);
+		expect(result.map((address) => [address.label, address.isDefault, address.city])).toEqual([
+			["Home", true, "Lahore"],
+			["Office", false, "Karachi"],
+		]);
+	});
 
 	it("creates the first address as default", () => {
 		expect(mergeCheckoutAddress([], checkout)).toEqual([{ ...checkout, label: "Checkout", isDefault: true }]);

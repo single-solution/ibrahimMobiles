@@ -101,6 +101,22 @@ export interface InquiryAttributes {
 	 */
 	escalatedAt?: Date;
 	internalNotes?: string;
+	/**
+	 * Number of messages stored in the `InquiryMessage` collection for this
+	 * thread (maintained with `$inc` on append). Approximate for threads that
+	 * have not been migrated yet — see `packages/db/src/inquiryMessages.ts`.
+	 */
+	messageCount?: number;
+	/**
+	 * Set once this thread's messages live in the `InquiryMessage` collection
+	 * (lazy on first append, or by `scripts/migrate-inquiry-messages.mjs`).
+	 * Unset = legacy thread whose history is still embedded in `messages`.
+	 */
+	messagesMigratedAt?: Date;
+	/**
+	 * LEGACY embedded history. New code never writes here — messages go to the
+	 * `InquiryMessage` collection. Kept so not-yet-migrated threads still read.
+	 */
 	messages: InquiryMessageAttributes[];
 }
 
@@ -142,11 +158,12 @@ const inquiryFileAttachmentSchema = new Schema<Omit<InquiryFileAttachment, "kind
 	{ _id: false },
 );
 
-const inquiryAttachmentSchema = new Schema<InquiryAttachment>({}, { _id: false, discriminatorKey: "kind" });
+export const inquiryAttachmentSchema = new Schema<InquiryAttachment>({}, { _id: false, discriminatorKey: "kind" });
 inquiryAttachmentSchema.discriminator("image", inquiryImageAttachmentSchema);
 inquiryAttachmentSchema.discriminator("file", inquiryFileAttachmentSchema);
 
-const inquiryMessageSchema = new Schema<InquiryMessageAttributes>(
+/** Shared with the `InquiryMessage` collection model (cloned there) so both shapes stay identical. */
+export const inquiryMessageSchema = new Schema<InquiryMessageAttributes>(
 	{
 		author: {
 			type: String,
@@ -219,6 +236,8 @@ const inquirySchema = new Schema<InquiryAttributes>(
 		assistantMutedByUserId: { type: Schema.Types.ObjectId, ref: "User" },
 		escalatedAt: { type: Date },
 		internalNotes: { type: String, trim: true, maxlength: INTERNAL_NOTES_MAX_LENGTH },
+		messageCount: { type: Number, default: 0, min: 0 },
+		messagesMigratedAt: { type: Date },
 		messages: { type: [inquiryMessageSchema], default: [] },
 	},
 	{ timestamps: true },
@@ -235,8 +254,8 @@ inquirySchema.index(
 );
 // Inbox sort: status filter + recent activity descending.
 inquirySchema.index({ status: 1, lastMessageAt: -1 });
-// "My inbox" lookup for an admin viewer.
-inquirySchema.index({ assignedToUserId: 1, status: 1, lastMessageAt: -1 });
+// (A per-assignee `{ assignedToUserId, status, lastMessageAt }` index was dropped:
+// no query filters by assignee.)
 // /account/messages list — the signed-in customer's own threads.
 inquirySchema.index({ customerId: 1, lastMessageAt: -1 });
 

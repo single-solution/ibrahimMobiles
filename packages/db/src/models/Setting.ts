@@ -20,7 +20,6 @@ const settingSchema = new Schema<SettingAttributes>(
 			unique: true,
 			trim: true,
 			maxlength: SETTING_KEY_MAX_LENGTH,
-			index: true,
 		},
 		value: { type: Schema.Types.Mixed },
 		description: { type: String, trim: true, maxlength: SETTING_DESC_MAX_LENGTH },

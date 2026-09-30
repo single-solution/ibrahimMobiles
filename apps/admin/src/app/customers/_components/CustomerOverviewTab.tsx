@@ -2,7 +2,7 @@
 
 import { Copy } from "lucide-react";
 import { Button } from "@store/ui";
-import { formatPrice, formatTimeAgo, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { formatPrice, formatTimeAgo, formatStoreDateTime, formatStoreNumber } from "@store/shared";
 import type { AdminCustomer, AdminInquirySummary, AdminLoyaltyAccount, AdminOrderSummary } from "@/types/models";
 import { CustomerInquiriesTab } from "./CustomerInquiriesTab";
 import { CustomerOrdersTab } from "./CustomerOrdersTab";
@@ -34,7 +34,7 @@ export function CustomerOverviewTab({
 				<CustomerStatCard label="Orders" value={String(customer.orderCount)} />
 				<CustomerStatCard
 					label="Loyalty balance"
-					value={loyaltyAccount ? `${loyaltyAccount.balance.toLocaleString()} pts` : "—"}
+					value={loyaltyAccount ? `${formatStoreNumber(loyaltyAccount.balance)} pts` : "—"}
 					sub={loyaltyAccount ? formatPrice(loyaltyAccount.balance * programmeRupeesPerPoint) : undefined}
 				/>
 			</div>
@@ -55,7 +55,7 @@ export function CustomerOverviewTab({
 					</li>
 					<li>
 						<span className="text-[var(--color-ink-500)]">Member since</span>
-						<span className="ml-2">{new Date(customer.createdAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}</span>
+						<span className="ml-2">{formatStoreDateTime(customer.createdAt)}</span>
 					</li>
 					<li>
 						<span className="text-[var(--color-ink-500)]">Last updated</span>

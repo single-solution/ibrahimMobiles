@@ -1,6 +1,6 @@
 "use client";
 
-import { Gift } from "lucide-react";
+import { Gift, Hourglass } from "lucide-react";
 import { STORE_SETTING_GROUPS } from "@store/shared";
 import { FormSection } from "@/components/forms/FormSection";
 import { SettingsTabHero, type SettingsHeroMetric } from "@/app/settings/_components/settingsWorkspaceUi";
@@ -16,6 +16,13 @@ export function LoyaltySettings({ draft, saved, setField, onSaved, canUpdate }: 
 			tone: draft.loyaltyEarnPercent > 0 ? "good" : "off",
 			icon: Gift,
 		},
+		{
+			label: "Points expiry",
+			value: draft.loyaltyPointsExpiryMonths > 0 ? `${draft.loyaltyPointsExpiryMonths} months` : "Never",
+			hint: "Unspent points expire oldest first",
+			tone: draft.loyaltyPointsExpiryMonths > 0 ? "neutral" : "off",
+			icon: Hourglass,
+		},
 	];
 	return (
 		<SaveableSection
@@ -27,7 +34,7 @@ export function LoyaltySettings({ draft, saved, setField, onSaved, canUpdate }: 
 			canUpdate={canUpdate}
 			hero={<SettingsTabHero metrics={heroMetrics} />}
 		>
-			<FormSection title="Loyalty programme" description="Earn rate shown on checkout and credited when orders are delivered.">
+			<FormSection title="Loyalty programme" description="Earn rate shown on checkout and credited when orders are delivered, and how long unspent points last.">
 				<NumberField
 					label="Earn rate (% of order total)"
 					value={draft.loyaltyEarnPercent}
@@ -35,6 +42,16 @@ export function LoyaltySettings({ draft, saved, setField, onSaved, canUpdate }: 
 					trailingAddon="%"
 					placeholder="e.g. 1"
 					hint="Points earned per Rupee on the payable order total."
+					disabled={!canUpdate}
+					containerClassName="w-full"
+				/>
+				<NumberField
+					label="Points expire after (months)"
+					value={draft.loyaltyPointsExpiryMonths}
+					onChange={(value) => setField("loyaltyPointsExpiryMonths", Math.max(0, Math.floor(value)))}
+					trailingAddon="months"
+					placeholder="0 = never"
+					hint="Unspent points expire this many months after they were earned (oldest first). 0 = points never expire."
 					disabled={!canUpdate}
 					containerClassName="w-full"
 				/>

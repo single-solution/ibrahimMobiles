@@ -13,6 +13,7 @@
  *   - `MONGODB_URI` must look like an actual Mongo connection string so a
  *     stray `localhost:3000` typo blows up before queries fan out.
  */
+import { parseAbsoluteBaseUrl } from "./absoluteBaseUrl";
 import { logger } from "./logger";
 
 /** Minimum acceptable byte length of `AUTH_SECRET`. Anything shorter falls
@@ -46,7 +47,29 @@ const RECOMMENDED_VARS: Record<string, Array<{ names: string[]; impact: string }
 	],
 };
 
+/**
+ * "At least one of" absolute base URLs per app — used for links sent out of
+ * band (password-reset email). Checked in every environment because a
+ * relative reset link silently breaks the flow.
+ */
+const REQUIRED_ONE_OF_BASE_URLS: Record<string, Array<{ names: string[]; impact: string }>> = {
+	admin: [{ names: ["ADMIN_SITE_URL", "AUTH_URL"], impact: "password-reset emails cannot contain a working link (the admin Integrations 'Admin site URL' setting also works)" }],
+};
+
+function warnMissingBaseUrls(appName: string): void {
+	for (const { names, impact } of REQUIRED_ONE_OF_BASE_URLS[appName] ?? []) {
+		const configured = names.filter((name) => process.env[name]?.trim());
+		const valid = configured.filter((name) => parseAbsoluteBaseUrl(process.env[name]));
+		if (valid.length > 0) {
+			continue;
+		}
+		const detail = configured.length > 0 ? `${configured.join(" / ")} is not an absolute http(s) URL` : `${names.join(" or ")} not set`;
+		logger.warn({ app: appName, vars: names }, `server-env: ${detail} — ${impact}`);
+	}
+}
+
 function warnMissingRecommended(appName: string): void {
+	warnMissingBaseUrls(appName);
 	if (process.env.NODE_ENV !== "production") {
 		return;
 	}

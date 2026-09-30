@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import Link from "next/link";
 import { classNames } from "@store/shared";
 
@@ -13,7 +13,8 @@ interface ButtonOwnProps {
 	trailingIcon?: ReactNode;
 }
 
-type ButtonProps = ButtonOwnProps & ButtonHTMLAttributes<HTMLButtonElement>;
+/** React 19: `ref` is a plain prop on function components and is forwarded via `...rest`. */
+type ButtonProps = ButtonOwnProps & ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> };
 
 type ButtonLinkProps = ButtonOwnProps &
 	Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {

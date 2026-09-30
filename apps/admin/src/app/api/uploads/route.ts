@@ -25,10 +25,13 @@
  * trusting the browser-supplied MIME (`security.md` § File Upload).
  */
 
+import { after } from "next/server";
 import { assertContentTypeMatches, badRequest, logger, ok, payloadTooLarge, serverError, SNIFF_BYTE_COUNT, unsupportedMediaType, type StoredImage } from "@store/shared";
 import { resolveStorageProvider } from "@store/shared/server";
 
 import { requireSession } from "@/lib/api/requireSession";
+import type { VerifiedUser } from "@/lib/permissions";
+import { recordActivity } from "@/lib/services/activityLog";
 import {
 	ALLOWED_IMAGE_MIME,
 	ALLOWED_VIDEO_MIME,
@@ -77,6 +80,20 @@ function buildKeyPrefix(subjectKind: string | null, subjectId: string | null): s
 	}
 	segments.push(todayIsoDate());
 	return segments.join("/");
+}
+
+/** Audit trail for uploads (A23) — kind + count + subject, written after the response. */
+function auditUpload(actor: VerifiedUser, mediaKind: "image" | "video", count: number, subjectKind: string | null, subjectId: string | null, detail?: string) {
+	after(() =>
+		recordActivity({
+			actor,
+			action: "uploaded",
+			resourceType: "media",
+			resourceId: subjectId ?? undefined,
+			resourceLabel: `${count} ${mediaKind}${count === 1 ? "" : "s"}${subjectKind ? ` for ${subjectKind}` : ""}`,
+			detail,
+		}),
+	);
 }
 
 export async function POST(request: Request) {
@@ -136,6 +153,7 @@ export async function POST(request: Request) {
 				}
 				const image: StoredImage = { variants, blurDataURL, width: Math.trunc(width), height: Math.trunc(height), alt: altTextBase || "image" };
 				logger.info({ userId, subjectKind, subjectId }, "uploads: presigned image urls generated");
+				auditUpload(actor, "image", 1, subjectKind, subjectId, "Direct-to-storage upload signed");
 				return ok({ uploads, contentType, image });
 			}
 
@@ -155,6 +173,7 @@ export async function POST(request: Request) {
 			const key = `${keyPrefix}/video-${Date.now().toString(RADIX_BASE36)}.${extension}`;
 			const presigned = await createPresignedUploadUrl(key, contentType, { contentLength: declaredBytes });
 			logger.info({ userId, subjectKind, subjectId, key }, "uploads: presigned url generated");
+			auditUpload(actor, "video", 1, subjectKind, subjectId, `Direct-to-storage upload signed (${declaredBytes} bytes)`);
 			return ok({ ...presigned, contentType });
 		}
 
@@ -179,6 +198,7 @@ export async function POST(request: Request) {
 				storage,
 			});
 			logger.info({ userId, subjectKind, subjectId, width: stored.width, height: stored.height }, "uploads: image stored");
+			auditUpload(actor, "image", 1, subjectKind, subjectId);
 			return ok(stored);
 		}
 
@@ -209,6 +229,7 @@ export async function POST(request: Request) {
 		const key = `${keyPrefix}/video-${Date.now().toString(RADIX_BASE36)}.${extension}`;
 		const url = await storage.put(key, buffer, fileType);
 		logger.info({ userId, subjectKind, subjectId, sizeBytes: buffer.length }, "uploads: video stored");
+		auditUpload(actor, "video", 1, subjectKind, subjectId, `${buffer.length} bytes`);
 		return ok({ url, contentType: fileType, sizeBytes: buffer.length });
 	} catch (error) {
 		if (error instanceof UploadValidationError) {

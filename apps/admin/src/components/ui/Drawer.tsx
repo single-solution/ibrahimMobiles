@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, type CSSProperties, type ReactNode } from "react";
-import { useIsHydrated } from "@store/ui";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useFocusTrap, useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -31,6 +31,11 @@ const WIDTH_CLASSES: Record<NonNullable<DrawerProps["width"]>, string> = {
 export function Drawer({ isOpen, onClose, title, description, children, footer, topBar, width = "md", bodyClassName, ariaLabel }: DrawerProps) {
 	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
+	const panelRef = useRef<HTMLDivElement>(null);
+	const titleId = useId();
+	const descriptionId = useId();
+	// The panel only exists once presence has mounted it and the portal can render.
+	useFocusTrap(panelRef, isOpen && isMounted && isHydrated);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -58,7 +63,9 @@ export function Drawer({ isOpen, onClose, title, description, children, footer, 
 		<div
 			role="dialog"
 			aria-modal="true"
-			aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)}
+			aria-label={ariaLabel}
+			aria-labelledby={ariaLabel ? undefined : titleId}
+			aria-describedby={description ? descriptionId : undefined}
 			className="fixed inset-0 z-[var(--z-modal)] flex items-stretch justify-center sm:items-center sm:justify-center sm:p-6"
 		>
 			<button
@@ -68,8 +75,10 @@ export function Drawer({ isOpen, onClose, title, description, children, footer, 
 				className={classNames("absolute inset-0 bg-[var(--color-ink-900)]/40", isClosing ? "animate-sheet-fade-out" : "animate-sheet-fade")}
 			/>
 			<div
+				ref={panelRef}
+				tabIndex={-1}
 				className={classNames(
-					"relative flex w-full flex-col overflow-hidden border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)]",
+					"relative flex w-full flex-col overflow-hidden outline-none border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)]",
 					// Phones: edge-to-edge full-screen sheet (no rounded corners, no
 					// outer margin). Tablets+: centered modal with rounded corners.
 					"h-[100dvh] max-h-[100dvh] sm:rounded-[var(--radius-xl)] sm:border",
@@ -90,8 +99,14 @@ export function Drawer({ isOpen, onClose, title, description, children, footer, 
 					}
 				>
 					<div className="min-w-0 pr-1">
-						<h2 className="text-[14px] font-semibold leading-snug tracking-[-0.01em] text-[var(--color-ink-900)] md:text-[15px]">{title}</h2>
-						{Boolean(description) && <div className="mt-0.5 max-w-prose text-[10.5px] leading-snug text-[var(--color-ink-500)] md:text-[11px]">{description}</div>}
+						<h2 id={titleId} className="text-[14px] font-semibold leading-snug tracking-[-0.01em] text-[var(--color-ink-900)] md:text-[15px]">
+							{title}
+						</h2>
+						{Boolean(description) && (
+							<div id={descriptionId} className="mt-0.5 max-w-prose text-[10.5px] leading-snug text-[var(--color-ink-500)] md:text-[11px]">
+								{description}
+							</div>
+						)}
 					</div>
 					{!footer && (
 						<button

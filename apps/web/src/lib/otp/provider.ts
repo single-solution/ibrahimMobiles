@@ -6,6 +6,7 @@ import { getIntegrationSettings } from "@store/db";
 import { logger, maskPhone } from "@store/shared";
 
 import { createConnectivityPkOtpProvider } from "@/lib/otp/connectivityPkProvider";
+import { createE2eCaptureOtpProvider, E2E_OTP_PROVIDER_ID } from "@/lib/otp/e2eCaptureProvider";
 
 export interface OtpDeliveryRequest {
 	phoneFingerprint: string;
@@ -39,6 +40,10 @@ const consoleProvider: OtpProvider = {
 
 export async function getOtpProvider(): Promise<OtpProvider> {
 	const settings = await getIntegrationSettings();
+	// E2E suite only — env-selected and fenced by several guards (throws when any fails).
+	if ((process.env.OTP_PROVIDER ?? "").toLowerCase() === E2E_OTP_PROVIDER_ID) {
+		return createE2eCaptureOtpProvider(settings);
+	}
 	const explicit = settings.otpProvider === "auto" ? (process.env.OTP_PROVIDER ?? "").toLowerCase() : settings.otpProvider;
 
 	if (explicit === "connectivity-pk" || explicit === "connectivity" || explicit === "whatsapp") {

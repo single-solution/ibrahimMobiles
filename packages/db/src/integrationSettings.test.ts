@@ -15,7 +15,7 @@ describe("integration settings encryption at rest", () => {
 		vi.stubEnv("SETTINGS_ENCRYPTION_KEY", HEX_KEY);
 		const stored = encryptIntegrationSettingValue("smtpPass", "hunter2");
 		expect(isEncryptedSettingValue(stored)).toBe(true);
-		expect(String(stored)).toMatch(/^enc:v1:[^:]+:[^:]+:[^:]+$/);
+		expect(String(stored)).toMatch(/^enc:v2:[^:]+:[^:]+:[^:]+:[^:]+$/);
 		expect(String(stored)).not.toContain("hunter2");
 		expect(decryptIntegrationSettingValue("integration.smtpPass", stored)).toBe("hunter2");
 	});

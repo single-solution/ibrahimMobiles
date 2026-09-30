@@ -7,7 +7,7 @@ import { ArrowLeft, MessageSquare, X } from "lucide-react";
 import { buildWhatsAppLink, type ChatMessage, type ChatThread } from "@store/shared";
 
 import { ChatMessageBubble, ChatTypingIndicator, chatWelcomeMessage } from "@/app/_components/chat/chatMessageUi";
-import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
+import { useFocusTrap } from "@store/ui";
 
 import { ChatComposer } from "./chatComposer";
 

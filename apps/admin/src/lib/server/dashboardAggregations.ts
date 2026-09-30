@@ -1,4 +1,5 @@
 import { Order } from "@store/db";
+import { ORDER_NET_REVENUE_EXPR, revenueStatusMatch } from "@store/shared";
 
 import { PERCENT_DENOMINATOR } from "./dashboardDateBounds";
 
@@ -23,8 +24,14 @@ interface RangeRow {
 	totalRupees: number;
 }
 
+/**
+ * Sales-order count + net revenue placed in `[start, end)`. Only
+ * `REVENUE_STATUSES` count (confirmed → delivered), net of recorded refunds —
+ * unpaid, unconfirmed, cancelled, refunded and returned orders are excluded.
+ */
 export async function aggregateOrderRange(start: Date, end?: Date): Promise<RangeAgg> {
 	const match: Record<string, unknown> = {
+		...revenueStatusMatch(),
 		placedAt: end ? { $gte: start, $lt: end } : { $gte: start },
 	};
 	const rows = await Order.aggregate<RangeRow>([
@@ -33,7 +40,7 @@ export async function aggregateOrderRange(start: Date, end?: Date): Promise<Rang
 			$group: {
 				_id: null,
 				count: { $sum: 1 },
-				totalRupees: { $sum: "$totals.totalRupees" },
+				totalRupees: { $sum: ORDER_NET_REVENUE_EXPR },
 			},
 		},
 	]);

@@ -13,9 +13,10 @@
  *   {pageUrl}#itemlist        ItemList (listings)
  *   {pageUrl}#faq             FAQPage (only with real, visible FAQs)
  *
- * Rules: never invent data (no fake ratings/reviews, no guessed address or
- * hours), omit any field that isn't configured, and keep currency / country
- * env-driven via `storeLocale.ts`.
+ * Rules: never invent data (ratings / reviews only from real, approved,
+ * verified-purchase reviews; no guessed address or hours), omit any field
+ * that isn't configured, and keep currency / country env-driven via
+ * `storeLocale.ts`.
  */
 
 import { isVariantInStock } from "../catalog/variantAvailability";
@@ -585,13 +586,45 @@ export interface ProductGroupInput {
 	country?: string;
 	/** Defaults to 30 days from now. */
 	priceValidUntil?: string;
+	/** Approved-review summary (`Product.ratingAverage` / `ratingCount`); emitted only when count ≥ 1. */
+	rating?: { average: number; count: number } | null;
+	/** Approved reviews visible on the page (a handful — Google reads a sample). */
+	reviews?: ReadonlyArray<ProductReviewInput>;
+}
+
+export interface ProductReviewInput {
+	rating: number;
+	title?: string;
+	body: string;
+	authorName: string;
+	/** ISO date. */
+	datePublished: string;
+}
+
+/** `AggregateRating` from real approved reviews — `undefined` without any. */
+export function aggregateRatingNode(rating: { average: number; count: number } | null | undefined): JsonLdNode | undefined {
+	if (!rating || !(rating.count >= 1) || !(rating.average >= 1 && rating.average <= 5)) return undefined;
+	return { "@type": "AggregateRating", ratingValue: rating.average, reviewCount: Math.floor(rating.count), bestRating: 5, worstRating: 1 };
+}
+
+export function reviewNode(review: ProductReviewInput): JsonLdNode | null {
+	if (!(review.rating >= 1 && review.rating <= 5) || !review.body.trim()) return null;
+	return compact({
+		"@type": "Review",
+		reviewRating: { "@type": "Rating", ratingValue: review.rating, bestRating: 5, worstRating: 1 },
+		author: { "@type": "Person", name: review.authorName },
+		datePublished: review.datePublished.slice(0, 10),
+		name: nonEmpty(review.title),
+		reviewBody: review.body.trim(),
+	});
 }
 
 /**
  * `ProductGroup` + `hasVariant` (Google "product variants" markup). Only
  * in-stock variants are listed when any exist, so the SERP never shows a
  * price the shopper can't buy; with none in stock every variant is listed
- * as `OutOfStock`. No ratings/reviews are emitted — we have none.
+ * as `OutOfStock`. `aggregateRating` / `review` appear only with at least
+ * one approved review (never invented).
  */
 export function productGroupNode(input: ProductGroupInput): JsonLdNode {
 	const { product, brandName, gradeLabels, attributes, merchant } = input;
@@ -694,6 +727,8 @@ export function productGroupNode(input: ProductGroupInput): JsonLdNode {
 		mainEntityOfPage: { "@id": ids.webpage },
 		variesBy: variesBy.size > 0 ? Array.from(variesBy) : undefined,
 		offers: aggregateOffer,
+		aggregateRating: aggregateRatingNode(input.rating),
+		review: input.rating && input.rating.count >= 1 ? (input.reviews ?? []).map(reviewNode).filter((node): node is JsonLdNode => node !== null) : undefined,
 		hasVariant,
 	});
 }

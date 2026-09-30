@@ -1,4 +1,4 @@
-import { STORE_TIME_ZONE } from "@store/shared";
+import { ORDER_NET_REVENUE_EXPR, revenueStatusMatch, STORE_TIME_ZONE } from "@store/shared";
 import { connectDB, Order } from "@store/db";
 
 import { PERFORMANCE_RANGE_LABELS, type PerformanceCompare, type PerformanceRange } from "@/lib/dashboard/performancePeriod";
@@ -130,6 +130,7 @@ export async function loadPerformanceSummary(args: { range: PerformanceRange; co
 		Order.aggregate<DailyRevenueRow>([
 			{
 				$match: {
+					...revenueStatusMatch(),
 					placedAt: { $gte: period.currentStart, $lt: period.currentEnd },
 				},
 			},
@@ -138,7 +139,7 @@ export async function loadPerformanceSummary(args: { range: PerformanceRange; co
 					_id: {
 						$dateToString: { date: "$placedAt", format: "%Y-%m-%d", timezone: STORE_TIME_ZONE },
 					},
-					rupees: { $sum: "$totals.totalRupees" },
+					rupees: { $sum: ORDER_NET_REVENUE_EXPR },
 				},
 			},
 			{ $sort: { _id: 1 } },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, MessageCircle, Settings2, ShoppingBag } from "lucide-react";
 
 import {
@@ -32,6 +32,10 @@ import { useCart } from "@/lib/cart/useCart";
 import type { CartItem } from "@/lib/cart/types";
 import { useProductAttributeScope } from "@/lib/catalog/productAttributeScope";
 import { useGradesForCategory, useCategories } from "@/lib/core/storefrontReferenceContext";
+import { trackConversion } from "@/lib/analytics/conversions";
+import { RatingStars } from "@/components/shared/RatingStars";
+import { WishlistButton } from "@/components/shared/WishlistButton";
+import { StockAlertForm } from "@/components/shared/StockAlertForm";
 
 import { Configurator, ClosestMatchNotice } from "./variantSelectorConfigurator";
 import { PdpOfferGuidance } from "./PdpOfferGuidance";
@@ -193,6 +197,30 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
 
 	const attributeSummary = useMemo(() => describeSelection(selected, categoryAttributes), [selected, categoryAttributes]);
 
+	// ViewContent once per product view, with the variant the shopper lands on.
+	const viewTrackedForRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (!selected.id || viewTrackedForRef.current === product.id) {
+			return;
+		}
+		viewTrackedForRef.current = product.id;
+		trackConversion({
+			name: "view_content",
+			items: [
+				{
+					variantId: selected.id,
+					productId: product.id,
+					name: `${brandName} ${product.name}`,
+					brand: brandName,
+					category: product.categorySlug,
+					variant: selected.gradeSlug,
+					unitPrice: saleUnitPriceRupees,
+					quantity: 1,
+				},
+			],
+		});
+	}, [brandName, product.categorySlug, product.id, product.name, saleUnitPriceRupees, selected.gradeSlug, selected.id]);
+
 	const whatsappMessage = `Salam! I'd like to order the ${brandName} ${product.name} — Grade ${gradeLabelForCopy}${
 		attributeSummary ? ` (${attributeSummary})` : ""
 	} for ${formatPrice(saleUnitPriceRupees)}.`;
@@ -237,6 +265,21 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
 		}
 		setHasJustBeenAdded(true);
 		window.setTimeout(() => setHasJustBeenAdded(false), ADD_TO_CART_FLASH_MS);
+		trackConversion({
+			name: "add_to_cart",
+			items: [
+				{
+					variantId: selected.id,
+					productId: product.id,
+					name: `${brandName} ${product.name}`,
+					brand: brandName,
+					category: product.categorySlug,
+					variant: attributeSummary ? `${gradeLabelForCopy} · ${attributeSummary}` : gradeLabelForCopy,
+					unitPrice: saleUnitPriceRupees,
+					quantity: quantityToAdd,
+				},
+			],
+		});
 		toast(`${product.name} added to cart`);
 	};
 
@@ -249,9 +292,20 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
           configurator floating in the middle. */}
 			<div className="space-y-3 md:flex md:min-h-0 md:flex-col md:gap-3 md:space-y-0">
 				<header className="shrink-0 rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-gradient-to-br from-[var(--color-surface)] via-[var(--color-surface)] to-[var(--color-accent-50)]/40 px-3 py-2.5 shadow-[var(--shadow-sm)] md:px-4 md:py-3">
-					<h1 className="text-lg font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] sm:text-xl md:text-4xl md:leading-[1.08] md:tracking-[-0.02em]">
-						{productDisplayName(brandName, product.name)}
-					</h1>
+					<div className="flex items-start justify-between gap-3">
+						<h1 className="text-lg font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] sm:text-xl md:text-4xl md:leading-[1.08] md:tracking-[-0.02em]">
+							{productDisplayName(brandName, product.name)}
+						</h1>
+						<WishlistButton productId={product.id} productName={productDisplayName(brandName, product.name)} variant="pdp" className="shrink-0" />
+					</div>
+					{product.ratingCount && product.ratingAverage ? (
+						<a href="#reviews" className="mt-1 inline-flex items-center gap-1.5 text-[12.5px] text-[var(--color-ink-600)] hover:text-[var(--color-ink-900)]">
+							<RatingStars rating={product.ratingAverage} size={13} />
+							<span>
+								{product.ratingAverage.toFixed(1)} · {product.ratingCount} {product.ratingCount === 1 ? "review" : "reviews"}
+							</span>
+						</a>
+					) : null}
 				</header>
 
 				{productOffers.length > 0 ? (
@@ -297,6 +351,9 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
 				) : (
 					<SelectToSeePrice attributeLabels={missingAttributeLabels} />
 				)}
+				{isComplete && isExactMatch && selected.id ? (
+					<StockAlertForm productId={product.id} variantId={selected.id} isInStock={inStock} priceRupees={selected.priceRupees} />
+				) : null}
 			</div>
 
 			{isComplete ? (

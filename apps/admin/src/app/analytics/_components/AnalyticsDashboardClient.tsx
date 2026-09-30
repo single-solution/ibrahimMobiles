@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Compass, Eye, Gauge, MousePointerClick, Sparkles, Users } from "lucide-react";
 import type { AnalyticsEventItem, AnalyticsPeriod, AnalyticsSummary, FunnelSummary, SpeedInsightsSummary, WebVitalMetricSummary } from "@/lib/server/analyticsData";
-import { classNames } from "@store/shared";
+import { classNames, formatStoreNumber } from "@store/shared";
 import { AnalyticsKpiCard } from "./AnalyticsKpiCard";
 import { VitalItemCard } from "./VitalItemCard";
 import { AnalyticsInsightsRow } from "./AnalyticsInsightsRow";
@@ -97,14 +97,19 @@ export function AnalyticsDashboardClient({ initialSummary, initialSpeed, initial
 			    ROW 1: TOP KPI CARDS (6-CARD BENTO GRID)
 			    ═══════════════════════════════════════════════════ */}
 			<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-				<AnalyticsKpiCard label="Total Pageviews" value={initialSummary.totalPageViews.toLocaleString()} changePercent={initialSummary.pageViewsChange} icon={<Eye size={15} />} />
+				<AnalyticsKpiCard
+					label="Total Pageviews"
+					value={formatStoreNumber(initialSummary.totalPageViews)}
+					changePercent={initialSummary.pageViewsChange}
+					icon={<Eye size={15} />}
+				/>
 				<AnalyticsKpiCard
 					label="Unique Visitors"
-					value={initialSummary.uniqueVisitors.toLocaleString()}
+					value={formatStoreNumber(initialSummary.uniqueVisitors)}
 					changePercent={initialSummary.uniqueVisitorsChange}
 					icon={<Users size={15} />}
 				/>
-				<AnalyticsKpiCard label="Active Sessions" value={initialSummary.totalSessions.toLocaleString()} subtext="Visits with interaction" icon={<Compass size={15} />} />
+				<AnalyticsKpiCard label="Active Sessions" value={formatStoreNumber(initialSummary.totalSessions)} subtext="Visits with interaction" icon={<Compass size={15} />} />
 				<AnalyticsKpiCard
 					label="Avg Session Dwell"
 					value={`${Math.floor(initialSummary.avgDurationSeconds / 60)}m ${initialSummary.avgDurationSeconds % 60}s`}

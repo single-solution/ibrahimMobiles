@@ -8,6 +8,7 @@
  * details we don't want to expose, even to staff).
  */
 import { useEffect } from "react";
+import { reportBoundaryError } from "@store/shared";
 
 interface ErrorPageProps {
 	error: Error & { digest?: string };
@@ -16,6 +17,8 @@ interface ErrorPageProps {
 
 export default function AdminErrorPage({ error, reset }: ErrorPageProps) {
 	useEffect(() => {
+		// Client-side render errors never reach `onRequestError`; send them to /api/client-errors.
+		reportBoundaryError(error);
 		// Server-side failures are already logged by `onRequestError` (with request id);
 		// the console is only useful while developing.
 		if (process.env.NODE_ENV !== "production") {

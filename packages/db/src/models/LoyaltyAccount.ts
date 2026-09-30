@@ -44,7 +44,6 @@ const loyaltyAccountSchema = new Schema<LoyaltyAccountAttributes>(
 			ref: "Customer",
 			required: true,
 			unique: true,
-			index: true,
 		},
 		balance: { type: Number, required: true, default: 0, min: 0 },
 		lifetimeEarned: { type: Number, required: true, default: 0, min: 0 },

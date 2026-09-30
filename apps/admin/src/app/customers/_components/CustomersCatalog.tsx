@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, UserCircle } from "lucide-react";
+import { Download, Plus, UserCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { useToast } from "@/components/ui/Toast";
@@ -20,13 +20,14 @@ import { CustomerDetailPanel } from "./CustomerDetailPanel";
 import { InfiniteScrollSentinel } from "@/components/shared/InfiniteScrollSentinel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { apiFetch } from "@/lib/api";
+import { useMarkSidebarSectionSeen } from "@/lib/sidebarSummaryContext";
 import { useInfiniteList } from "@/lib/useInfiniteList";
 import { useDeferredCounts } from "@/lib/useDeferredCounts";
 import { useUrlParams } from "@/lib/url/useUrlParams";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 import { pingNavigationProgress, useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { getInitials } from "@/lib/initials";
-import { classNames, formatPrice, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
+import { classNames, formatPrice, formatTimeAgo, scheduleStateUpdate, formatStoreNumber } from "@store/shared";
 import type { ListResponse } from "@/lib/api/listOptions";
 import type { CustomerListCounts, CustomerSegment } from "@/lib/server/customerListQuery";
 import type { AdminCustomerSummary } from "@/types/models";
@@ -40,6 +41,8 @@ interface CustomersCatalogProps {
 }
 
 export function CustomersCatalog(props: CustomersCatalogProps) {
+	// Visiting the list clears this admin's sidebar badge (per-admin watermark).
+	useMarkSidebarSectionSeen("customers");
 	return (
 		<Suspense fallback={null}>
 			<CustomersCatalogInner {...props} />
@@ -62,6 +65,7 @@ function CustomersCatalogInner({ initial, programmeRupeesPerPoint }: CustomersCa
 	const canManage = can("customer_manage");
 	const canCreate = can("customer_update");
 	const canAdjustLoyalty = can("loyalty_manage") || can("customer_manage");
+	const canExport = can("data_export");
 
 	const segmentParam = searchParams.get("segment");
 	const segment: CustomerSegment = segmentParam === "loyalty" || segmentParam === "active" ? segmentParam : "all";
@@ -203,7 +207,23 @@ function CustomersCatalogInner({ initial, programmeRupeesPerPoint }: CustomersCa
 									)}
 								</>
 							}
-							action={canCreate ? <WorkspacePrimaryAction label="New customer" iconElement={<Plus size={14} />} onClick={() => setIsCreateOpen(true)} /> : undefined}
+							action={
+								canCreate || canExport ? (
+									<div className="flex items-center gap-1">
+										{canExport ? (
+											<a
+												href={`/api/customers/export${Object.keys(listParams).length > 0 ? `?${new URLSearchParams(listParams).toString()}` : ""}`}
+												download
+												className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-md)] px-1.5 text-[11px] font-semibold text-[var(--color-ink-600)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-900)]"
+												title="Download the customers in this view as CSV"
+											>
+												<Download size={12} aria-hidden /> CSV
+											</a>
+										) : null}
+										{canCreate ? <WorkspacePrimaryAction label="New customer" iconElement={<Plus size={14} />} onClick={() => setIsCreateOpen(true)} /> : null}
+									</div>
+								) : undefined
+							}
 							search={
 								<>
 									<WorkspaceSearchField value={searchInput} onChange={setSearchInput} placeholder="Search customers…" aria-label="Search customers" className="w-full" />
@@ -335,7 +355,7 @@ function CustomerListItem({ customer, isActive, onSelect }: { customer: AdminCus
 					<span className="font-semibold text-[var(--color-ink-800)]">
 						{customer.orderCount} order{customer.orderCount === 1 ? "" : "s"}
 					</span>
-					{customer.loyaltyBalance > 0 ? <span className="text-[var(--color-accent-700)]">{customer.loyaltyBalance.toLocaleString()} pts</span> : null}
+					{customer.loyaltyBalance > 0 ? <span className="text-[var(--color-accent-700)]">{formatStoreNumber(customer.loyaltyBalance)} pts</span> : null}
 				</span>
 			</span>
 		</button>

@@ -6,7 +6,21 @@ import { AlertTriangle, CheckCircle2, Circle, type LucideIcon } from "lucide-rea
 import { Button } from "@store/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-export type SettingsTabId = "urls" | "store" | "contact" | "payments" | "delivery" | "notices" | "policies" | "loyalty" | "inventory" | "integrations" | "seo" | "chat" | "cleanup";
+export type SettingsTabId =
+	| "urls"
+	| "store"
+	| "contact"
+	| "payments"
+	| "delivery"
+	| "notifications"
+	| "notices"
+	| "policies"
+	| "loyalty"
+	| "inventory"
+	| "integrations"
+	| "seo"
+	| "chat"
+	| "cleanup";
 
 export interface SettingsTabMeta {
 	id: SettingsTabId;
@@ -60,6 +74,11 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 				id: "delivery",
 				label: "Delivery Rules",
 				description: "Free-delivery threshold and courier rates applied at checkout.",
+			},
+			{
+				id: "notifications",
+				label: "Customer Notifications",
+				description: "WhatsApp order-status messages to customers and their templates.",
 			},
 			{
 				id: "loyalty",
@@ -131,6 +150,11 @@ const ALL_KNOWN_TABS: Record<string, SettingsTabMeta> = {
 		id: "payments",
 		label: "Payments & Bank",
 		description: "Toggle cash-on-delivery and bank transfer, bank account details, and checkout surcharges.",
+	},
+	notifications: {
+		id: "notifications",
+		label: "Customer Notifications",
+		description: "WhatsApp order-status messages to customers and their templates.",
 	},
 	delivery: {
 		id: "delivery",

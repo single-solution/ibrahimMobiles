@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { badRequest, created, FIELD_LIMITS, forbidden, hashPassword, isValidationError, ok, parseBody, validateEmail, validatePassword, validateString } from "@store/shared";
+import { badRequest, created, FIELD_LIMITS, forbidden, hashPassword, isValidationError, ok, parseBody, validateEmail, validateNewPassword, validateString } from "@store/shared";
 import { connectDB, handleMongoError, User, USER_ROLES, type UserRole } from "@store/db";
 
 import { requireSession } from "@/lib/api/requireSession";
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 		return badRequest(emailResult.error);
 	}
 
-	const passwordResult = validatePassword(body.password);
+	const passwordResult = validateNewPassword(body.password, { userInputs: [emailResult, typeof body.name === "string" ? body.name : undefined] });
 	if (isValidationError(passwordResult)) {
 		return badRequest(passwordResult.error);
 	}

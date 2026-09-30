@@ -2,6 +2,7 @@ import type { Types } from "mongoose";
 import type { CustomerAttributes, CustomerAddressAttributes, WithTimestamps } from "@store/db";
 import { asArray, asNumber, asString, objectIdString, toIsoDate } from "@store/shared";
 import type { AdminCustomer, AdminCustomerAddress } from "@/types/models";
+import { toCustomerRisk } from "@/lib/orders/orderCustomerRisk";
 
 export type CustomerLean = WithTimestamps<CustomerAttributes> & { _id: Types.ObjectId };
 
@@ -27,7 +28,11 @@ function toAddress(address: CustomerAddressAttributes): AdminCustomerAddress {
 	};
 }
 
-export function toCustomerResponse(customer: CustomerLean, stats: CustomerStats = { orderCount: 0, lifetimeSpendRupees: 0 }): AdminCustomer {
+/**
+ * `rtoWarningThreshold` (store setting) adds the blocked / repeat-RTO `risk`
+ * flags — pass it from detail endpoints; list rows leave it out.
+ */
+export function toCustomerResponse(customer: CustomerLean, stats: CustomerStats = { orderCount: 0, lifetimeSpendRupees: 0 }, rtoWarningThreshold?: number): AdminCustomer {
 	return {
 		id: objectIdString(customer?._id),
 		name: asString(customer?.name, "Customer"),
@@ -43,5 +48,9 @@ export function toCustomerResponse(customer: CustomerLean, stats: CustomerStats 
 		addresses: asArray<CustomerAddressAttributes>(customer?.addresses).map(toAddress),
 		createdAt: toIsoDate(customer?.createdAt),
 		updatedAt: toIsoDate(customer?.updatedAt),
+		...(customer?.anonymizedAt ? { anonymizedAt: toIsoDate(customer.anonymizedAt) } : {}),
+		...(rtoWarningThreshold !== undefined
+			? { risk: toCustomerRisk(customer, rtoWarningThreshold), blockedAt: customer?.blockedAt ? toIsoDate(customer.blockedAt) : undefined }
+			: {}),
 	};
 }

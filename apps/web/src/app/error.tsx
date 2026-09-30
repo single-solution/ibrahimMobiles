@@ -13,6 +13,7 @@
  */
 import { useEffect } from "react";
 
+import { reportBoundaryError } from "@store/shared";
 import { Button, ButtonLink } from "@store/ui";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 import { resolvePublicErrorDisplay } from "@/lib/errors/publicErrorMessage";
@@ -26,6 +27,8 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 	const copy = resolvePublicErrorDisplay(error);
 
 	useEffect(() => {
+		// Client-side render errors never reach `onRequestError`; send them to /api/client-errors.
+		reportBoundaryError(error);
 		// Server-side failures are already logged by `onRequestError` (with request id);
 		// the console is only useful while developing.
 		if (process.env.NODE_ENV !== "production") {

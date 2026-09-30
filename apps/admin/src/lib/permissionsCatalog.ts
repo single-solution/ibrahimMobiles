@@ -19,6 +19,12 @@ const PERMISSION_KEYS = [
 	"order_cancel",
 	"order_refund",
 	"order_delete",
+	// Record money received on an order (bank transfer confirmation, COD cash).
+	"payments_record",
+
+	// Return / warranty / exchange claims queue.
+	"returns_view",
+	"returns_update",
 
 	"customer_view",
 	"customer_update",
@@ -34,6 +40,8 @@ const PERMISSION_KEYS = [
 	"category_manage",
 	"brand_manage",
 	"offer_manage",
+	// Approve / reject / reply to customer product reviews.
+	"review_manage",
 
 	"media_view",
 	"media_upload",
@@ -50,6 +58,9 @@ const PERMISSION_KEYS = [
 	"activity_view",
 	"analytics_view",
 	"ai_view",
+	// Bulk CSV exports (orders / customers / catalog incl. cost prices) and the
+	// sales reports — kept separate because exports carry customer PII in bulk.
+	"data_export",
 
 	// Destructive bulk-data tooling lives behind its own permission so it
 	// can't be accidentally granted to a manager via permission inheritance.
@@ -78,6 +89,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlyArray<PermissionKey>> = 
 		"order_update",
 		"order_cancel",
 		"order_refund",
+		"payments_record",
+		"returns_view",
+		"returns_update",
 		"customer_view",
 		"customer_manage",
 		"loyalty_view",
@@ -86,6 +100,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlyArray<PermissionKey>> = 
 		"category_manage",
 		"brand_manage",
 		"offer_manage",
+		"review_manage",
 		"media_view",
 		"media_upload",
 		"settings_view",
@@ -94,6 +109,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlyArray<PermissionKey>> = 
 		"activity_view",
 		"analytics_view",
 		"ai_view",
+		"data_export",
 	],
 	product_manager: [
 		"product_view",
@@ -112,6 +128,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlyArray<PermissionKey>> = 
 	marketing_manager: [
 		"product_view",
 		"offer_manage",
+		"review_manage",
 		"category_manage",
 		"brand_manage",
 		"media_view",
@@ -121,5 +138,5 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlyArray<PermissionKey>> = 
 		"analytics_view",
 		"ai_view",
 	],
-	support_staff: ["product_view", "order_view", "customer_view", "inquiry_view", "inquiry_reply", "media_view", "ai_view"],
+	support_staff: ["product_view", "order_view", "returns_view", "customer_view", "inquiry_view", "inquiry_reply", "media_view", "ai_view"],
 };

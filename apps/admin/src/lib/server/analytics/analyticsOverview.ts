@@ -1,5 +1,5 @@
 import { connectDB, AnalyticsEvent } from "@store/db";
-import { STORE_COUNTRY, STORE_LOCALE, STORE_TIME_ZONE } from "@store/shared";
+import { STORE_COUNTRY, STORE_TIME_ZONE, formatStoreTime } from "@store/shared";
 import type { AnalyticsEventItem, AnalyticsPeriod, AnalyticsSummary, BrokenLinkSummary, CityTrafficSummary, ProductMerchSummary, SearchTermSummary } from "./analyticsTypes";
 import { formatRelativeTime, getPeriodStartDate } from "./analyticsHelpers";
 
@@ -320,7 +320,7 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 		const createdAt = e.createdAt ? new Date(e.createdAt as string) : new Date();
 		return {
 			id: String(e._id),
-			timestamp: createdAt.toLocaleTimeString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE }),
+			timestamp: formatStoreTime(createdAt),
 			timeAgo: formatRelativeTime(createdAt),
 			eventType: (e.eventType as AnalyticsEventItem["eventType"]) || "page_view",
 			path: String(e.path || "/"),

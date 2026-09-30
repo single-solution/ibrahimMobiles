@@ -10,3 +10,4 @@ export * from "./ColoredPill";
 export * from "./RouteTransition";
 export * from "./storeSettingsContext";
 export * from "./useIsHydrated";
+export * from "./useFocusTrap";

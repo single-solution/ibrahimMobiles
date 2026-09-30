@@ -6,6 +6,8 @@ import Link from "next/link";
 import { formatPrice, type Product } from "@store/shared";
 import { GradeBadge } from "@/components/shared/GradeBadge";
 import { ProductImage } from "@/components/shared/ProductImage";
+import { RatingStars } from "@/components/shared/RatingStars";
+import { WishlistButton } from "@/components/shared/WishlistButton";
 import { productHref } from "@/lib/catalog/productPaths";
 import { GRADE_DIMENSION_KEY } from "@/lib/catalog/pdpSelection";
 import { usePrefetchOnIntent } from "@/lib/navigation/usePrefetchOnIntent";
@@ -116,117 +118,132 @@ export const ProductCard = memo(function ProductCard({ product, catalogProduct, 
 	}, [catalog, inStock, offers]);
 
 	return (
-		<Link
-			ref={slideCycle.ref}
-			href={href}
-			// Viewport prefetch of 24 dynamic PDPs per listing page saturates
-			// slow 4G; intent prefetch (pointer/touch down, focus) below still
-			// warms the clicked card's route.
-			prefetch={false}
-			className="group block h-full rounded-[var(--radius-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink-900)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-canvas)]"
-			onMouseEnter={() => slideCycle.setPaused(true)}
-			onMouseLeave={() => slideCycle.setPaused(false)}
-			onBlur={() => slideCycle.setPaused(false)}
-			onPointerDown={prefetchHandlers.onPointerDown}
-			onTouchStart={prefetchHandlers.onTouchStart}
-			onFocus={() => {
-				slideCycle.setPaused(true);
-				prefetchHandlers.onFocus?.();
-			}}
-		>
-			<div className="lift glass-shine flex h-full flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)] hover:border-[var(--color-ink-200)]">
-				<div className="product-media-well relative aspect-square shrink-0 bg-[var(--color-canvas-deep)] group-hover:will-change-transform [backface-visibility:hidden]">
-					{shouldCycleGradeMedia && gradeSlides ? (
-						<ProductCardMediaCycle
-							activeIndex={slideCycle.activeIndex}
-							brandName={brandName}
-							brandSlug={product.brandSlug}
-							categorySlug={product.categorySlug}
-							heroImage={productHeroImage}
-							name={product.name}
-							slides={gradeSlides}
-							priority={priority}
-							offerCount={applicableOfferCount}
-						/>
-					) : isGradeListing && shouldCycleVariantChips && variantSlides ? (
-						<ProductCardMediaCycle
-							activeIndex={slideCycle.activeIndex}
-							brandName={brandName}
-							brandSlug={product.brandSlug}
-							categorySlug={product.categorySlug}
-							heroImage={productHeroImage}
-							name={product.name}
-							pinnedGradeSlug={pinnedGradeSlug}
-							slides={variantSlides}
-							priority={priority}
-							offerCount={applicableOfferCount}
-						/>
-					) : (
-						<>
-							<div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.04]">
-								<ProductImage image={productHeroImage} variant="card" name={product.name} brandName={brandName} brandSlug={product.brandSlug} priority={priority} />
-							</div>
-							<div className="absolute right-1.5 top-1.5 z-10 md:right-3 md:top-3">
-								<GradeBadge categorySlug={product.categorySlug} gradeSlug={staticGradeSlug} size="sm" />
-							</div>
-							{applicableOfferCount > 0 ? (
-								<div className="absolute left-1.5 top-1.5 z-10 md:left-3 md:top-3">
-									<ProductDealAvailableBadge offerCount={applicableOfferCount} />
+		// The heart is a sibling of the card link (a button inside a link is invalid
+		// HTML and swallows clicks); it sits over the image well's bottom-right corner.
+		<div className="relative h-full">
+			<Link
+				ref={slideCycle.ref}
+				href={href}
+				// Viewport prefetch of 24 dynamic PDPs per listing page saturates
+				// slow 4G; intent prefetch (pointer/touch down, focus) below still
+				// warms the clicked card's route.
+				prefetch={false}
+				className="group block h-full rounded-[var(--radius-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink-900)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-canvas)]"
+				onMouseEnter={() => slideCycle.setPaused(true)}
+				onMouseLeave={() => slideCycle.setPaused(false)}
+				onBlur={() => slideCycle.setPaused(false)}
+				onPointerDown={prefetchHandlers.onPointerDown}
+				onTouchStart={prefetchHandlers.onTouchStart}
+				onFocus={() => {
+					slideCycle.setPaused(true);
+					prefetchHandlers.onFocus?.();
+				}}
+			>
+				<div className="lift glass-shine flex h-full flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)] hover:border-[var(--color-ink-200)]">
+					<div className="product-media-well relative aspect-square shrink-0 bg-[var(--color-canvas-deep)] group-hover:will-change-transform [backface-visibility:hidden]">
+						{shouldCycleGradeMedia && gradeSlides ? (
+							<ProductCardMediaCycle
+								activeIndex={slideCycle.activeIndex}
+								brandName={brandName}
+								brandSlug={product.brandSlug}
+								categorySlug={product.categorySlug}
+								heroImage={productHeroImage}
+								name={product.name}
+								slides={gradeSlides}
+								priority={priority}
+								offerCount={applicableOfferCount}
+							/>
+						) : isGradeListing && shouldCycleVariantChips && variantSlides ? (
+							<ProductCardMediaCycle
+								activeIndex={slideCycle.activeIndex}
+								brandName={brandName}
+								brandSlug={product.brandSlug}
+								categorySlug={product.categorySlug}
+								heroImage={productHeroImage}
+								name={product.name}
+								pinnedGradeSlug={pinnedGradeSlug}
+								slides={variantSlides}
+								priority={priority}
+								offerCount={applicableOfferCount}
+							/>
+						) : (
+							<>
+								<div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.04]">
+									<ProductImage image={productHeroImage} variant="card" name={product.name} brandName={brandName} brandSlug={product.brandSlug} priority={priority} />
 								</div>
-							) : null}
-							{staticOverlayChipGroups.length > 0 && (
-								<div className="absolute bottom-1.5 left-1.5 z-10 max-w-[calc(100%-12px)] md:bottom-3 md:left-3">
-									<GroupedAttributeChipRow groups={staticOverlayChipGroups} maxHeightPx={OVERLAY_CHIP_ROW_MAX_PX} variant="overlay" />
+								<div className="absolute right-1.5 top-1.5 z-10 md:right-3 md:top-3">
+									<GradeBadge categorySlug={product.categorySlug} gradeSlug={staticGradeSlug} size="sm" />
 								</div>
-							)}
-						</>
-					)}
+								{applicableOfferCount > 0 ? (
+									<div className="absolute left-1.5 top-1.5 z-10 md:left-3 md:top-3">
+										<ProductDealAvailableBadge offerCount={applicableOfferCount} />
+									</div>
+								) : null}
+								{staticOverlayChipGroups.length > 0 && (
+									<div className="absolute bottom-1.5 left-1.5 z-10 max-w-[calc(100%-12px)] md:bottom-3 md:left-3">
+										<GroupedAttributeChipRow groups={staticOverlayChipGroups} maxHeightPx={OVERLAY_CHIP_ROW_MAX_PX} variant="overlay" />
+									</div>
+								)}
+							</>
+						)}
 
-					{(!hasVariants || !inStock) && (
-						<div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-ink-900)]/55">
-							<span className="rounded-[var(--radius-full)] bg-[var(--color-surface)] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--color-ink-900)] shadow-[var(--shadow-md)] md:px-4 md:py-1.5 md:text-[11px]">
-								{hasVariants ? "Sold out" : "Unavailable"}
-							</span>
-						</div>
-					)}
-				</div>
-
-				<div className="flex flex-1 flex-col">
-					<div className="flex flex-1 flex-col gap-1 p-2 md:gap-1.5 md:p-2.5">
-						<div className="space-y-1">
-							{(showGradeCountChip || showVariantCountChip) && (
-								<div className="flex items-center justify-between gap-2">
-									{showGradeCountChip && <ProductListingCountChip label={`${gradeCount} ${gradeCount === 1 ? "grade" : "grades"} available`} />}
-									{showVariantCountChip && <ProductListingCountChip label={`${variantsInGradeCount} ${variantsInGradeCount === 1 ? "variant" : "variants"} available`} />}
-								</div>
-							)}
-							<h3 className="line-clamp-1 text-[13px] font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] md:text-[15px]">{`${brandName} ${product.name}`}</h3>
-						</div>
-						{priceRange && priceRange.min > 0 ? (
-							<div className="mt-auto flex items-baseline gap-1 pt-1">
-								<span className="text-[13px] font-semibold tabular-nums text-[var(--color-ink-900)] md:text-[14.5px]">
-									{priceRange.min !== priceRange.max ? `${formatPrice(priceRange.min)} – ${formatPrice(priceRange.max)}` : formatPrice(priceRange.min)}
+						{(!hasVariants || !inStock) && (
+							<div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-ink-900)]/55">
+								<span className="rounded-[var(--radius-full)] bg-[var(--color-surface)] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--color-ink-900)] shadow-[var(--shadow-md)] md:px-4 md:py-1.5 md:text-[11px]">
+									{hasVariants ? "Sold out" : "Unavailable"}
 								</span>
 							</div>
-						) : null}
+						)}
 					</div>
 
-					{/* Attribute chips sit in their own tinted footer band — keeps
+					<div className="flex flex-1 flex-col">
+						<div className="flex flex-1 flex-col gap-1 p-2 md:gap-1.5 md:p-2.5">
+							<div className="space-y-1">
+								{(showGradeCountChip || showVariantCountChip) && (
+									<div className="flex items-center justify-between gap-2">
+										{showGradeCountChip && <ProductListingCountChip label={`${gradeCount} ${gradeCount === 1 ? "grade" : "grades"} available`} />}
+										{showVariantCountChip && <ProductListingCountChip label={`${variantsInGradeCount} ${variantsInGradeCount === 1 ? "variant" : "variants"} available`} />}
+									</div>
+								)}
+								<h3 className="line-clamp-1 text-[13px] font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] md:text-[15px]">{`${brandName} ${product.name}`}</h3>
+							</div>
+							{priceRange && priceRange.min > 0 ? (
+								<div className="mt-auto flex items-baseline gap-1 pt-1">
+									<span className="text-[13px] font-semibold tabular-nums text-[var(--color-ink-900)] md:text-[14.5px]">
+										{priceRange.min !== priceRange.max ? `${formatPrice(priceRange.min)} – ${formatPrice(priceRange.max)}` : formatPrice(priceRange.min)}
+									</span>
+									{catalog.ratingCount && catalog.ratingAverage ? (
+										<span className="ml-auto inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--color-ink-500)]">
+											<RatingStars rating={catalog.ratingAverage} size={11} label={`Rated ${catalog.ratingAverage.toFixed(1)} out of 5 from ${catalog.ratingCount} reviews`} />
+											<span aria-hidden>({catalog.ratingCount})</span>
+										</span>
+									) : null}
+								</div>
+							) : null}
+						</div>
+
+						{/* Attribute chips sit in their own tinted footer band — keeps
               card heights uniform across the grid even when an individual
               card has no chips to show. */}
-					<div className="border-t border-[var(--color-ink-100)] bg-[var(--color-canvas-deep)]/60 px-2 py-1.5 md:px-2.5 md:py-1.5">
-						<div className={CARD_FOOTER_CHIP_SLOT_CLASS}>
-							{shouldCycleVariantChips && variantSlides ? (
-								<ProductCardTitleChipCycle activeIndex={slideCycle.activeIndex} slides={variantSlides} />
-							) : shouldCycleGradeMedia && gradeSlides ? (
-								<ProductCardTitleChipCycle activeIndex={slideCycle.activeIndex} slides={gradeSlides} />
-							) : (
-								<GroupedAttributeChipRow groups={staticTitleChipGroups} maxHeightPx={TITLE_CHIP_ROW_MAX_PX} />
-							)}
+						<div className="border-t border-[var(--color-ink-100)] bg-[var(--color-canvas-deep)]/60 px-2 py-1.5 md:px-2.5 md:py-1.5">
+							<div className={CARD_FOOTER_CHIP_SLOT_CLASS}>
+								{shouldCycleVariantChips && variantSlides ? (
+									<ProductCardTitleChipCycle activeIndex={slideCycle.activeIndex} slides={variantSlides} />
+								) : shouldCycleGradeMedia && gradeSlides ? (
+									<ProductCardTitleChipCycle activeIndex={slideCycle.activeIndex} slides={gradeSlides} />
+								) : (
+									<GroupedAttributeChipRow groups={staticTitleChipGroups} maxHeightPx={TITLE_CHIP_ROW_MAX_PX} />
+								)}
+							</div>
 						</div>
 					</div>
 				</div>
+			</Link>
+			<div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+				<div className="pointer-events-auto absolute bottom-1.5 right-1.5 z-20 md:bottom-3 md:right-3">
+					<WishlistButton productId={catalog.id} productName={`${brandName} ${product.name}`} />
+				</div>
 			</div>
-		</Link>
+		</div>
 	);
 });

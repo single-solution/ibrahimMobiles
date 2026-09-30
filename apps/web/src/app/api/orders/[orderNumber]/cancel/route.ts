@@ -1,6 +1,14 @@
 import { after } from "next/server";
 
-import { applyOrderTransition, claimOrderStatusTransition, connectDB, fireOrderEventNotifications, handleMongoError, Order as OrderModel } from "@store/db";
+import {
+	applyOrderTransition,
+	claimOrderStatusTransition,
+	connectDB,
+	dispatchStockAlertsForReleasedStock,
+	fireOrderEventNotifications,
+	handleMongoError,
+	Order as OrderModel,
+} from "@store/db";
 import { badRequest, conflict, isCustomerCancellableOrderStatus, notFound, ok, unauthorized } from "@store/shared";
 
 import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
@@ -66,12 +74,15 @@ export async function POST(request: Request, { params }: RouteContext) {
 			return conflict("This order was just updated. Refresh and try again.");
 		}
 
-		await applyOrderTransition({
+		const { releasedStock } = await applyOrderTransition({
 			order: claimed,
 			previousStatus,
 			nextStatus: "cancelled",
 			actor: { id: actor.id },
 		});
+		if (releasedStock.length > 0) {
+			after(() => dispatchStockAlertsForReleasedStock(releasedStock));
+		}
 
 		after(() =>
 			fireOrderEventNotifications({

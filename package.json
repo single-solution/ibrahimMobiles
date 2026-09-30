@@ -26,12 +26,20 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"optimize:video": "node scripts/optimize-hero-video.mjs",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:e2e": "playwright test -c e2e",
+		"test:e2e:ui": "playwright test -c e2e --ui",
+		"test:e2e:install": "playwright install chromium",
+		"db:indexes": "node scripts/sync-indexes.mjs",
+		"db:indexes:dry": "node scripts/sync-indexes.mjs --dry-run"
 	},
 	"devDependencies": {
+		"@playwright/test": "^1.63.0",
 		"@types/node": "^22.10.0",
 		"@types/react": "^19.0.0",
 		"@types/react-dom": "^19.0.0",
+		"jiti": "^2.7.0",
+		"mongodb-memory-server": "^10.4.3",
 		"prettier": "^3.6.2",
 		"turbo": "^2.5.6",
 		"typescript": "~6.0.3",

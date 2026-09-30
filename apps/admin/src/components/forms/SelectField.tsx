@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type SelectHTMLAttributes } from "react";
+import { useId, useRef, useState, type ChangeEvent, type SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
 import { SearchableSelectPanel, Popover } from "@store/ui";
 import { classNames } from "@store/shared";
@@ -20,7 +20,9 @@ interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>,
 export function SelectField({ label, options, hint, id, className, value, onChange, disabled, required, name }: SelectFieldProps) {
 	const [isOpen, setIsOpen] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
-	const fieldId = id ?? (label ? `select-${label.toLowerCase().replace(/\s+/g, "-")}` : undefined);
+	const generatedId = useId();
+	const fieldId = id ?? generatedId;
+	const hintId = hint ? `${fieldId}-hint` : undefined;
 	const selectedValue = String(value ?? "");
 	const selectedLabel = options.find((option) => option.value === selectedValue)?.label;
 	const isDisabled = disabled || options.length === 0;
@@ -56,6 +58,7 @@ export function SelectField({ label, options, hint, id, className, value, onChan
 					disabled={isDisabled}
 					aria-haspopup="listbox"
 					aria-expanded={isOpen}
+					aria-describedby={hintId}
 					onClick={() => setIsOpen((open) => !open)}
 					className={classNames(
 						"flex h-full w-full items-center justify-between bg-transparent pl-3 pr-3 text-left text-[13px] text-[var(--color-ink-900)] focus:outline-none md:text-sm",
@@ -66,7 +69,11 @@ export function SelectField({ label, options, hint, id, className, value, onChan
 					<ChevronDown size={14} className={classNames("shrink-0 text-[var(--color-ink-400)] transition-transform", isOpen && "rotate-180")} />
 				</button>
 			</div>
-			{Boolean(hint) ? <p className="text-[11px] text-[var(--color-ink-500)]">{hint}</p> : null}
+			{hint ? (
+				<p id={hintId} className="text-[11px] text-[var(--color-ink-500)]">
+					{hint}
+				</p>
+			) : null}
 			<Popover
 				isOpen={isOpen}
 				anchorRef={containerRef}

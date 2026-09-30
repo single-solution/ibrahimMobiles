@@ -9,11 +9,12 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import type { IconName, SeoMeta, StructuredContent } from "@store/shared";
 
-import { DEFAULT_ICON, emptyStructuredContent, normalizeStructuredContent, slugify } from "@store/shared";
+import { DEFAULT_ICON, emptyStructuredContent, normalizeStructuredContent, resolveCategoryRequiresSerial, slugify } from "@store/shared";
 
 import { Button } from "@store/ui";
 import { Drawer } from "@/components/ui/Drawer";
 import { StructuredContentEditor } from "@/components/forms/StructuredContentEditor";
+import { Switch } from "@/components/forms/Switch";
 import { LucideIconPicker } from "@/components/icons/LucideIconPicker";
 import { CatalogSeoPanel } from "@/app/settings/_components/CatalogSeoPanel";
 import { SeoFaqEditor } from "@/app/settings/_components/SeoFaqEditor";
@@ -38,6 +39,8 @@ interface FormState {
 	description: string;
 	icon: IconName;
 	isActive: boolean;
+	/** IMEI/serial required per unit before dispatch; undefined = auto (phone-like categories). */
+	requiresSerial?: boolean;
 	content: StructuredContent;
 	seo: SeoMeta;
 }
@@ -48,6 +51,7 @@ function emptyForm(): FormState {
 		description: "",
 		icon: DEFAULT_ICON,
 		isActive: true,
+		requiresSerial: undefined,
 		content: emptyStructuredContent(),
 		seo: {},
 	};
@@ -59,6 +63,7 @@ function formFromCategory(category: AdminCategory): FormState {
 		description: category.description,
 		icon: category.icon,
 		isActive: category.isActive,
+		requiresSerial: category.requiresSerial,
 		content: normalizeStructuredContent(category.content, category.description),
 		seo: category.seo ?? {},
 	};
@@ -105,6 +110,7 @@ export function CategoryEditor({ isOpen, onClose, category, onSaved }: CategoryE
 				description: form.description.trim(),
 				icon: form.icon,
 				isActive: form.isActive,
+				...(typeof form.requiresSerial === "boolean" ? { requiresSerial: form.requiresSerial } : {}),
 				content: form.content,
 				seo: form.seo,
 			};
@@ -178,6 +184,12 @@ export function CategoryEditor({ isOpen, onClose, category, onSaved }: CategoryE
 						summaryRows={3}
 						maxSummaryLength={CATEGORY_FIELD_LIMITS.description}
 						bulletsHint="Optional bullets shown beneath the description on storefront category surfaces."
+					/>
+					<Switch
+						label="Require IMEI / serial before dispatch"
+						description="Staff must record one IMEI or serial per unit on orders with items from this category before marking them dispatched. On by default for phone categories."
+						checked={form.requiresSerial ?? resolveCategoryRequiresSerial({ slug: category?.slug, label: form.label })}
+						onCheckedChange={(requiresSerial) => setForm((prev) => ({ ...prev, requiresSerial }))}
 					/>
 					<LucideIconPicker value={form.icon} onChange={(icon) => setForm((prev) => ({ ...prev, icon }))} description="This icon appears on category cards and navigation chips." />
 					<CatalogSeoPanel

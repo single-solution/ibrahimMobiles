@@ -19,7 +19,21 @@
 import { NextResponse } from "next/server";
 
 import { badRequest, forbidden, ok, parseBody } from "@store/shared";
-import { connectDB, Customer, Attribute, Brand, Category, Grade, handleMongoError, Inquiry, LoyaltyAccount, Order, Product, releaseReservedInventoryForAllOrders } from "@store/db";
+import {
+	connectDB,
+	Customer,
+	Attribute,
+	Brand,
+	Category,
+	Grade,
+	handleMongoError,
+	Inquiry,
+	InquiryMessage,
+	LoyaltyAccount,
+	Order,
+	Product,
+	releaseReservedInventoryForAllOrders,
+} from "@store/db";
 
 import { bustAdminCaches, bustAdminOnlyCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { requireSession } from "@/lib/api/requireSession";
@@ -115,6 +129,8 @@ async function runCleanup(target: CleanupTarget): Promise<number> {
 			return result.deletedCount ?? 0;
 		}
 		case "inquiries": {
+			// Messages first so an interrupted cleanup never leaves orphans.
+			await InquiryMessage.deleteMany({});
 			const result = await Inquiry.deleteMany({});
 			return result.deletedCount ?? 0;
 		}

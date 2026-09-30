@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/api/requireSession";
-import { connectDB, Customer, handleMongoError, Order } from "@store/db";
+import { connectDB, Customer, deleteCustomerOrphans, getStoreSettings, handleMongoError, Order } from "@store/db";
 import { FIELD_LIMITS, badRequest, conflict, isValidId, isValidationError, noContent, notFound, ok, parseBody, validateEmail, validateString } from "@store/shared";
 
 import { bustAdminOnlyCaches } from "@/lib/cached";
@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 	}
 
 	const stat = await loadCustomerOrderStats(doc._id);
-	return ok(toCustomerResponse(doc, stat));
+	return ok(toCustomerResponse(doc, stat, (await getStoreSettings()).rtoWarningThreshold));
 }
 
 interface CustomerUpdateInput {
@@ -109,7 +109,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		});
 		bustAdminOnlyCaches();
 		const stat = await loadCustomerOrderStats(doc._id);
-		return ok(toCustomerResponse(doc, stat));
+		return ok(toCustomerResponse(doc, stat, (await getStoreSettings()).rtoWarningThreshold));
 	} catch (error) {
 		return handleMongoError(error);
 	}
@@ -141,6 +141,9 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 		if (!doc) {
 			return notFound("Customer not found");
 		}
+		// No orders (checked above) → nothing to keep: drop the loyalty account,
+		// chats, stock alerts and reviews that would otherwise be orphaned (A24).
+		await deleteCustomerOrphans(id, doc.phoneNumber);
 
 		await recordActivity({
 			actor,

@@ -8,7 +8,17 @@
  * anything restricted.
  */
 
-import { formatPrice, formatWarrantyPeriod, isVariantInStock, resolveWarrantyDays, slugify, type AssistantToolCall, type AssistantToolSchema, type Product } from "@store/shared";
+import {
+	formatPrice,
+	formatWarrantyPeriod,
+	isVariantInStock,
+	resolveWarrantyDays,
+	slugify,
+	STORE_CURRENCY_SYMBOL,
+	type AssistantToolCall,
+	type AssistantToolSchema,
+	type Product,
+} from "@store/shared";
 
 import { productHref } from "@/lib/catalog/productPaths";
 import { formatAssistantActiveDeals, quoteProductSavings } from "@/lib/chat/assistant/offerQuote";
@@ -46,8 +56,8 @@ export const ASSISTANT_TOOL_SCHEMAS: AssistantToolSchema[] = [
 					type: "string",
 					description: "Require a condition grade, e.g. 'brand-new', 'good-condition'.",
 				},
-				min_price: { type: "number", description: "Minimum price in Rs." },
-				max_price: { type: "number", description: "Maximum price in Rs (the customer's budget)." },
+				min_price: { type: "number", description: `Minimum price in ${STORE_CURRENCY_SYMBOL}.` },
+				max_price: { type: "number", description: `Maximum price in ${STORE_CURRENCY_SYMBOL} (the customer's budget).` },
 				in_stock_only: {
 					type: "boolean",
 					description: "Set true to return only items currently in stock.",

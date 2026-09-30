@@ -12,7 +12,7 @@ import {
 	ok,
 	parseBody,
 	validateEmail,
-	validatePassword,
+	validateNewPassword,
 	validateString,
 } from "@store/shared";
 import { connectDB, handleMongoError, User, USER_ROLES, type UserRole } from "@store/db";
@@ -154,7 +154,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		update.isSuperAdmin = Boolean(body.isSuperAdmin);
 	}
 	if (body.password !== undefined) {
-		const result = validatePassword(body.password);
+		const result = validateNewPassword(body.password);
 		if (isValidationError(result)) {
 			return badRequest(result.error);
 		}

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Paperclip, Sparkles } from "lucide-react";
-import { STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
+import { formatStoreDateTime } from "@store/shared";
 
 import { getInitials } from "@/lib/initials";
 import type { AdminInquiryAttachment, AdminInquiryMessage } from "@/types/models";
@@ -54,8 +54,7 @@ export function InquiryMessageRow({ message }: { message: AdminInquiryMessage })
 	const isCustomer = message.author === "customer";
 	const attachments = message.attachments ?? [];
 
-	const formattedTime = new Date(message.createdAt).toLocaleString(STORE_LOCALE, {
-		timeZone: STORE_TIME_ZONE,
+	const formattedTime = formatStoreDateTime(message.createdAt, {
 		month: "short",
 		day: "numeric",
 		hour: "numeric",

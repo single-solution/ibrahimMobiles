@@ -39,3 +39,8 @@ yarn-error.log*
 .idea
 *.tsbuildinfo
 next-env.d.ts
+
+# Playwright E2E artefacts
+e2e/.auth
+e2e/.report
+e2e/.results

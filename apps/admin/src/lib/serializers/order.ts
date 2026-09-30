@@ -1,6 +1,6 @@
 import type { Types } from "mongoose";
 import type { OrderAttributes, WithTimestamps } from "@store/db";
-import { asArray, asNumber, asString, objectIdString, toIsoDate } from "@store/shared";
+import { asArray, asNumber, asString, objectIdString, summarizeOrderMoney, toIsoDate } from "@store/shared";
 import type { AdminOrder, AdminOrderSummary } from "@/types/models";
 
 export type OrderLean = WithTimestamps<OrderAttributes> & { _id: Types.ObjectId };
@@ -39,6 +39,40 @@ export function summariseOrder(order: OrderLean): AdminOrderSummary {
 	};
 }
 
+type PaymentRecordLean = NonNullable<OrderLean["payments"]>[number];
+type RefundRecordLean = NonNullable<OrderLean["refunds"]>[number];
+
+/** Payments / refunds ledger + money summary + COD fields for the admin order DTO. */
+export function toOrderMoneyResponse(order: OrderLean): Pick<AdminOrder, "payments" | "refunds" | "money" | "codAdvanceRupees" | "returnReason"> {
+	const payments = asArray<PaymentRecordLean>(order?.payments);
+	const refunds = asArray<RefundRecordLean>(order?.refunds);
+	return {
+		payments: payments.map((entry, index) => ({
+			id: objectIdString(entry?._id) || `p${index}`,
+			amount: asNumber(entry?.amount),
+			method: entry?.method ?? "other",
+			reference: entry?.reference || undefined,
+			proofUrl: entry?.proofUrl || undefined,
+			note: entry?.note || undefined,
+			recordedByName: entry?.recordedByName || undefined,
+			recordedAt: toIsoDate(entry?.recordedAt),
+		})),
+		refunds: refunds.map((entry, index) => ({
+			id: objectIdString(entry?._id) || `r${index}`,
+			amount: asNumber(entry?.amount),
+			method: entry?.method ?? "other",
+			reference: entry?.reference || undefined,
+			reason: asString(entry?.reason),
+			returnRequestId: entry?.returnRequestId ? objectIdString(entry.returnRequestId) : undefined,
+			recordedByName: entry?.recordedByName || undefined,
+			recordedAt: toIsoDate(entry?.recordedAt),
+		})),
+		money: summarizeOrderMoney({ totalRupees: asNumber(order?.totals?.totalRupees), payments, refunds }),
+		codAdvanceRupees: asNumber(order?.codAdvanceRupees),
+		returnReason: order?.returnReason,
+	};
+}
+
 export function toOrderResponse(order: OrderLean): AdminOrder {
 	const items = asArray<OrderLean["items"][number]>(order?.items);
 	const totals = order?.totals ?? EMPTY_TOTALS;
@@ -52,6 +86,12 @@ export function toOrderResponse(order: OrderLean): AdminOrder {
 			variantSummary: asString(line?.variantSummary),
 			unitPriceRupees: asNumber(line?.unitPriceRupees),
 			quantity: asNumber(line?.quantity),
+			warrantyDays: typeof line?.warrantyDays === "number" ? line.warrantyDays : undefined,
+			gradeLabel: line?.gradeLabel || undefined,
+			imageUrl: line?.imageUrl || undefined,
+			productSlug: line?.productSlug || undefined,
+			categorySlug: line?.categorySlug || undefined,
+			serials: asArray<string>(line?.serials).filter((serial) => typeof serial === "string" && serial.length > 0),
 		})),
 		totals: {
 			subtotalRupees: asNumber(totals?.subtotalRupees),
@@ -77,9 +117,16 @@ export function toOrderResponse(order: OrderLean): AdminOrder {
 			note: entry?.note,
 		})),
 		trackingNote: order?.trackingNote,
+		dispatchVideoUrl: order?.dispatchVideoUrl || undefined,
+		courier: order?.courier || undefined,
+		trackingNumber: order?.trackingNumber || undefined,
+		paymentProof: order?.paymentProof?.url
+			? { url: order.paymentProof.url, reference: order.paymentProof.reference || undefined, uploadedAt: toIsoDate(order.paymentProof.uploadedAt) }
+			: undefined,
 		estimatedDeliveryAt: order?.estimatedDeliveryAt ? toIsoDate(order.estimatedDeliveryAt) : undefined,
 		pointsEarned: order?.pointsEarned ?? 0,
 		pointsRedeemed: order?.pointsRedeemed ?? 0,
+		...toOrderMoneyResponse(order),
 		createdAt: toIsoDate(order?.createdAt),
 		updatedAt: toIsoDate(order?.updatedAt),
 	};

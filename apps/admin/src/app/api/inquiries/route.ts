@@ -75,7 +75,10 @@ export async function GET(request: Request) {
 			filter.status = { $ne: "resolved" };
 		}
 
-		const [docs, total] = await Promise.all([Inquiry.find(filter).sort({ lastMessageAt: -1 }).skip(skip).limit(limit).lean<InquiryLean[]>(), Inquiry.countDocuments(filter)]);
+		const [docs, total] = await Promise.all([
+			Inquiry.find(filter).select({ messages: 0 }).sort({ lastMessageAt: -1 }).skip(skip).limit(limit).lean<InquiryLean[]>(),
+			Inquiry.countDocuments(filter),
+		]);
 
 		const payload: ListResponse<AdminInquirySummary> = {
 			items: docs.map(summariseInquiry),

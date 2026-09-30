@@ -1,6 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
+import { formatStoreNumber } from "@store/shared";
 import type { AnalyticsSummary } from "@/lib/server/analyticsData";
 import { Modal } from "@/components/ui/Modal";
 
@@ -48,7 +49,7 @@ export function PagesModal({
 										<p className="font-semibold text-[var(--color-ink-900)]">{page.title || page.path}</p>
 										<p className="font-mono text-[11px] text-[var(--color-ink-500)]">{page.path}</p>
 									</td>
-									<td className="px-3 py-2 text-right font-bold tabular-nums">{page.views.toLocaleString()}</td>
+									<td className="px-3 py-2 text-right font-bold tabular-nums">{formatStoreNumber(page.views)}</td>
 									<td className="px-3 py-2 text-right tabular-nums">{page.avgDuration}s</td>
 									<td className="px-3 py-2 text-right tabular-nums">{page.bounceRate}%</td>
 								</tr>

@@ -7,13 +7,16 @@ import {
 	BadgePercent,
 	BarChart3,
 	ExternalLink,
+	FileBarChart,
 	FolderTree,
 	LayoutDashboard,
 	MessageSquare,
 	Package,
+	RotateCcw,
 	Settings,
 	ShieldCheck,
 	ShoppingCart,
+	Star,
 	UserCircle,
 } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -41,10 +44,13 @@ interface SidebarItem {
 /** Nav items hidden when the signed-in user lacks the permission key. */
 export const NAV_ITEM_PERMISSIONS: Partial<Record<string, PermissionKey>> = {
 	"/analytics": "analytics_view",
+	"/reports": "data_export",
 	"/orders": "order_view",
+	"/returns": "returns_view",
 	"/inquiries": "inquiry_view",
 	"/customers": "customer_view",
 	"/products": "product_view",
+	"/reviews": "review_manage",
 	"/categories": "category_manage",
 	"/offers": "offer_manage",
 	"/activity": "activity_view",
@@ -58,12 +64,14 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 		items: [
 			{ href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
 			{ href: "/analytics", label: "Analytics & Speed", icon: BarChart3, permission: "analytics_view" },
+			{ href: "/reports", label: "Reports", icon: FileBarChart, permission: "data_export" },
 		],
 	},
 	{
 		title: "Sales",
 		items: [
 			{ href: "/orders", label: "Orders", icon: ShoppingCart },
+			{ href: "/returns", label: "Returns", icon: RotateCcw },
 			{ href: "/inquiries", label: "Inquiries", icon: MessageSquare },
 			{ href: "/customers", label: "Customers", icon: UserCircle },
 		],
@@ -74,6 +82,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 			{ href: "/products", label: "Products", icon: Package },
 			{ href: "/categories", label: "Categories", icon: FolderTree },
 			{ href: "/offers", label: "Offers", icon: BadgePercent },
+			{ href: "/reviews", label: "Reviews", icon: Star },
 		],
 	},
 	{

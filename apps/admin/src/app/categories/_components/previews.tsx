@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from "react";
-import { formatAttributeOptionLabel, type IconName, type StructuredContent } from "@store/shared";
+import { formatAttributeOptionLabel, formatPrice, type IconName, type StructuredContent } from "@store/shared";
 
 import type { AdminAttribute, AdminAttributeOption } from "@/types/models";
 import { LucideIconRenderer } from "@/components/icons/LucideIconRenderer";
@@ -351,7 +351,7 @@ export function AttributeCardChipPreview({ attribute }: { attribute: AttributeDr
 			<div className="aspect-square w-14 rounded-md bg-[var(--color-ink-100)]" />
 			<div className="flex-1">
 				<p className="text-[12px] font-semibold text-[var(--color-ink-900)]">Sample product</p>
-				<p className="text-[11px] text-[var(--color-ink-500)]">Brand · Rs 0</p>
+				<p className="text-[11px] text-[var(--color-ink-500)]">Brand · {formatPrice(0)}</p>
 				<div className="mt-1.5 flex flex-wrap gap-1">
 					{first ? (
 						<span className="inline-flex items-center rounded-full bg-[var(--color-accent-100)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent-800)]">

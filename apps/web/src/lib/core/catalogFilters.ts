@@ -157,10 +157,12 @@ export function buildSort(sort: SortOption | undefined): SortSpec {
 		// Every mode ends with `_id` so ties (same price / timestamp / name)
 		// have a stable order — otherwise `$skip` pagination can repeat or
 		// drop products between pages.
+		// Price sorts use the stored `Product.minPriceRupees` (maintained on every
+		// variant write, indexed with the category visibility prefix).
 		case "price-asc":
-			return { _minPrice: 1, createdAt: -1, _id: -1 };
+			return { minPriceRupees: 1, createdAt: -1, _id: -1 };
 		case "price-desc":
-			return { _minPrice: -1, createdAt: -1, _id: -1 };
+			return { minPriceRupees: -1, createdAt: -1, _id: -1 };
 		case "name-asc":
 			return { name: 1, _id: 1 };
 		case "recently-updated":
@@ -169,10 +171,6 @@ export function buildSort(sort: SortOption | undefined): SortSpec {
 		default:
 			return { createdAt: -1, _id: -1 };
 	}
-}
-
-export function sortNeedsMinPrice(sort: SortOption | undefined): boolean {
-	return sort === "price-asc" || sort === "price-desc";
 }
 
 /**

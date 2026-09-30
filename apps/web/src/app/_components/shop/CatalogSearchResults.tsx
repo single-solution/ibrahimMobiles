@@ -6,6 +6,7 @@ import { logger } from "@store/shared";
 import { ShopIntroHero } from "@/app/_components/shop/ShopIntroHero";
 import { ShopProductsAreaFallback } from "@/components/shared/ShopListingSkeleton";
 import { ShopProductFeed } from "@/components/shared/ShopProductFeed";
+import { SearchConversionBeacon } from "@/components/telemetry/ConversionBeacons";
 import { catalogRootHref } from "@/lib/catalog/productPaths";
 import { getProductsPageCached } from "@/lib/core/cached";
 
@@ -21,6 +22,7 @@ export function CatalogSearchResults({ query, requestedPage }: { query: string; 
 			<ShopIntroHero />
 			<div className="mx-auto w-full max-w-[1440px] px-4 pb-24 pt-2 md:px-6 md:pb-16 md:pt-4 lg:px-8">
 				<h1 className="sr-only">{query ? `Search results for “${query}”` : "Shop all products"}</h1>
+				{query && requestedPage === 1 ? <SearchConversionBeacon query={query} /> : null}
 				<Suspense fallback={<ShopProductsAreaFallback />}>
 					<SearchResultsList query={query} requestedPage={requestedPage} />
 				</Suspense>

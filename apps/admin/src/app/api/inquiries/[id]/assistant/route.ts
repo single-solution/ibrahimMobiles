@@ -76,7 +76,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			detail: body.enabled ? "Assistant resumed" : "Assistant paused",
 		});
 
-		return created(toInquiryLatestPage(refreshed));
+		return created(await toInquiryLatestPage(refreshed));
 	} catch (error) {
 		return handleMongoError(error);
 	}

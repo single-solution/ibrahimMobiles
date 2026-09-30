@@ -11,12 +11,25 @@ export function countCustomerChatMessages(messages: Pick<ChatMessage, "author">[
 	return messages.filter((message) => message.author === "customer").length;
 }
 
-export function guestChatLoginRequired(input: { customerId?: string; phoneNumber: string; guestMessageLimit: number; messages: Pick<ChatMessage, "author">[] }): boolean {
+/**
+ * True when a guest preview thread has used its free customer messages.
+ * Pass `customerMessageCount` (e.g. an indexed count from the
+ * `InquiryMessage` collection) instead of loading every message; `messages`
+ * is the legacy in-memory fallback.
+ */
+export function guestChatLoginRequired(input: {
+	customerId?: string;
+	phoneNumber: string;
+	guestMessageLimit: number;
+	messages?: Pick<ChatMessage, "author">[];
+	customerMessageCount?: number;
+}): boolean {
 	if (input.customerId) {
 		return false;
 	}
 	if (!isAnonymousChatPhone(input.phoneNumber)) {
 		return false;
 	}
-	return countCustomerChatMessages(input.messages) >= input.guestMessageLimit;
+	const count = input.customerMessageCount ?? countCustomerChatMessages(input.messages ?? []);
+	return count >= input.guestMessageLimit;
 }

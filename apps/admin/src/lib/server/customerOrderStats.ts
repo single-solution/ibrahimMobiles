@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import { LoyaltyAccount, Order } from "@store/db";
+import { ORDER_NET_REVENUE_IF_REVENUE_EXPR } from "@store/shared";
 
 export interface CustomerOrderStats {
 	orderCount: number;
@@ -21,7 +22,8 @@ export async function loadCustomerOrderStats(customerId: Types.ObjectId): Promis
 				$group: {
 					_id: null,
 					orderCount: { $sum: 1 },
-					lifetimeSpendRupees: { $sum: "$totals.totalRupees" },
+					// Lifetime spend = REVENUE_STATUSES only, net of refunds; orderCount stays "orders placed".
+					lifetimeSpendRupees: { $sum: ORDER_NET_REVENUE_IF_REVENUE_EXPR },
 					lastOrderAt: { $max: "$placedAt" },
 				},
 			},

@@ -6,7 +6,7 @@
  * matching guest cookie can post.
  *
  * Side effects on the inquiry doc:
- *   - `messages` ← push new entry (`author: "customer"`).
+ *   - new `InquiryMessage` (`author: "customer"`) via `appendInquiryMessage`.
  *   - `lastMessageAt` / `lastMessagePreview` / `lastMessageAuthor`
  *     refreshed so the admin inbox sort surfaces the activity.
  *   - `unreadByTeam` += 1 (admin acks reset this on read).
@@ -23,12 +23,21 @@
 
 import { after } from "next/server";
 
-import { Inquiry as InquiryModel, connectDB, getStoreSettings, getIntegrationSettings, resolveInquiryStaffNotifyTargets } from "@store/db";
+import {
+	Inquiry as InquiryModel,
+	appendInquiryMessage,
+	connectDB,
+	countInquiryMessagesByAuthor,
+	getStoreSettings,
+	getIntegrationSettings,
+	resolveInquiryStaffNotifyTargets,
+} from "@store/db";
 import {
 	badRequest,
 	CHAT_MESSAGE_BODY_MAX,
 	created,
 	guestChatLoginRequired,
+	isAnonymousChatPhone,
 	isFieldError,
 	logger,
 	parseBody,
@@ -113,12 +122,15 @@ export async function POST(request: Request, { params }: RouteContext) {
 		inquiry = await claimAnonymousThreadIfNeeded(inquiry, session.user.customerId);
 	}
 
+	// Only guest preview threads are capped — count (indexed) just for those.
+	const isGuestPreview = !inquiry.customerId && isAnonymousChatPhone(inquiry.phoneNumber);
 	if (
+		isGuestPreview &&
 		guestChatLoginRequired({
 			customerId: inquiry.customerId?.toString(),
 			phoneNumber: inquiry.phoneNumber,
 			guestMessageLimit: settings.guestMessageLimit,
-			messages: inquiry.messages,
+			customerMessageCount: await countInquiryMessagesByAuthor(inquiry, "customer"),
 		})
 	) {
 		return Response.json(
@@ -136,17 +148,15 @@ export async function POST(request: Request, { params }: RouteContext) {
 		// Use the post-claim id: claiming may merge the guest thread into the
 		// customer's canonical thread (a different doc) and delete this one.
 		const inquiryId = inquiry._id;
-		await InquiryModel.updateOne(
-			{ _id: inquiryId },
+		await appendInquiryMessage(
+			inquiry,
 			{
-				$push: {
-					messages: {
-						author: "customer",
-						authorName: inquiry.customerName,
-						body: bodyResult,
-						createdAt: now,
-					},
-				},
+				author: "customer",
+				authorName: inquiry.customerName,
+				body: bodyResult,
+				createdAt: now,
+			},
+			{
 				$set: {
 					lastMessageAt: now,
 					lastMessagePreview: bodyResult.slice(0, 280),
@@ -201,7 +211,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			});
 		}
 
-		return created({ ...toThreadLatestPage(refreshed), assistantPending });
+		return created({ ...(await toThreadLatestPage(refreshed)), assistantPending });
 	} catch (error) {
 		logger.error({ error, inquiryId: id }, "Failed to post chat message");
 		return serverError("Could not send your message. Please try again.");

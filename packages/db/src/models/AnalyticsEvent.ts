@@ -35,23 +35,23 @@ export interface AnalyticsEventAttributes {
 
 const analyticsEventSchema = new Schema<AnalyticsEventAttributes>(
 	{
-		eventType: { type: String, enum: ANALYTICS_EVENT_TYPES, required: true, index: true },
-		path: { type: String, required: true, trim: true, index: true },
+		eventType: { type: String, enum: ANALYTICS_EVENT_TYPES, required: true },
+		path: { type: String, required: true, trim: true },
 		title: { type: String, trim: true },
 		referrer: { type: String, trim: true },
-		sessionId: { type: String, required: true, trim: true, index: true },
+		sessionId: { type: String, required: true, trim: true },
 		visitorId: { type: String, trim: true },
 		device: { type: String, enum: DEVICE_TYPES, default: "desktop" },
 		browser: { type: String, trim: true },
 		os: { type: String, trim: true },
 		country: { type: String, trim: true },
-		city: { type: String, trim: true, index: true },
+		city: { type: String, trim: true },
 		region: { type: String, trim: true },
-		vitalMetric: { type: String, enum: WEB_VITAL_METRICS, index: true },
+		vitalMetric: { type: String, enum: WEB_VITAL_METRICS },
 		vitalValue: { type: Number },
 		vitalRating: { type: String, enum: VITAL_RATINGS },
 		durationMs: { type: Number, default: 0 },
-		eventName: { type: String, trim: true, index: true },
+		eventName: { type: String, trim: true },
 		eventData: { type: Schema.Types.Mixed },
 	},
 	{ timestamps: true },
@@ -64,12 +64,18 @@ const analyticsEventSchema = new Schema<AnalyticsEventAttributes>(
 const ANALYTICS_RETENTION_SECONDS = 90 * 24 * 60 * 60;
 
 analyticsEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: ANALYTICS_RETENTION_SECONDS });
+// Write-heavy collection: keep the index set to what the admin analytics
+// queries (apps/admin/src/lib/server/analytics/**) actually use.
+//   • TTL `createdAt` — live visitors (`createdAt` window), city breakdown,
+//     recent-events feed (`sort createdAt -1`).
+//   • `{ eventType, createdAt }` — every overview / funnel aggregate
+//     (`eventType: "page_view" | "search" | "error_404"` + period).
+//   • `{ eventType, vitalMetric, createdAt }` — Speed Insights per-metric
+//     aggregates on sampled `web_vital` rows.
+// Older single-field / per-dimension indexes are dropped by
+// `npm run db:indexes -- --drop-extra`.
 analyticsEventSchema.index({ eventType: 1, createdAt: -1 });
-analyticsEventSchema.index({ path: 1, createdAt: -1 });
-analyticsEventSchema.index({ vitalMetric: 1, createdAt: -1 });
-analyticsEventSchema.index({ sessionId: 1, createdAt: -1 });
-analyticsEventSchema.index({ eventName: 1, createdAt: -1 });
-analyticsEventSchema.index({ city: 1, createdAt: -1 });
+analyticsEventSchema.index({ eventType: 1, vitalMetric: 1, createdAt: -1 });
 
 export const AnalyticsEvent: Model<AnalyticsEventAttributes> =
 	(mongoose.models.AnalyticsEvent as Model<AnalyticsEventAttributes>) ?? mongoose.model<AnalyticsEventAttributes>("AnalyticsEvent", analyticsEventSchema);

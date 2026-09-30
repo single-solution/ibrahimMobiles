@@ -5,6 +5,7 @@ import { DashboardMobileEyebrowActions, DashboardSectionActionLink } from "@/app
 import { PerformancePeriodSelector } from "@/app/_components/dashboard/PerformancePeriodSelector";
 import { SectionHeader } from "@/app/_components/dashboard/DashboardPrimitives";
 import { ShopHealthSection } from "@/app/_components/dashboard/ShopHealthSection";
+import { SeoHealthSection } from "@/app/_components/dashboard/SeoHealthSection";
 import { MobileMonthKpis, MobileRecentInquiries, MobileTodayKpis } from "@/app/_components/dashboard/MobileDashboardSections";
 import {
 	DesktopAttentionKpis,
@@ -76,6 +77,7 @@ export default async function AdminOverviewPage({
 	const actor = await requirePageSession("/");
 	const canViewOrders = hasPermission(actor, "order_view");
 	const canViewActivity = hasPermission(actor, "activity_view");
+	const canViewSeoHealth = hasPermission(actor, "settings_view");
 	const resolved = (await searchParams) ?? {};
 	const range: PerformanceRange = isPerformanceRange(resolved.range) ? resolved.range : "month";
 	const compare: PerformanceCompare = isPerformanceCompare(resolved.compare) ? resolved.compare : "previous";
@@ -124,6 +126,17 @@ export default async function AdminOverviewPage({
 						<ShopHealthSection />
 					</Suspense>
 				</div>
+
+				{canViewSeoHealth && (
+					<div className="reveal app-section">
+						<div className="app-section-eyebrow">
+							<span>SEO health</span>
+						</div>
+						<Suspense fallback={<ShopHealthFallback />}>
+							<SeoHealthSection />
+						</Suspense>
+					</div>
+				)}
 
 				<div className="reveal app-section">
 					<div className="app-section-eyebrow">
@@ -200,6 +213,11 @@ export default async function AdminOverviewPage({
 									<Suspense fallback={<ShopHealthFallback />}>
 										<ShopHealthSection />
 									</Suspense>
+									{canViewSeoHealth && (
+										<Suspense fallback={<ShopHealthFallback />}>
+											<SeoHealthSection />
+										</Suspense>
+									)}
 									<div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
 										<Suspense fallback={<DesktopRecentInquiriesFallback />}>
 											<DesktopRecentInquiries />

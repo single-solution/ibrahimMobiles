@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { listInquiryMessages } from "@store/db";
 import type { InquiryAttributes, InquiryMessageAttributes, WithTimestamps } from "@store/db";
 import type { AdminInquiry, AdminInquiryMessage, AdminInquirySummary } from "@/types/models";
 import {
@@ -10,7 +11,6 @@ import {
 	normalizeChatStatus,
 	objectIdString,
 	resolveAssistantMuteReason,
-	sliceChatMessages,
 	toIsoDate,
 } from "@store/shared";
 
@@ -87,16 +87,12 @@ export function toInquiryResponse(
 /**
  * Serialize an inquiry carrying only its most recent message page (+ a flag for
  * whether older history exists). Used by reply / attachment endpoints so the
- * payload stays bounded and the panel can lazy-load older messages.
+ * payload stays bounded and the panel can lazy-load older messages. The page
+ * is read from the `InquiryMessage` collection (indexed, latest N).
  */
-export function toInquiryLatestPage(inquiry: InquiryLean): AdminInquiry {
-	const all = asArray<InquiryMessageAttributes>(inquiry.messages);
-	const slice = sliceChatMessages(all, { limit: CHAT_MESSAGE_PAGE_SIZE });
+export async function toInquiryLatestPage(inquiry: InquiryLean): Promise<AdminInquiry> {
 	return toInquiryResponse(inquiry, {
 		includeInternal: true,
-		page: {
-			messages: all.slice(slice.start, slice.end),
-			hasMoreOlder: slice.hasMoreOlder,
-		},
+		page: await listInquiryMessages(inquiry, { limit: CHAT_MESSAGE_PAGE_SIZE }),
 	});
 }

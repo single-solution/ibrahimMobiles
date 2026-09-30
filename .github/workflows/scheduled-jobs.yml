@@ -18,6 +18,9 @@ on:
   schedule:
     - cron: "5 * * * *" # expire-orders — hourly
     - cron: "0 21 * * *" # seo-reconcile — daily 21:00 UTC
+    - cron: "15 22 * * *" # loyalty-expiry — daily 22:15 UTC
+    - cron: "0 3 * * *" # health-digest — daily 03:00 UTC
+    - cron: "*/15 * * * *" # notifications — outbox retries every 15 min
   workflow_dispatch:
     inputs:
       job:
@@ -28,6 +31,9 @@ on:
         options:
           - expire-orders
           - seo-reconcile
+          - loyalty-expiry
+          - health-digest
+          - notifications
 
 permissions:
   contents: read
@@ -58,6 +64,9 @@ jobs:
           case "$SCHEDULE" in
             "0 21 * * *") JOB=seo-reconcile ;;
             "5 * * * *") JOB=expire-orders ;;
+            "15 22 * * *") JOB=loyalty-expiry ;;
+            "0 3 * * *") JOB=health-digest ;;
+            "*/15 * * * *") JOB=notifications ;;
             *) JOB="$INPUT_JOB" ;;
           esac
           echo "name=$JOB" >> "$GITHUB_OUTPUT"

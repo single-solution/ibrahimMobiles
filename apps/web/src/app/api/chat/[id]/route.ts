@@ -7,13 +7,12 @@
  *
  * Marks unseen agent messages as read by the customer (resets
  * `unreadByCustomer` to 0 and stamps each unread agent message's
- * `readByCustomerAt`). The next agent reply will re-increment the
+ * `readByCustomerAt` via `markAgentMessagesReadByCustomer`). The next agent reply will re-increment the
  * counter on the admin side.
  */
 
-import { Inquiry as InquiryModel, connectDB } from "@store/db";
-import type { InquiryMessageAttributes } from "@store/db";
-import { asArray, CHAT_MESSAGE_PAGE_SIZE, isThreadUnchangedForPoll, notModified, ok, parsePollSince, sliceChatMessages, threadPollEtag } from "@store/shared";
+import { Inquiry as InquiryModel, connectDB, listInquiryMessages, markAgentMessagesReadByCustomer } from "@store/db";
+import { CHAT_MESSAGE_PAGE_SIZE, isThreadUnchangedForPoll, notModified, ok, parsePollSince, threadPollEtag } from "@store/shared";
 
 import { enforceChatPollRateLimit } from "@/lib/api/chatRateLimit";
 import { resolveChatAccess } from "@/lib/chat/access";
@@ -63,33 +62,18 @@ export async function GET(request: Request, { params }: RouteContext) {
 	let toReturn: InquiryLean = inquiry;
 	if (!isPoll && !isOlderPage && inquiry.unreadByCustomer > 0) {
 		await connectDB();
-		const now = new Date();
-		await InquiryModel.updateOne(
-			{ _id: inquiry._id },
-			{
-				$set: {
-					unreadByCustomer: 0,
-					"messages.$[unread].readByCustomerAt": now,
-				},
-			},
-			{
-				arrayFilters: [{ "unread.author": "agent", "unread.readByCustomerAt": { $exists: false } }],
-			},
-		);
+		await markAgentMessagesReadByCustomer(inquiry);
 		const refreshed = await InquiryModel.findById(inquiry._id).lean<InquiryLean>();
 		if (refreshed) toReturn = refreshed;
 	}
 
-	const allMessages = asArray<InquiryMessageAttributes>(toReturn.messages);
-	const slice = sliceChatMessages(allMessages, {
+	// Indexed page read from the InquiryMessage collection (legacy embedded
+	// threads are merged in by the helper) — a poll fetches only newer messages.
+	const page = await listInquiryMessages(toReturn, {
 		beforeId,
 		sinceMillis: since ? since.getTime() : null,
 		limit: CHAT_MESSAGE_PAGE_SIZE,
 	});
-	const page = {
-		messages: allMessages.slice(slice.start, slice.end),
-		hasMoreOlder: slice.hasMoreOlder,
-	};
 
 	const response = ok(toThread(toReturn, page));
 	response.headers.set("ETag", etag);

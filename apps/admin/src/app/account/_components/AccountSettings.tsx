@@ -13,12 +13,14 @@ import { useToast } from "@/components/ui/Toast";
 import { WorkspaceFrame, WorkspaceListHeader } from "@/components/shared/workspaceUi";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatRole } from "@/lib/initials";
-import { FIELD_LIMITS, STORE_PHONE_EXAMPLE } from "@store/shared";
+import { FIELD_LIMITS, NEW_PASSWORD_MIN_CHARS, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AdminUser } from "@/types/models";
+import { TeamSecurityPolicy } from "./TeamSecurityPolicy";
+import { TwoFactorSettings } from "./TwoFactorSettings";
 
 const EMAIL_MAX_CHARS = 320;
 const PASSWORD_MAX_CHARS = 128;
-const PASSWORD_MIN_CHARS = 8;
+const PASSWORD_MIN_CHARS = NEW_PASSWORD_MIN_CHARS;
 
 const ROLE_LABEL: Record<AdminUser["role"], string> = {
 	owner: "Owner",
@@ -39,9 +41,12 @@ export function AccountSettings() {
 
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
+	const [loadedEmail, setLoadedEmail] = useState("");
+	const [profileCurrentPassword, setProfileCurrentPassword] = useState("");
 	const [phoneNumber, setPhoneNumber] = useState("");
 	const [roleLabel, setRoleLabel] = useState("");
 
+	const [currentPassword, setCurrentPassword] = useState("");
 	const [password, setPassword] = useState("");
 	const [passwordConfirm, setPasswordConfirm] = useState("");
 
@@ -52,6 +57,7 @@ export function AccountSettings() {
 				if (cancelled) return;
 				setName(account.name);
 				setEmail(account.email);
+				setLoadedEmail(account.email);
 				setPhoneNumber(account.phoneNumber ?? "");
 				setRoleLabel(account.isSuperAdmin ? "Owner" : (ROLE_LABEL[account.role] ?? formatRole(account.role)));
 			})
@@ -67,6 +73,8 @@ export function AccountSettings() {
 		};
 	}, [toast]);
 
+	const emailChanged = email.trim().toLowerCase() !== loadedEmail.trim().toLowerCase();
+
 	async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (profileSaving) return;
@@ -78,12 +86,15 @@ export function AccountSettings() {
 					name: name.trim(),
 					email: email.trim(),
 					phoneNumber: phoneNumber.trim() || undefined,
+					...(emailChanged ? { currentPassword: profileCurrentPassword } : {}),
 				},
 			});
 			await updateSession({
 				name: updated.name,
 				email: updated.email,
 			});
+			setLoadedEmail(updated.email);
+			setProfileCurrentPassword("");
 			toast.success("Profile updated.");
 			router.refresh();
 		} catch (error) {
@@ -104,8 +115,9 @@ export function AccountSettings() {
 		try {
 			await apiFetch("/api/account", {
 				method: "PUT",
-				json: { password },
+				json: { password, currentPassword },
 			});
+			setCurrentPassword("");
 			setPassword("");
 			setPasswordConfirm("");
 			toast.success("Password updated.");
@@ -169,6 +181,18 @@ export function AccountSettings() {
 								autoComplete="email"
 								inputMode="email"
 							/>
+							{emailChanged ? (
+								<TextField
+									label="Current password"
+									type="password"
+									value={profileCurrentPassword}
+									onChange={(event) => setProfileCurrentPassword(event.target.value)}
+									required
+									maxLength={PASSWORD_MAX_CHARS}
+									autoComplete="current-password"
+									hint="Required to change your sign-in email."
+								/>
+							) : null}
 							<TextField
 								label="Phone number"
 								value={phoneNumber}
@@ -192,7 +216,19 @@ export function AccountSettings() {
 					</form>
 
 					<form id="password" onSubmit={handlePasswordSubmit} className="scroll-mt-4">
-						<FormSection title="Password" description="Choose a new password for signing in to the admin console. Minimum 8 characters.">
+						<FormSection
+							title="Password"
+							description={`Choose a new password for signing in to the admin console. At least ${PASSWORD_MIN_CHARS} characters; common passwords are rejected — a phrase of unrelated words works well.`}
+						>
+							<TextField
+								label="Current password"
+								type="password"
+								value={currentPassword}
+								onChange={(event) => setCurrentPassword(event.target.value)}
+								required
+								maxLength={PASSWORD_MAX_CHARS}
+								autoComplete="current-password"
+							/>
 							<TextField
 								label="New password"
 								type="password"
@@ -201,7 +237,7 @@ export function AccountSettings() {
 								required
 								minLength={PASSWORD_MIN_CHARS}
 								maxLength={PASSWORD_MAX_CHARS}
-								placeholder="At least 8 characters"
+								placeholder={`At least ${PASSWORD_MIN_CHARS} characters`}
 								autoComplete="new-password"
 							/>
 							<TextField
@@ -223,6 +259,9 @@ export function AccountSettings() {
 							</div>
 						</FormSection>
 					</form>
+
+					<TwoFactorSettings />
+					<TeamSecurityPolicy />
 				</div>
 			</div>
 		</WorkspaceFrame>

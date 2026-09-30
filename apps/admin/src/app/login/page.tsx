@@ -4,12 +4,14 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { ArrowRight, Lock, Mail, ShoppingBag } from "lucide-react";
+import { ArrowRight, KeyRound, Lock, Mail, ShoppingBag } from "lucide-react";
 import { safeRedirectPath } from "@store/shared";
 import { Button, useStoreSettings } from "@store/ui";
 import { TextField } from "@/components/forms/TextField";
 
 const GENERIC_LOGIN_ERROR = "Invalid email or password.";
+const LOCKED_LOGIN_ERROR = "Too many sign-in attempts. Wait a few minutes and try again.";
+const INVALID_CODE_ERROR = "That code didn't match. Enter the newest code from your authenticator app, or a recovery code.";
 
 export default function AdminLoginPage() {
 	const { siteName } = useStoreSettings();
@@ -71,6 +73,8 @@ function LoginForm() {
 
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
+	const [totp, setTotp] = useState("");
+	const [needsCode, setNeedsCode] = useState(false);
 	const [error, setError] = useState(paramError ? GENERIC_LOGIN_ERROR : "");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -83,11 +87,26 @@ function LoginForm() {
 			const result = await signIn("credentials", {
 				email: email.trim(),
 				password,
+				...(needsCode ? { totp: totp.trim() } : {}),
 				redirect: false,
 			});
 
 			if (!result || result.error) {
-				setError(GENERIC_LOGIN_ERROR);
+				const code = result?.code;
+				if (code === "2fa_required") {
+					// Password was right — ask for the second step.
+					setNeedsCode(true);
+				} else if (code === "2fa_invalid") {
+					setNeedsCode(true);
+					setTotp("");
+					setError(INVALID_CODE_ERROR);
+				} else if (code === "locked") {
+					setError(LOCKED_LOGIN_ERROR);
+				} else {
+					setNeedsCode(false);
+					setTotp("");
+					setError(GENERIC_LOGIN_ERROR);
+				}
 				setIsSubmitting(false);
 				return;
 			}
@@ -128,6 +147,23 @@ function LoginForm() {
 				className="text-[15px]"
 			/>
 
+			{needsCode ? (
+				<TextField
+					label="Authentication code"
+					value={totp}
+					onChange={(event) => setTotp(event.target.value)}
+					leadingIcon={<KeyRound size={16} />}
+					placeholder="6-digit code or recovery code"
+					autoComplete="one-time-code"
+					inputMode="text"
+					autoFocus
+					required
+					disabled={isSubmitting}
+					className="text-[15px]"
+					hint="Open your authenticator app. Lost your phone? Use one of your recovery codes."
+				/>
+			) : null}
+
 			{error ? (
 				<p
 					role="alert"
@@ -145,7 +181,7 @@ function LoginForm() {
 				isLoading={isSubmitting}
 				trailingIcon={!isSubmitting ? <ArrowRight size={16} /> : undefined}
 			>
-				{isSubmitting ? "Signing in…" : "Sign in"}
+				{isSubmitting ? "Signing in…" : needsCode ? "Verify and sign in" : "Sign in"}
 			</Button>
 		</form>
 	);

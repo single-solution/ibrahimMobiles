@@ -6,7 +6,7 @@ import { ArrowRight, KeyRound, MessageCircle, Phone as PhoneIcon } from "lucide-
 import { Button, useStoreSettings } from "@store/ui";
 import { Input } from "@/components/ui/Input";
 import { OtpInput } from "@/components/ui/OtpInput";
-import { buildWhatsAppLink, classNames, OTP_CODE_LENGTH, STORE_PHONE_EXAMPLE } from "@store/shared";
+import { buildWhatsAppLink, classNames, isStoreMobileNumber, OTP_CODE_LENGTH, STORE_PHONE_EXAMPLE } from "@store/shared";
 
 import { setSignedIn } from "@/lib/auth/useIsSignedIn";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
@@ -27,9 +27,11 @@ export interface PhoneOtpProps {
 	onVerified: () => void;
 	phonePlaceholder?: string;
 	autoFocusPhone?: boolean;
+	/** When set (checkout), a failed code delivery also offers "Order via WhatsApp" with this prefilled message. */
+	whatsAppOrderMessage?: string;
 }
 
-export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phonePlaceholder = STORE_PHONE_EXAMPLE, autoFocusPhone = false }: PhoneOtpProps) {
+export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phonePlaceholder = STORE_PHONE_EXAMPLE, autoFocusPhone = false, whatsAppOrderMessage }: PhoneOtpProps) {
 	const { whatsappNumber, supportPhone } = useStoreSettings();
 	const [step, setStep] = useState<"phone" | "code">("phone");
 	const [phone, setPhone] = useState("");
@@ -44,6 +46,7 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 	// True when verifying a code the team issued out-of-band (no "sent to" wording).
 	const [adminCodeMode, setAdminCodeMode] = useState(false);
 	const codeInputRef = useRef<HTMLInputElement | null>(null);
+	const phoneInputRef = useRef<HTMLInputElement | null>(null);
 
 	useEffect(() => {
 		if (resendIn <= 0) {
@@ -110,11 +113,20 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 		event.preventDefault();
 		const currentPhone = phone.trim();
 		if (!currentPhone) {
+			phoneInputRef.current?.focus();
+			return;
+		}
+		// A20: validate before the round-trip and put focus on the field in error.
+		if (!isStoreMobileNumber(currentPhone)) {
+			setError(`Enter a valid mobile number, e.g. ${STORE_PHONE_EXAMPLE}.`);
+			phoneInputRef.current?.focus();
 			return;
 		}
 		const issued = await requestCode(currentPhone);
 		if (issued) {
 			window.setTimeout(() => codeInputRef.current?.focus(), CODE_AUTOFOCUS_DELAY_MS);
+		} else {
+			phoneInputRef.current?.focus();
 		}
 	}
 
@@ -124,6 +136,7 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 		}
 		if (currentCode.length < OTP_CODE_LENGTH) {
 			setError(`Please enter the full ${OTP_CODE_LENGTH}-digit code.`);
+			codeInputRef.current?.focus();
 			return;
 		}
 		setIsVerifying(true);
@@ -136,6 +149,7 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 			});
 			if (result?.error) {
 				setError("That code didn't match. Please try again.");
+				codeInputRef.current?.focus();
 				return;
 			}
 			setSignedIn(true);
@@ -164,6 +178,7 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 				<form onSubmit={handlePhoneSubmit} className="reveal-stagger space-y-4">
 					<div className="reveal">
 						<Input
+							ref={phoneInputRef}
 							label="WhatsApp number"
 							value={phone}
 							onChange={(e) => setPhone(e.target.value)}
@@ -198,6 +213,17 @@ export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phoneP
 							<Button type="button" variant="outline" size="sm" leadingIcon={<KeyRound size={13} />} onClick={enterAdminCode}>
 								I have a code from our team
 							</Button>
+							{whatsAppOrderMessage && whatsappNumber ? (
+								<a
+									href={buildWhatsAppLink(whatsAppOrderMessage, whatsappNumber)}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="tap inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-whatsapp)] px-3 py-1.5 text-[12px] font-semibold text-[var(--color-on-dark)] hover:bg-[var(--color-whatsapp-dark)]"
+								>
+									<MessageCircle size={13} />
+									Order via WhatsApp
+								</a>
+							) : null}
 							{contactHref ? (
 								<a
 									href={contactHref}
