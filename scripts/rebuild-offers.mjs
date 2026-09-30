@@ -211,9 +211,7 @@ function buildSeedCheckoutOffer(sortOrder) {
 		? [{ type: "payment_method", operator: "in", value: pickRandom(CHECKOUT_PAYMENTS) }]
 		: [{ type: "cart_total", operator: "gte", value: randomInt(3000, 25000) }];
 
-	const title = usePayment
-		? `${conditions[0].value} checkout bonus`
-		: `Spend Rs ${conditions[0].value}+ deal`;
+	const title = usePayment ? `${conditions[0].value} checkout bonus` : `Spend Rs ${conditions[0].value}+ deal`;
 
 	return {
 		title,
@@ -287,9 +285,7 @@ async function main() {
 
 		let nextConditions = peer.conditions;
 		const needsFix = isStorewideOffer(peer) || !hasValidCatalogDealScope(nextConditions);
-		let conflict = hasValidCatalogDealScope(nextConditions)
-			? findOfferCatalogScopeConflict(nextConditions, keptPeers, products)
-			: null;
+		let conflict = hasValidCatalogDealScope(nextConditions) ? findOfferCatalogScopeConflict(nextConditions, keptPeers, products) : null;
 
 		if (needsFix || conflict) {
 			const reason = needsFix ? (isStorewideOffer(peer) ? "storewide/empty" : "incomplete scope") : `overlap → ${conflict.conflictingOfferTitle}`;
@@ -321,10 +317,7 @@ async function main() {
 
 		if (!isCheckoutOnlyOffer(peer) && hasValidCatalogDealScope(peer.conditions)) {
 			const normalizedAction = normalizeCatalogOfferAction(row.action ?? { type: "percentage_discount", value: 10, target: "matched_items" });
-			const actionChanged =
-				row.action?.type !== normalizedAction.type ||
-				row.action?.target !== normalizedAction.target ||
-				row.action?.value !== normalizedAction.value;
+			const actionChanged = row.action?.type !== normalizedAction.type || row.action?.target !== normalizedAction.target || row.action?.value !== normalizedAction.value;
 			if (actionChanged) {
 				stats.actionFixed += 1;
 				const actionUpdate = {

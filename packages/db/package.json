@@ -8,17 +8,18 @@
 		".": "./src/index.ts"
 	},
 	"engines": {
-		"node": ">=22.0.0"
+		"node": "22.x"
 	},
 	"scripts": {
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"lint": "eslint src --max-warnings 0"
 	},
 	"dependencies": {
 		"@store/shared": "*",
-		"mongoose": "^9.6.2",
-		"next": "^16.2.6"
+		"mongoose": "^9.10.3",
+		"next": "^16.3.7"
 	},
 	"devDependencies": {
-		"typescript": "^6.0.3"
+		"typescript": "~6.0.3"
 	}
 }

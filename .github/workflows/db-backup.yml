@@ -1,0 +1,61 @@
+name: Nightly MongoDB backup
+
+# Atlas free tier (M0) has no backups. This dumps the database nightly and
+# uploads it to the Cloudflare R2 bucket under backups/. Free on GitHub Actions.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_MONGODB_URI          read-only Atlas user connection string
+#   BACKUP_R2_ENDPOINT          https://<account-id>.r2.cloudflarestorage.com
+#   BACKUP_R2_BUCKET            bucket name (a private bucket is recommended)
+#   BACKUP_R2_ACCESS_KEY_ID
+#   BACKUP_R2_SECRET_ACCESS_KEY
+# The job skips itself until BACKUP_MONGODB_URI is set.
+
+on:
+  schedule:
+    - cron: "0 22 * * *" # 03:00 PKT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$MONGODB_URI" ]; then
+            echo "BACKUP_MONGODB_URI not set — skipping backup."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install MongoDB database tools
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          wget -q https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2204-x86_64-100.10.0.deb
+          sudo apt-get install -y ./mongodb-database-tools-ubuntu2204-x86_64-100.10.0.deb
+
+      - name: Dump
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          STAMP=$(date -u +%Y-%m-%dT%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          mongodump --uri="$MONGODB_URI" --gzip --archive="backup-$STAMP.archive.gz"
+          ls -la backup-*.archive.gz
+
+      - name: Upload to R2
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 cp "backup-$STAMP.archive.gz" "s3://${{ secrets.BACKUP_R2_BUCKET }}/backups/backup-$STAMP.archive.gz" \
+            --endpoint-url "${{ secrets.BACKUP_R2_ENDPOINT }}"

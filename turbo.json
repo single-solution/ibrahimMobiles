@@ -15,13 +15,6 @@
 		"AWS_S3_PUBLIC_URL_BASE",
 		"AWS_S3_ENDPOINT",
 		"OTP_PROVIDER",
-		"WHATSAPP_CLOUD_ACCESS_TOKEN",
-		"WHATSAPP_PHONE_NUMBER_ID",
-		"WHATSAPP_OTP_TEMPLATE_NAME",
-		"WHATSAPP_CLOUD_API_VERSION",
-		"WHATSAPP_OTP_TEMPLATE_INCLUDES_BUTTON",
-		"WHATSAPP_STAFF_NOTIFY_TEMPLATE",
-		"WHATSAPP_CUSTOMER_ORDER_TEMPLATE",
 		"SMTP_HOST",
 		"SMTP_PORT",
 		"SMTP_USER",
@@ -29,7 +22,6 @@
 		"SMTP_FROM",
 		"ADMIN_SITE_URL",
 		"STAFF_NOTIFY_EMAIL",
-		"STAFF_NOTIFY_WHATSAPP",
 		"STOREFRONT_BASE_URL",
 		"NEXT_PUBLIC_STOREFRONT_URL",
 		"NEXT_PUBLIC_SITE_URL",
@@ -46,65 +38,36 @@
 		"ANALYZE",
 		"VERCEL_URL",
 		"VERCEL_PROJECT_PRODUCTION_URL",
-		"VERCEL_ENV"
+		"VERCEL_ENV",
+		"CONNECTIVITY_API_KEY",
+		"CONNECTIVITY_API_URL",
+		"CONNECTIVITY_INSTANCE_ID",
+		"CONNECTIVITY_SENDER_ID",
+		"CRON_SECRET",
+		"MERCHANT_FEED_TOKEN",
+		"REVALIDATE_SECRET",
+		"UPSTASH_REDIS_REST_URL",
+		"UPSTASH_REDIS_REST_TOKEN",
+		"SETTINGS_ENCRYPTION_KEY",
+		"ASSISTANT_DAILY_CAP",
+		"ORDER_RESERVATION_HOURS",
+		"OTP_GLOBAL_HOURLY_CAP",
+		"APP_NAME",
+		"ASSISTANT_DAILY_PER_IP",
+		"ASSISTANT_DAILY_PER_CUSTOMER"
 	],
 	"tasks": {
 		"build": {
 			"dependsOn": ["^build"],
-			"inputs": ["src/**", "package.json", "tsconfig.json", "next.config.ts"],
-			"outputs": [".next/**", "!.next/cache/**", "dist/**"],
-			"env": [
-				"MONGODB_URI",
-				"AUTH_SECRET",
-				"AUTH_URL",
-				"AUTH_TRUST_HOST",
-				"STOREFRONT_BASE_URL",
-				"NEXT_PUBLIC_STOREFRONT_URL",
-				"NEXT_PUBLIC_SITE_URL",
-				"AWS_S3_BUCKET",
-				"AWS_S3_REGION",
-				"AWS_ACCESS_KEY_ID",
-				"AWS_SECRET_ACCESS_KEY",
-				"AWS_S3_PUBLIC_URL_BASE",
-				"AWS_S3_ENDPOINT",
-				"OTP_PROVIDER",
-				"WHATSAPP_CLOUD_ACCESS_TOKEN",
-				"WHATSAPP_PHONE_NUMBER_ID",
-				"WHATSAPP_OTP_TEMPLATE_NAME",
-				"WHATSAPP_CLOUD_API_VERSION",
-				"WHATSAPP_OTP_TEMPLATE_INCLUDES_BUTTON",
-				"WHATSAPP_STAFF_NOTIFY_TEMPLATE",
-		"WHATSAPP_CUSTOMER_ORDER_TEMPLATE",
-				"SMTP_HOST",
-				"SMTP_PORT",
-				"SMTP_USER",
-				"SMTP_PASS",
-				"SMTP_FROM",
-				"ADMIN_SITE_URL",
-				"STAFF_NOTIFY_EMAIL",
-				"STAFF_NOTIFY_WHATSAPP",
-				"OPENAI_API_KEY",
-				"OPENAI_CHAT_MODEL",
-				"GOOGLE_AI_API_KEY",
-				"GEMINI_CHAT_MODEL",
-				"ANTHROPIC_API_KEY",
-				"ANTHROPIC_CHAT_MODEL",
-				"ATLAS_SEARCH_ENABLED",
-				"MONGODB_SEARCH_INDEX",
-				"VERCEL_URL",
-				"VERCEL_PROJECT_PRODUCTION_URL",
-				"VERCEL_ENV"
-			]
+			"inputs": ["$TURBO_DEFAULT$", ".env*"],
+			"outputs": [".next/**", "!.next/cache/**", "dist/**"]
 		},
 		"dev": {
 			"cache": false,
 			"persistent": true
 		},
-		"lint": {
-			"dependsOn": ["^build"]
-		},
-		"typecheck": {
-			"dependsOn": ["^build"]
-		}
-	}
+		"lint": {},
+		"typecheck": {}
+	},
+	"globalDependencies": [".env*", "tsconfig.base.json"]
 }

@@ -3,8 +3,9 @@
  * Hero Banner Video Optimizer & Cloud Uploader
  *
  * Compresses raw/large video files into pristine High-Profile H.264 MP4 format with:
- * - Visually lossless CRF 23 High Profile Level 4.1 encoding
- * - Hardware unsharp edge-enhancement filter (crisp device silhouettes and glass)
+ * - Full HD kept (source resolution/frame rate untouched), CRF 25 `-tune film` High Profile Level 4.1
+ *   (no sharpening filter — `unsharp` adds high-frequency detail that inflated files ~55% for no visible gain)
+ * - 2s keyframe interval (smooth seeking + clean loop restart) and a 4 Mbps peak cap (no stalls on slow 4G)
  * - FastStart metadata placement (starts streaming in <80ms)
  * - Strips audio track (cuts unnecessary payload and audio thread latency)
  * - 100% universal compatibility across all iOS Safari, Android, Mac, and Windows devices
@@ -18,6 +19,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createDecipheriv } from "node:crypto";
 import { existsSync, statSync, readFileSync } from "node:fs";
 import { resolve, dirname, basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,11 +30,7 @@ const rootDir = resolve(__dirname, "..");
 
 // Locate ffmpeg binary
 function findFfmpeg() {
-	const candidates = [
-		"/opt/homebrew/bin/ffmpeg",
-		"/usr/local/bin/ffmpeg",
-		"ffmpeg"
-	];
+	const candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "ffmpeg"];
 	for (const candidate of candidates) {
 		const res = spawnSync(candidate, ["-version"], { stdio: "ignore" });
 		if (res.status === 0) return candidate;
@@ -65,6 +63,19 @@ function formatBytes(bytes) {
 	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+/** Mirror of packages/db decryptIntegrationSettingValue — secrets may be stored as `enc:v1:<iv>:<tag>:<ct>`. */
+function decryptSetting(settingKey, value) {
+	if (typeof value !== "string" || !value.startsWith("enc:v1:")) return value;
+	const raw = process.env.SETTINGS_ENCRYPTION_KEY?.trim();
+	if (!raw) throw new Error(`${settingKey} is encrypted but SETTINGS_ENCRYPTION_KEY is not set in .env.local`);
+	const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
+	const [iv, tag, data] = value.slice("enc:v1:".length).split(":");
+	const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+	decipher.setAAD(Buffer.from(settingKey, "utf8"));
+	decipher.setAuthTag(Buffer.from(tag, "base64"));
+	return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+
 function loadEnv() {
 	const envLocalPath = resolve(rootDir, ".env.local");
 	if (existsSync(envLocalPath)) {
@@ -92,21 +103,16 @@ async function uploadToCloud(optimizedPath) {
 	const mongoose = (await import(resolve(rootDir, "node_modules/mongoose/index.js"))).default;
 	await mongoose.connect(process.env.MONGODB_URI);
 
-	const Setting = mongoose.model(
-		"Setting",
-		new mongoose.Schema({ key: String, value: mongoose.Schema.Types.Mixed }, { strict: false })
-	);
+	const Setting = mongoose.model("Setting", new mongoose.Schema({ key: String, value: mongoose.Schema.Types.Mixed }, { strict: false }));
 
 	const integrationDocs = await Setting.find({ key: /^integration\./ }).lean();
 	const integrationMap = {};
 	for (const doc of integrationDocs) {
 		const key = doc.key.replace(/^integration\./, "");
-		integrationMap[key] = doc.value;
+		integrationMap[key] = decryptSetting(doc.key, doc.value);
 	}
 
-	const { resolveStorageProviderFromSettings } = await import(
-		resolve(rootDir, "packages/shared/src/storage/providers.ts")
-	);
+	const { resolveStorageProviderFromSettings } = await import(resolve(rootDir, "packages/shared/src/storage/providers.ts"));
 	const storage = resolveStorageProviderFromSettings(integrationMap);
 
 	const buffer = readFileSync(optimizedPath);
@@ -116,11 +122,7 @@ async function uploadToCloud(optimizedPath) {
 	const publicUrl = await storage.put(fileKey, buffer, "video/mp4");
 	console.log(`✅ Direct Cloud Upload Succeeded: ${publicUrl}`);
 
-	await Setting.updateOne(
-		{ key: "store.heroBackgroundVideoUrl" },
-		{ $set: { key: "store.heroBackgroundVideoUrl", value: publicUrl } },
-		{ upsert: true }
-	);
+	await Setting.updateOne({ key: "store.heroBackgroundVideoUrl" }, { $set: { key: "store.heroBackgroundVideoUrl", value: publicUrl } }, { upsert: true });
 	console.log("✅ Updated store.heroBackgroundVideoUrl in database!");
 
 	await mongoose.disconnect();
@@ -152,9 +154,7 @@ async function main() {
 	const inputExt = extname(resolvedInput);
 	const inputBase = basename(resolvedInput, inputExt);
 	const inputDir = dirname(resolvedInput);
-	const resolvedOutput = customOut
-		? resolve(customOut.replace(/^~/, process.env.HOME || ""))
-		: resolve(inputDir, `${inputBase}-hd-crisp.mp4`);
+	const resolvedOutput = customOut ? resolve(customOut.replace(/^~/, process.env.HOME || "")) : resolve(inputDir, `${inputBase}-hd-crisp.mp4`);
 
 	const inStat = statSync(resolvedInput);
 	console.log("═════════════════════════════════════════════════════════════");
@@ -162,22 +162,37 @@ async function main() {
 	console.log("═════════════════════════════════════════════════════════════");
 	console.log(`📥 Input:   ${resolvedInput} (${formatBytes(inStat.size)})`);
 	console.log(`📤 Output:  ${resolvedOutput}`);
-	console.log("⚙️  Preset:  High Profile H.264 MP4 + Unsharp Edge Filter + FastStart");
+	console.log("⚙️  Preset:  Full HD H.264 High Profile · CRF 25 film · 4 Mbps peak · FastStart");
 	console.log("─────────────────────────────────────────────────────────────");
 
 	const ffmpegArgs = [
 		"-y",
-		"-i", resolvedInput,
-		"-c:v", "libx264",
-		"-crf", "23",
-		"-preset", "slow",
-		"-profile:v", "high",
-		"-level", "4.1",
-		"-pix_fmt", "yuv420p",
-		"-movflags", "+faststart",
-		"-vf", "unsharp=5:5:0.6:5:5:0.0",
+		"-i",
+		resolvedInput,
+		"-c:v",
+		"libx264",
+		"-crf",
+		"25",
+		"-preset",
+		"slower",
+		"-tune",
+		"film",
+		"-profile:v",
+		"high",
+		"-level",
+		"4.1",
+		"-pix_fmt",
+		"yuv420p",
+		"-g",
+		"60",
+		"-maxrate",
+		"4M",
+		"-bufsize",
+		"8M",
+		"-movflags",
+		"+faststart",
 		"-an",
-		resolvedOutput
+		resolvedOutput,
 	];
 
 	const start = Date.now();

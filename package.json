@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"engines": {
-		"node": ">=22.0.0",
+		"node": "22.x",
 		"npm": ">=10.0.0"
 	},
 	"workspaces": [
@@ -11,7 +11,7 @@
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "turbo run dev --parallel",
+		"dev": "turbo run dev",
 		"dev:web": "turbo run dev --filter=@store/web",
 		"dev:admin": "turbo run dev --filter=@store/admin",
 		"clean:next": "rm -rf apps/web/.next apps/admin/.next .turbo",
@@ -25,7 +25,8 @@
 		"typecheck": "turbo run typecheck",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
-		"optimize:video": "node scripts/optimize-hero-video.mjs"
+		"optimize:video": "node scripts/optimize-hero-video.mjs",
+		"test": "vitest run"
 	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
@@ -33,7 +34,8 @@
 		"@types/react-dom": "^19.0.0",
 		"prettier": "^3.6.2",
 		"turbo": "^2.5.6",
-		"typescript": "^6.0.3"
+		"typescript": "~6.0.3",
+		"vitest": "^3.2.7"
 	},
 	"packageManager": "npm@10.9.0",
 	"overrides": {
