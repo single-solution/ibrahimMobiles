@@ -54,10 +54,7 @@ export function buildProductSeoAiPrompt(input: {
 		`In-stock configurations: ${facts.inStockVariantCount}`,
 	].filter(Boolean);
 
-	const gradeBlock =
-		gradeNotes.length > 0
-			? gradeNotes.map((grade) => `- ${grade.label}: ${grade.notes.trim().slice(0, 240)}`).join("\n")
-			: "No grade notes provided.";
+	const gradeBlock = gradeNotes.length > 0 ? gradeNotes.map((grade) => `- ${grade.label}: ${grade.notes.trim().slice(0, 240)}`).join("\n") : "No grade notes provided.";
 
 	return [
 		"You write SEO metadata for a graded electronics storefront in Pakistan.",

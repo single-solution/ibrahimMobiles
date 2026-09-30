@@ -89,6 +89,7 @@ export interface AssistantCompletionInput {
 	tools?: AssistantToolSchema[];
 	temperature?: number;
 	maxTokens?: number;
+	/** Caller's overall deadline; combined with the per-request 20s timeout. */
 	signal?: AbortSignal;
 }
 
@@ -109,7 +110,8 @@ interface ProviderCall {
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const ANTHROPIC_CHAT_URL = "https://api.anthropic.com/v1/messages";
-const REQUEST_TIMEOUT_MS = 25_000;
+/** Per provider request — a hung LLM call must not hold the function open. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /**
  * Read a failed provider response body (truncated, no secrets) so the real
@@ -460,9 +462,11 @@ async function callAnthropic(
 }
 
 export async function callAssistantCompletion(input: AssistantCompletionInput): Promise<AssistantCompletionResult | null> {
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-	const signal = input.signal ?? controller.signal;
+	const requestTimeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+	const signal = input.signal ? AbortSignal.any([input.signal, requestTimeout]) : requestTimeout;
+	if (signal.aborted) {
+		return null;
+	}
 
 	try {
 		const generation = {
@@ -491,17 +495,13 @@ export async function callAssistantCompletion(input: AssistantCompletionInput): 
 			provider: input.provider,
 		};
 	} catch (error) {
-		// AbortError = our own 12s timeout fired; anything else is a network/DNS
+		// Timeout/AbortError = our 20s request timeout or the caller's overall
+		// deadline fired; anything else is a network/DNS
 		// failure reaching the provider. Either way, log the reason and return
 		// null so the caller serves the safe fallback instead of throwing into a
 		// no-reply for the customer.
-		const reason = error instanceof Error && error.name === "AbortError" ? "timeout" : "network";
-		logger.warn(
-			{ provider: input.provider, model: input.model, reason, error: error instanceof Error ? error.message : String(error) },
-			"chat-assistant: provider call threw",
-		);
+		const reason = error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError") ? "timeout" : "network";
+		logger.warn({ provider: input.provider, model: input.model, reason, error: error instanceof Error ? error.message : String(error) }, "chat-assistant: provider call threw");
 		return null;
-	} finally {
-		clearTimeout(timeout);
 	}
 }

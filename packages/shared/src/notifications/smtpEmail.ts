@@ -6,10 +6,7 @@ export interface SendOutboundEmailInput {
 	subject: string;
 	text: string;
 	from?: string;
-	settings?: Pick<
-		IntegrationSettingsValues,
-		"smtpHost" | "smtpPort" | "smtpUser" | "smtpPass" | "smtpFrom"
-	>;
+	settings?: Pick<IntegrationSettingsValues, "smtpHost" | "smtpPort" | "smtpUser" | "smtpPass" | "smtpFrom">;
 }
 
 type SmtpConfig = {
@@ -25,19 +22,14 @@ function parseSmtpPort(value: string | undefined): number {
 	return Number.isFinite(port) && port > 0 ? port : 587;
 }
 
-function readSmtpConfig(
-	settings?: Pick<IntegrationSettingsValues, "smtpHost" | "smtpPort" | "smtpUser" | "smtpPass" | "smtpFrom">,
-): SmtpConfig | null {
+function readSmtpConfig(settings?: Pick<IntegrationSettingsValues, "smtpHost" | "smtpPort" | "smtpUser" | "smtpPass" | "smtpFrom">): SmtpConfig | null {
 	const host = settings?.smtpHost?.trim() || process.env.SMTP_HOST?.trim();
 	const user = settings?.smtpUser?.trim() || process.env.SMTP_USER?.trim();
 	const pass = settings?.smtpPass?.trim() || process.env.SMTP_PASS?.trim();
 	if (!host || !user || !pass) {
 		return null;
 	}
-	const from =
-		settings?.smtpFrom?.trim() ||
-		process.env.SMTP_FROM?.trim() ||
-		user;
+	const from = settings?.smtpFrom?.trim() || process.env.SMTP_FROM?.trim() || user;
 	return {
 		host,
 		port: parseSmtpPort(settings?.smtpPort || process.env.SMTP_PORT),
@@ -47,9 +39,7 @@ function readSmtpConfig(
 	};
 }
 
-async function resolveSmtpConfig(
-	settings?: SendOutboundEmailInput["settings"],
-): Promise<SmtpConfig | null> {
+async function resolveSmtpConfig(settings?: SendOutboundEmailInput["settings"]): Promise<SmtpConfig | null> {
 	let resolved = readSmtpConfig(settings);
 	if (resolved) {
 		return resolved;
@@ -100,8 +90,6 @@ export async function sendOutboundEmail(input: SendOutboundEmailInput): Promise<
 }
 
 /** True when SMTP host + user + password are available (settings or env). */
-export function isOutboundEmailConfigured(
-	settings?: Pick<IntegrationSettingsValues, "smtpHost" | "smtpUser" | "smtpPass">,
-): boolean {
+export function isOutboundEmailConfigured(settings?: Pick<IntegrationSettingsValues, "smtpHost" | "smtpUser" | "smtpPass">): boolean {
 	return readSmtpConfig(settings as IntegrationSettingsValues | undefined) !== null;
 }

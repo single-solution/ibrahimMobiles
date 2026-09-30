@@ -2,7 +2,6 @@
  * Loyalty Points — math helpers shared by storefront, checkout, and admin.
  * Earn rate comes from live `StoreSettings` at call sites.
  */
-import type { StoreSettings } from "./storeSettings";
 
 export const LOYALTY_PROGRAM_NAME = "Loyalty Points";
 
@@ -60,10 +59,4 @@ export function formatPoints(value: number): string {
 /** Loyalty earn copy is only accurate after delivery credits the account. */
 export function isLoyaltyEarnCredited(orderStatus: string | undefined): boolean {
 	return orderStatus === "delivered";
-}
-
-/** Customer-facing earn copy from live admin settings. */
-export function formatLoyaltyEarnDescription(settings: Pick<StoreSettings, "loyaltyEarnPercent">): string {
-	const earnPercent = Math.max(0, settings.loyaltyEarnPercent);
-	return `Earn ${earnPercent} ${POINT_LABEL_PLURAL} for every Rs ${PERCENT_DENOMINATOR} spent.`;
 }

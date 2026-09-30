@@ -1,6 +1,8 @@
 import { Schema } from "mongoose";
 import type { OfferCondition, OfferAction, OfferSchedule, OfferConstraints } from "@store/shared";
 
+const MAX_PERCENTAGE_DISCOUNT = 100;
+
 export const offerConditionSchema = new Schema<OfferCondition>(
 	{
 		type: {
@@ -25,7 +27,23 @@ export const offerActionSchema = new Schema<OfferAction>(
 			required: true,
 			enum: ["percentage_discount", "fixed_amount_discount", "buy_x_get_y", "free_shipping"],
 		},
-		value: { type: Number, required: true },
+		value: {
+			type: Number,
+			required: true,
+			validate: {
+				// Document validation only (`this` is the action subdoc); update
+				// routes validate with `validateOfferActionValue` from @store/shared.
+				validator(this: unknown, value: unknown) {
+					const actionType = (this as Partial<OfferAction> | undefined)?.type;
+					if (actionType !== "percentage_discount") {
+						return true;
+					}
+					const numeric = Number(value);
+					return Number.isFinite(numeric) && numeric > 0 && numeric <= MAX_PERCENTAGE_DISCOUNT;
+				},
+				message: "Percentage discount must be greater than 0 and at most 100.",
+			},
+		},
 		target: {
 			type: String,
 			required: true,

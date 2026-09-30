@@ -15,7 +15,7 @@ export function buildWhatsAppLink(message: string, whatsappNumber: string): stri
 
 // ─── Storefront UI options ──────────────────────────────────────────────────
 
-/** Stable IDs / labels for checkout payment chips. */
+/** Stable IDs / labels for checkout payment chips. `card` is legacy (online payments removed) — kept so old orders still read. */
 export const PAYMENT_METHOD_IDS = ["bank-transfer", "cod", "card"] as const;
 export type PaymentMethodId = (typeof PAYMENT_METHOD_IDS)[number];
 
@@ -29,12 +29,8 @@ export interface PaymentMethodSettings {
 	codSurchargePercent: number;
 	paymentBankTransferEnabled?: boolean;
 	paymentBankTransferNote?: string;
-	paymentCardEnabled?: boolean;
 	paymentCodEnabled?: boolean;
-	paymentCardNote?: string;
 	paymentCodNote?: string;
-	/** When false, card chip is hidden (no PK gateway configured). Set server-side only. */
-	cardCheckoutReady?: boolean;
 	bankAccountNumber?: string;
 	bankIban?: string;
 }
@@ -59,16 +55,8 @@ export function getPaymentMethods(settings: PaymentMethodSettings): readonly Pay
 		{
 			id: "cod",
 			label: "Cash on delivery",
-			note:
-				settings.paymentCodNote?.trim() ||
-				(codSurchargePercent > 0 ? `+${codSurchargePercent}% handling on cash orders` : "Pay when you receive your order"),
+			note: settings.paymentCodNote?.trim() || (codSurchargePercent > 0 ? `+${codSurchargePercent}% handling on cash orders` : "Pay when you receive your order"),
 			enabled: settings.paymentCodEnabled ?? true,
-		},
-		{
-			id: "card",
-			label: "Pay online",
-			note: settings.paymentCardNote?.trim() || "Cards, JazzCash, easypaisa, Raast (when enabled)",
-			enabled: (settings.paymentCardEnabled ?? false) && (settings.cardCheckoutReady ?? false),
 		},
 	];
 	return all.filter((method) => method.enabled).map(({ enabled: _enabled, ...rest }) => rest);

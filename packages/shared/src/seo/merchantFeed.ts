@@ -34,12 +34,7 @@ export interface MerchantFeedBuildInput {
 }
 
 function escapeXml(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&apos;");
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
 function escapeCsvField(value: string): string {
@@ -73,14 +68,8 @@ function gradeLabelFor(categorySlug: string, gradeSlug: string, grades: GradeDes
 	return grades.find((grade) => grade.categorySlug === categorySlug && grade.slug === gradeSlug)?.label ?? gradeSlug;
 }
 
-function attributeLabelsForVariant(
-	variant: Variant,
-	categorySlug: string,
-	attributes: AttributeDescriptor[],
-): string[] {
-	const descriptorsBySlug = new Map(
-		attributes.filter((attribute) => attribute.categorySlug === categorySlug).map((attribute) => [attribute.slug, attribute]),
-	);
+function attributeLabelsForVariant(variant: Variant, categorySlug: string, attributes: AttributeDescriptor[]): string[] {
+	const descriptorsBySlug = new Map(attributes.filter((attribute) => attribute.categorySlug === categorySlug).map((attribute) => [attribute.slug, attribute]));
 	const labels: string[] = [];
 	for (const attributeSlug of Object.keys(variant.attributes ?? {})) {
 		const descriptor = descriptorsBySlug.get(attributeSlug);
@@ -204,39 +193,13 @@ ${items}
 `;
 }
 
-const CSV_HEADERS = [
-	"id",
-	"title",
-	"description",
-	"link",
-	"image_link",
-	"availability",
-	"price",
-	"brand",
-	"condition",
-	"identifier_exists",
-	"item_group_id",
-] as const;
+const CSV_HEADERS = ["id", "title", "description", "link", "image_link", "availability", "price", "brand", "condition", "identifier_exists", "item_group_id"] as const;
 
 export function serializeMerchantFeedCsv(rows: MerchantFeedRow[]): string {
 	const lines = [CSV_HEADERS.join(",")];
 	for (const row of rows) {
 		lines.push(
-			[
-				row.id,
-				row.title,
-				row.description,
-				row.link,
-				row.imageLink,
-				row.availability,
-				row.price,
-				row.brand,
-				row.condition,
-				"false",
-				row.itemGroupId,
-			]
-				.map(escapeCsvField)
-				.join(","),
+			[row.id, row.title, row.description, row.link, row.imageLink, row.availability, row.price, row.brand, row.condition, "false", row.itemGroupId].map(escapeCsvField).join(","),
 		);
 	}
 	return `${lines.join("\n")}\n`;

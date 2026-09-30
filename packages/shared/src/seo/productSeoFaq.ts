@@ -67,9 +67,7 @@ export function buildProductFaqEntries(
 		});
 	}
 
-	const stockedGradeSlugs = new Set(
-		options.grades?.filter((grade) => facts.gradesInStock.some((label) => label === grade.label)).map((grade) => grade.slug) ?? [],
-	);
+	const stockedGradeSlugs = new Set(options.grades?.filter((grade) => facts.gradesInStock.some((label) => label === grade.label)).map((grade) => grade.slug) ?? []);
 
 	for (const grade of options.grades ?? []) {
 		if (!stockedGradeSlugs.has(grade.slug) || !grade.notes.trim()) {

@@ -90,13 +90,22 @@ export function formatTimeAgo(isoString: string, referenceIso?: string): string 
 	return `${diffYears}y ago`;
 }
 
+/**
+ * Store-local zone for every customer-facing date. Pinning it keeps SSR (UTC
+ * on Vercel) and the browser rendering the same string — no hydration
+ * mismatch — and shows Pakistani shoppers Pakistani dates.
+ */
+export const STORE_TIME_ZONE = "Asia/Karachi";
+
 const STOREFRONT_DATE_FORMATTER = new Intl.DateTimeFormat("en-PK", {
+	timeZone: STORE_TIME_ZONE,
 	day: "numeric",
 	month: "short",
 	year: "numeric",
 });
 
 const STOREFRONT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-PK", {
+	timeZone: STORE_TIME_ZONE,
 	day: "numeric",
 	month: "short",
 	hour: "numeric",

@@ -91,9 +91,26 @@ export interface OrderAttributes {
 	 * with the same key returns the original order instead of creating a second.
 	 */
 	idempotencyKey?: string;
-	/** PK payment gateway reference (PayFast basket / Rapid payment id). */
+	/**
+	 * Unpaid bank-transfer orders release their stock when this passes — the
+	 * `/api/cron/expire-orders` job cancels them. Cleared once the order leaves
+	 * `pending-payment`.
+	 */
+	reservationExpiresAt?: Date;
+	/** Offers whose `usageCount` this order incremented at placement. */
+	offerUsageIds?: mongoose.Types.ObjectId[];
+	/**
+	 * Per-order side-effect ledger. Each flag is flipped atomically *before*
+	 * the matching balance / counter change so a retried or concurrent
+	 * transition can never apply it twice.
+	 */
+	offerUsageReleased?: boolean;
+	loyaltyEarnCredited?: boolean;
+	loyaltyEarnReversed?: boolean;
+	loyaltyRedeemRefunded?: boolean;
+	/** Legacy PK payment gateway reference (PayFast basket / Rapid payment id). */
 	gatewayPaymentRef?: string;
-	/** Which gateway handled the online payment. */
+	/** Legacy — which gateway handled the online payment (online checkout was removed). */
 	gatewayProvider?: "payfast" | "rapid-gateway";
 	/** Array of admin User IDs who have viewed this order. */
 	seenByAdminIds: mongoose.Types.ObjectId[];
@@ -179,6 +196,12 @@ const orderSchema = new Schema<OrderAttributes>(
 		pointsRedeemed: { type: Number, required: true, min: 0, default: 0 },
 		inventoryReserved: { type: Boolean, required: true, default: false },
 		idempotencyKey: { type: String, trim: true, maxlength: IDEMPOTENCY_KEY_MAX_LENGTH },
+		reservationExpiresAt: { type: Date },
+		offerUsageIds: { type: [{ type: Schema.Types.ObjectId, ref: "Offer" }], default: undefined },
+		offerUsageReleased: { type: Boolean },
+		loyaltyEarnCredited: { type: Boolean },
+		loyaltyEarnReversed: { type: Boolean },
+		loyaltyRedeemRefunded: { type: Boolean },
 		gatewayPaymentRef: { type: String, trim: true, maxlength: 200, index: true, sparse: true },
 		gatewayProvider: { type: String, enum: ["payfast", "rapid-gateway"], trim: true },
 		seenByAdminIds: { type: [{ type: Schema.Types.ObjectId, ref: "User" }], default: [] },
@@ -189,9 +212,14 @@ const orderSchema = new Schema<OrderAttributes>(
 
 orderSchema.index({ status: 1, placedAt: -1 });
 orderSchema.index({ placedAt: -1 });
-// Idempotent placement: a retried submission reuses its key. Sparse so the
-// (vast majority of) legacy orders without a key don't collide on `null`.
-orderSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
+// Idempotent placement: a retried submission reuses its key. Scoped per
+// customer (placement looks the key up per customer); partial so legacy
+// orders without a key don't collide. Replaces the old global
+// `idempotencyKey_1` index — run scripts/migrate-order-indexes.mjs in prod
+// (autoIndex is off there).
+orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } }, name: "customerId_1_idempotencyKey_1" });
+// Backs the reservation-expiry cron (pending-payment orders past their hold).
+orderSchema.index({ status: 1, reservationExpiresAt: 1 }, { partialFilterExpression: { reservationExpiresAt: { $exists: true } }, name: "status_1_reservationExpiresAt_1" });
 // Backs the referential-integrity check inside DELETE /api/admin/products/[id]
 // and any "orders containing product X" lookup the admin reports drive.
 orderSchema.index({ "items.productId": 1 });

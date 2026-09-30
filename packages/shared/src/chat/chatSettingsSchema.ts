@@ -50,8 +50,9 @@ export const CHAT_SETTING_DEFAULTS: ChatSettingsValues = {
 	assistantMaxTokens: 500,
 	welcomeMessageGuest: CHAT_WELCOME_GUEST_DEFAULT,
 	welcomeMessageCustomer: CHAT_WELCOME_CUSTOMER_DEFAULT,
-	pollIntervalMsFocused: 5_000,
-	pollIntervalMsBlurred: 30_000,
+	// ≥10s: the transport floors focused polling at 10s and never polls hidden tabs.
+	pollIntervalMsFocused: 10_000,
+	pollIntervalMsBlurred: 60_000,
 	guestThreadTokenDays: 90,
 	guestMessageLimit: CHAT_GUEST_MESSAGE_LIMIT,
 	proactiveNudgeEnabled: true,
@@ -155,7 +156,7 @@ export function coerceChatSettingValue<K extends keyof ChatSettingsValues>(field
 		case "welcomeMessageCustomer":
 			return (typeof value === "string" ? value.trim().slice(0, 600) : null) as ChatSettingsValues[K] | null;
 		case "pollIntervalMsFocused":
-			return (typeof value === "number" && Number.isFinite(value) ? clampNumber(Math.round(value), 1_000, 60_000) : null) as ChatSettingsValues[K] | null;
+			return (typeof value === "number" && Number.isFinite(value) ? clampNumber(Math.round(value), 10_000, 60_000) : null) as ChatSettingsValues[K] | null;
 		case "pollIntervalMsBlurred":
 			return (typeof value === "number" && Number.isFinite(value) ? clampNumber(Math.round(value), 5_000, 300_000) : null) as ChatSettingsValues[K] | null;
 		case "guestThreadTokenDays":

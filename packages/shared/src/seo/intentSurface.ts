@@ -75,10 +75,7 @@ function readMultiValues(source: Record<string, string | string[] | undefined>, 
 }
 
 /** True when URL params are exactly one brand (no grade or other filters). */
-export function parseBrandOnlyFilter(
-	rawSearchParams: Record<string, string | string[] | undefined>,
-	categorySlug: string,
-): { categorySlug: string; brandSlug: string } | null {
+export function parseBrandOnlyFilter(rawSearchParams: Record<string, string | string[] | undefined>, categorySlug: string): { categorySlug: string; brandSlug: string } | null {
 	for (const [key, value] of Object.entries(rawSearchParams)) {
 		if (value === undefined) {
 			continue;
@@ -108,9 +105,7 @@ export interface IntentSurfaceStoredCopy {
 }
 
 /** Human override fields win over formula/AI base copy at read time. */
-export function resolveEffectiveIntentSurfaceCopy(
-	stored: IntentSurfaceStoredCopy,
-): Pick<IntentSurfaceStoredCopy, "title" | "description" | "headline" | "intro"> {
+export function resolveEffectiveIntentSurfaceCopy(stored: IntentSurfaceStoredCopy): Pick<IntentSurfaceStoredCopy, "title" | "description" | "headline" | "intro"> {
 	return {
 		title: stored.titleOverride?.trim() || stored.title,
 		description: stored.descriptionOverride?.trim() || stored.description,
@@ -120,10 +115,7 @@ export function resolveEffectiveIntentSurfaceCopy(
 }
 
 /** True when URL params are exactly one brand + one grade (no other filters). */
-export function parseIndexableIntentSurface(
-	rawSearchParams: Record<string, string | string[] | undefined>,
-	categorySlug: string,
-): IntentSurfaceKey | null {
+export function parseIndexableIntentSurface(rawSearchParams: Record<string, string | string[] | undefined>, categorySlug: string): IntentSurfaceKey | null {
 	for (const [key, value] of Object.entries(rawSearchParams)) {
 		if (value === undefined) {
 			continue;
@@ -168,10 +160,7 @@ export function hasNonIndexableListingFilters(filters: IntentSurfaceListingFilte
 	return false;
 }
 
-export function passesIntentSurfaceEligibility(
-	stats: Pick<IntentSurfaceComboStats, "productCount" | "inStockVariantCount">,
-	hasCopy: boolean,
-): boolean {
+export function passesIntentSurfaceEligibility(stats: Pick<IntentSurfaceComboStats, "productCount" | "inStockVariantCount">, hasCopy: boolean): boolean {
 	if (stats.inStockVariantCount < INTENT_SURFACE_ELIGIBILITY.minInStockVariants) {
 		return false;
 	}
@@ -184,21 +173,12 @@ export function passesIntentSurfaceEligibility(
 	return true;
 }
 
-export function buildIntentSurfaceFormulaTitle(input: {
-	brandName: string;
-	categoryLabel: string;
-	gradeLabel: string;
-	storeName: string;
-}): string {
+export function buildIntentSurfaceFormulaTitle(input: { brandName: string; categoryLabel: string; gradeLabel: string; storeName: string }): string {
 	const { brandName, categoryLabel, gradeLabel, storeName } = input;
 	return truncateSerpTitle(`Used ${brandName} ${categoryLabel} — ${gradeLabel} | ${storeName}`);
 }
 
-export function buildIntentSurfaceFormulaHeadline(input: {
-	brandName: string;
-	categoryLabel: string;
-	gradeLabel: string;
-}): string {
+export function buildIntentSurfaceFormulaHeadline(input: { brandName: string; categoryLabel: string; gradeLabel: string }): string {
 	return `Used ${input.brandName} ${input.categoryLabel} — ${input.gradeLabel}`;
 }
 
@@ -223,17 +203,9 @@ export function buildIntentSurfaceFormulaDescription(input: {
 				: "";
 	const countLead = `${productCount} ${productCount === 1 ? "model" : "models"}, ${inStockVariantCount} in-stock configurations`;
 	const priceSegment = priceLead ? `${priceLead}. ` : "";
-	return truncateSerpDescription(
-		`Shop used ${brandName} ${categoryLabel.toLowerCase()} in ${gradeLabel}. ${priceSegment}${countLead} at ${storeName}.`,
-	);
+	return truncateSerpDescription(`Shop used ${brandName} ${categoryLabel.toLowerCase()} in ${gradeLabel}. ${priceSegment}${countLead} at ${storeName}.`);
 }
 
-export function buildIntentSurfaceFormulaIntro(input: {
-	brandName: string;
-	categoryLabel: string;
-	gradeLabel: string;
-	productCount: number;
-	storeName: string;
-}): string {
+export function buildIntentSurfaceFormulaIntro(input: { brandName: string; categoryLabel: string; gradeLabel: string; productCount: number; storeName: string }): string {
 	return `Browse ${input.productCount} ${input.productCount === 1 ? "listing" : "listings"} of used ${input.brandName} ${input.categoryLabel.toLowerCase()} graded ${input.gradeLabel} at ${input.storeName}. Every unit is inspected and backed by our warranty.`;
 }

@@ -51,10 +51,7 @@ function describeOfferWhen(offer: ActiveOffer): string {
 }
 
 /** Markdown table for chat UI — server-authored only. */
-export function formatActiveDealsMarkdownTable(
-	offers: ActiveOffer[],
-	maxRows = ASSISTANT_DEAL_TABLE_MAX_ROWS,
-): string | undefined {
+export function formatActiveDealsMarkdownTable(offers: ActiveOffer[], maxRows = ASSISTANT_DEAL_TABLE_MAX_ROWS): string | undefined {
 	const visible = offers.filter((offer) => offer.title?.trim()).slice(0, maxRows);
 	if (visible.length === 0) {
 		return undefined;
@@ -69,10 +66,7 @@ export function formatActiveDealsMarkdownTable(
 		return `| ${title} | **${saving}** | ${when} | ${type} | ${until} |`;
 	});
 
-	const overflow =
-		offers.length > visible.length
-			? `\n| +${offers.length - visible.length} more deals | [View all](/deals) | | | |`
-			: "";
+	const overflow = offers.length > visible.length ? `\n| +${offers.length - visible.length} more deals | [View all](/deals) | | | |` : "";
 
 	return ["| Deal | Saving | When | Type | Until |", "| --- | --- | --- | --- | --- |", ...rows].join("\n") + overflow;
 }
@@ -85,10 +79,7 @@ export interface AssistantCatalogTableRow {
 }
 
 /** Markdown table for in-stock catalog matches in chat bubbles. */
-export function formatCatalogProductsMarkdownTable(
-	rows: AssistantCatalogTableRow[],
-	maxRows = 8,
-): string | undefined {
+export function formatCatalogProductsMarkdownTable(rows: AssistantCatalogTableRow[], maxRows = 8): string | undefined {
 	const visible = rows.slice(0, maxRows);
 	if (visible.length === 0) {
 		return undefined;
@@ -101,8 +92,7 @@ export function formatCatalogProductsMarkdownTable(
 		return `| **${name}** | **${price}** | ${stock} | [View](${row.linkPath}) |`;
 	});
 
-	const overflow =
-		rows.length > visible.length ? `\n| +${rows.length - visible.length} more | [Browse shop](/) | | | |` : "";
+	const overflow = rows.length > visible.length ? `\n| +${rows.length - visible.length} more | [Browse shop](/) | | | |` : "";
 
 	return ["| Phone | From | Stock | Link |", "| --- | --- | --- | --- |", ...tableRows].join("\n") + overflow;
 }
@@ -148,7 +138,10 @@ export function convertPipeBulletDealsToMarkdownTable(body: string): string {
 		}
 	}
 	const before = lines.slice(0, firstBulletIndex).join("\n").trim();
-	const after = lines.slice(lastBulletIndex + 1).join("\n").trim();
+	const after = lines
+		.slice(lastBulletIndex + 1)
+		.join("\n")
+		.trim();
 	return [before, table, after].filter(Boolean).join("\n\n");
 }
 
@@ -167,7 +160,13 @@ export function splitMessageOnMarkdownTable(body: string): string[] {
 	}
 
 	const before = lines.slice(0, tableStart).join("\n").trim();
-	const table = lines.slice(tableStart, tableEnd + 1).join("\n").trim();
-	const after = lines.slice(tableEnd + 1).join("\n").trim();
+	const table = lines
+		.slice(tableStart, tableEnd + 1)
+		.join("\n")
+		.trim();
+	const after = lines
+		.slice(tableEnd + 1)
+		.join("\n")
+		.trim();
 	return [before, table, after].filter((chunk) => chunk.length > 0);
 }

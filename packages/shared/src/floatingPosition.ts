@@ -28,7 +28,7 @@ const DEFAULT_VIEWPORT_PADDING = 8;
 export function computeFloatingPosition({
 	anchorRect,
 	panelWidth,
-	panelHeight,
+	panelHeight: _panelHeight,
 	align = "left",
 	gap = DEFAULT_GAP,
 	viewportPadding = DEFAULT_VIEWPORT_PADDING,

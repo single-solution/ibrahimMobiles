@@ -73,7 +73,9 @@ export function buildIntentSurfaceAiPrompt(input: {
 		`Intro: ${formulaIntro}`,
 		`Title: ${formulaTitle}`,
 		`Description: ${formulaDescription}`,
-	].filter(Boolean).join("\n");
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 function extractJsonObject(raw: string): string | null {
@@ -118,8 +120,7 @@ export function parseIntentSurfaceAiResponse(raw: string): IntentSurfaceAiResult
 	}
 
 	const title = typeof record.title === "string" && record.title.trim() ? truncateSerpTitle(record.title) : undefined;
-	const description =
-		typeof record.description === "string" && record.description.trim() ? truncateSerpDescription(record.description) : undefined;
+	const description = typeof record.description === "string" && record.description.trim() ? truncateSerpDescription(record.description) : undefined;
 
 	return {
 		headline,

@@ -14,7 +14,7 @@
  * half-reserves an order.
  */
 
-import { Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 
 import { logger } from "@store/shared";
 
@@ -31,14 +31,14 @@ export type StockReservationResult = { ok: true } | { ok: false; failedLine: Sto
 const EXPECTED_MODIFIED_COUNT = 1;
 const MIN_QUANTITY = 1;
 
-async function decrementVariant(line: StockLine): Promise<boolean> {
+async function decrementVariant(line: StockLine, session?: ClientSession): Promise<boolean> {
 	if (!line?.productId || !line?.variantId || (line?.quantity ?? 0) < MIN_QUANTITY) {
 		return false;
 	}
 	const result = await Product.updateOne(
 		{ _id: String(line.productId) },
 		{ $inc: { "variants.$[variant].quantity": -line.quantity } },
-		{ arrayFilters: [{ "variant._id": String(line.variantId), "variant.quantity": { $gte: line.quantity } }] },
+		{ arrayFilters: [{ "variant._id": String(line.variantId), "variant.quantity": { $gte: line.quantity } }], session },
 	);
 	return result.modifiedCount === EXPECTED_MODIFIED_COUNT;
 }
@@ -46,8 +46,10 @@ async function decrementVariant(line: StockLine): Promise<boolean> {
 /**
  * Atomically reserve every line. Returns `{ ok: false, failedLine }` (after
  * rolling back any lines already reserved) if a line lacks sufficient stock.
+ * Pass `session` to run inside a transaction (the caller's abort then undoes
+ * everything; the manual rollback stays for the non-transactional path).
  */
-export async function reserveStock(lines: StockLine[]): Promise<StockReservationResult> {
+export async function reserveStock(lines: StockLine[], session?: ClientSession): Promise<StockReservationResult> {
 	if (!lines || !Array.isArray(lines)) {
 		return { ok: true };
 	}
@@ -55,20 +57,28 @@ export async function reserveStock(lines: StockLine[]): Promise<StockReservation
 
 	for (const line of lines) {
 		if (!line?.productId || !line?.variantId || (line?.quantity ?? 0) < MIN_QUANTITY) {
-			await releaseStock(applied);
+			await rollbackUnlessTransactional(applied, session);
 			return { ok: false, failedLine: line };
 		}
 		// Serial on purpose: each decrement is conditional and we must know
 		// exactly which lines succeeded so we can roll them back on failure.
-		const reserved = await decrementVariant(line);
+		const reserved = await decrementVariant(line, session);
 		if (!reserved) {
-			await releaseStock(applied);
+			await rollbackUnlessTransactional(applied, session);
 			return { ok: false, failedLine: line };
 		}
 		applied.push(line);
 	}
 
 	return { ok: true };
+}
+
+/** Inside a transaction the caller's abort undoes applied lines; otherwise undo them by hand. */
+async function rollbackUnlessTransactional(applied: StockLine[], session?: ClientSession) {
+	if (session) {
+		return;
+	}
+	await releaseStock(applied);
 }
 
 /**

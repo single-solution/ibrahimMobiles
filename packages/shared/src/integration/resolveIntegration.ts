@@ -23,17 +23,7 @@ export function resolveIntegrationSettings(db: IntegrationSettingsValues): Integ
 		smtpPass: pickString(db.smtpPass, process.env.SMTP_PASS),
 		smtpFrom: pickString(db.smtpFrom, process.env.SMTP_FROM),
 		staffNotifyEmail: pickString(db.staffNotifyEmail, process.env.STAFF_NOTIFY_EMAIL),
-		staffNotifyWhatsApp: pickString(db.staffNotifyWhatsApp, process.env.STAFF_NOTIFY_WHATSAPP),
 		adminSiteUrl: pickString(db.adminSiteUrl, process.env.ADMIN_SITE_URL),
-
-		onlinePaymentProvider: "none",
-		payfastMerchantId: "",
-		payfastSecuredKey: "",
-		payfastMerchantName: "",
-		payfastSandbox: true,
-		rapidGatewaySecretKey: "",
-		rapidGatewayWebhookSecret: "",
-		rapidGatewaySandbox: true,
 
 		awsS3Bucket: pickString(db.awsS3Bucket, process.env.AWS_S3_BUCKET),
 		awsS3Region: pickString(db.awsS3Region, process.env.AWS_S3_REGION),
@@ -42,9 +32,4 @@ export function resolveIntegrationSettings(db: IntegrationSettingsValues): Integ
 		awsS3PublicUrlBase: pickString(db.awsS3PublicUrlBase, process.env.AWS_S3_PUBLIC_URL_BASE),
 		awsS3Endpoint: pickString(db.awsS3Endpoint, process.env.AWS_S3_ENDPOINT),
 	};
-}
-
-/** Online card checkout is not offered on this deployment. */
-export function isOnlineCardCheckoutReady(_settings: IntegrationSettingsValues): boolean {
-	return false;
 }

@@ -56,19 +56,16 @@ const CHAT_STOP_WORDS = new Set([
 	"your",
 ]);
 
-const BUDGET_PATTERN =
-	/\b(?:under|below|upto|up\s*to|max|maximum|less\s+than|kam|se\s+kam|within)\s*(?:rs\.?|pkr|rupees?)?\s*([\d,.]+)\s*(k|lakh|lac|lacs|l)?\b/i;
+const BUDGET_PATTERN = /\b(?:under|below|upto|up\s*to|max|maximum|less\s+than|kam|se\s+kam|within)\s*(?:rs\.?|pkr|rupees?)?\s*([\d,.]+)\s*(k|lakh|lac|lacs|l)?\b/i;
 
 const BUDGET_BARE_PATTERN = /\b([\d,.]+)\s*(k|lakh|lac|lacs|l)\b(?:\s*(?:budget|range|tak|tak\s+ka))?\b/i;
 
-const ACCOUNT_PATTERN =
-	/\b(my\s+account|account\s+info|loyalty|reward\s+points?|points\s+balance|profile|mera\s+account|points\s+kitne|kitne\s+points)\b/i;
+const ACCOUNT_PATTERN = /\b(my\s+account|account\s+info|loyalty|reward\s+points?|points\s+balance|profile|mera\s+account|points\s+kitne|kitne\s+points)\b/i;
 
 const POPULAR_PATTERN =
 	/\b(popular|trending|best\s+sell(?:er|ing)?|hot\s+right\s+now|most\s+bought|recommended|what(?:'?s|\s+is)\s+(?:good|new|latest)|newest|latest\s+arrival|kya\s+chal\s+raha|zyada\s+sell)\b/i;
 
-const GRADE_HINT_PATTERN =
-	/\b(brand[\s-]?new|open[\s-]?box|genuine[\s-]?used|good[\s-]?condition|refurbished|used|sealed)\b/i;
+const GRADE_HINT_PATTERN = /\b(brand[\s-]?new|open[\s-]?box|genuine[\s-]?used|good[\s-]?condition|refurbished|used|sealed)\b/i;
 
 function parseRupeesAmount(raw: string, suffix?: string): number | undefined {
 	const normalized = raw.replace(/,/g, "").trim();
@@ -110,7 +107,11 @@ export function extractGradeHint(message: string): string | undefined {
 
 /** Search strings to try against the live catalog (full phrase + meaningful tokens). */
 export function extractCatalogSearchQueries(message: string): string[] {
-	const cleaned = message.trim().replace(/[?.!]+$/, "").replace(/\s+/g, " ").trim();
+	const cleaned = message
+		.trim()
+		.replace(/[?.!]+$/, "")
+		.replace(/\s+/g, " ")
+		.trim();
 	if (!cleaned) {
 		return [];
 	}

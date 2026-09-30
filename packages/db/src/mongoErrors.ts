@@ -10,6 +10,10 @@ const HTTP_INTERNAL_SERVER_ERROR = 500;
 interface MongoErrorShape {
 	code?: number;
 	name?: string;
+	keyPattern?: Record<string, unknown>;
+	keyValue?: Record<string, unknown>;
+	errmsg?: string;
+	message?: string;
 }
 
 /**
@@ -23,6 +27,40 @@ export function isMongoDuplicateKeyError(error: unknown): boolean {
 	// Mongoose surfaces the native driver `code` field on the Error subclass;
 	// there is no public type for it, so we read it through a structural cast.
 	return (error as MongoErrorShape)?.code === MONGO_DUPLICATE_KEY;
+}
+
+/**
+ * True when `error` is an E11000 raised by a unique index that includes
+ * `field` — e.g. retry an order-number collision but not an idempotency-key
+ * collision. Falls back to the index name in the message for drivers that
+ * omit `keyPattern`.
+ */
+export function isMongoDuplicateKeyErrorOn(error: unknown, field: string): boolean {
+	if (!isMongoDuplicateKeyError(error)) {
+		return false;
+	}
+	const mongoError = error as MongoErrorShape;
+	if (mongoError.keyPattern && Object.prototype.hasOwnProperty.call(mongoError.keyPattern, field)) {
+		return true;
+	}
+	if (mongoError.keyValue && Object.prototype.hasOwnProperty.call(mongoError.keyValue, field)) {
+		return true;
+	}
+	if (!mongoError.keyPattern && !mongoError.keyValue) {
+		const text = mongoError.errmsg ?? mongoError.message ?? "";
+		return text.includes(`index: ${field}_`) || text.includes(`_${field}_1`);
+	}
+	return false;
+}
+
+/** True when the connected deployment can't run multi-document transactions (standalone mongod). */
+export function isTransactionUnsupportedError(error: unknown): boolean {
+	if (!(error instanceof Error)) {
+		return false;
+	}
+	const mongoError = error as MongoErrorShape;
+	const MONGO_ILLEGAL_OPERATION = 20;
+	return mongoError.code === MONGO_ILLEGAL_OPERATION || /Transaction numbers are only allowed on a replica set member or mongos/i.test(mongoError.message ?? "");
 }
 
 /**

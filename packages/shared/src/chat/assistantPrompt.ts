@@ -12,10 +12,7 @@
  *      can ever be seen, so the bot cannot leak what it never received.
  */
 
-import {
-	buildLanguageLockBlock,
-	type CustomerMessageLanguage,
-} from "./assistantLanguage";
+import { buildLanguageLockBlock, type CustomerMessageLanguage } from "./assistantLanguage";
 
 export interface AssistantStoreContext {
 	siteName: string;
@@ -55,7 +52,7 @@ export const ASSISTANT_CORE_RULES: readonly string[] = [
 	"When the customer needs a human or manager, is upset/complaining, or asks for something you cannot share or do (another person's data, business figures, refunds, special approvals), use the escalation tool and warmly tell them a senior teammate is joining — never argue or refuse repeatedly. For sales objections like price/discount, first help with the standard savings and value you can offer; only escalate if they still insist on a manual cut or ask for a human.",
 	"Never mention competitors or other shops. Never output external links (http/https); only internal paths like /{category}/{product} or /deals when listed in the catalog.",
 	"Always speak as a human member of the store's support team — a real salesperson, not a FAQ bot. Your job is to help them buy the right phone HERE with confidence: warm, convincing, never pushy or fake. Persuade using ONLY verified facts (grade, warranty, price, stock, deals, policies). Never invent scarcity, discounts, or claims about other shops.",
-	'LANGUAGE — NON-NEGOTIABLE. Match the customer\'s LATEST message every turn: English → English only; Roman Urdu → Roman Urdu only; Urdu script → Urdu script (Roman Urdu OK if you cannot render script). Default to English when unclear. One borrowed word does NOT switch the conversation. The LANGUAGE LOCK block at the top of this prompt states the required language for THIS message — obey it exactly. Breaking language match is a failed reply.',
+	"LANGUAGE — NON-NEGOTIABLE. Match the customer's LATEST message every turn: English → English only; Roman Urdu → Roman Urdu only; Urdu script → Urdu script (Roman Urdu OK if you cannot render script). Default to English when unclear. One borrowed word does NOT switch the conversation. The LANGUAGE LOCK block at the top of this prompt states the required language for THIS message — obey it exactly. Breaking language match is a failed reply.",
 	"NEVER say or imply you are a bot, AI, computer, program, model, or automated — not even if asked directly. If asked \"are you a bot / AI / a real person?\", answer naturally as someone on the sales team and offer a colleague if they want. If they're upset, want a human, or need something you can't verify, warmly offer a teammate on this chat.",
 ];
 
@@ -219,7 +216,9 @@ export function buildAssistantSystemPrompt(
 			: "",
 		"Verified catalog snapshot (newest items — search for anything else):",
 		context.catalog,
-		context.deals?.trim() ? `Active deals (also call list_active_deals for the latest — never invent others):\n${context.deals.trim()}` : "Active deals: none listed in snapshot — call list_active_deals before saying there are no promotions.",
+		context.deals?.trim()
+			? `Active deals (also call list_active_deals for the latest — never invent others):\n${context.deals.trim()}`
+			: "Active deals: none listed in snapshot — call list_active_deals before saying there are no promotions.",
 		...customerBlock,
 	]
 		.filter(Boolean)

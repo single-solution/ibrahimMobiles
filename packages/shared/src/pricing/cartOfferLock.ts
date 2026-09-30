@@ -1,5 +1,5 @@
 import type { EvaluatableItem, ActiveOffer } from "./offerEvaluator";
-import { computeLockedItemOfferDiscount, itemMatchesLockedItemOffer } from "./offerEvaluator";
+import { itemMatchesLockedItemOffer } from "./offerEvaluator";
 import type { OfferMatchContext } from "./offerMatching";
 import { isOfferEligible } from "./offerSchedule";
 import { isCheckoutOnlyOffer } from "./offerMatching";
@@ -18,12 +18,7 @@ export function resolveCartLineOfferId(line: { appliedOffer?: CartAppliedOfferLo
 }
 
 /** Server-side guard — submitted offer id must exist and match the line. */
-export function validateSubmittedCatalogOfferLock(
-	appliedOfferId: string,
-	item: EvaluatableItem,
-	offer: ActiveOffer | undefined,
-	context: OfferMatchContext,
-): string | null {
+export function validateSubmittedCatalogOfferLock(appliedOfferId: string, item: EvaluatableItem, offer: ActiveOffer | undefined, context: OfferMatchContext): string | null {
 	if (!offer) {
 		return "Applied offer not found.";
 	}
@@ -37,12 +32,4 @@ export function validateSubmittedCatalogOfferLock(
 		return "Applied offer does not match this product.";
 	}
 	return null;
-}
-
-export function computeHonoredLockedItemDiscount(
-	item: EvaluatableItem,
-	offer: ActiveOffer,
-	context: OfferMatchContext,
-): number {
-	return computeLockedItemOfferDiscount(item, offer, context, { honorLock: true });
 }

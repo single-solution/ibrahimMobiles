@@ -1,6 +1,4 @@
-import { logger } from "../logger";
-
-import { dispatchStaffEmailAlerts, dispatchStaffWhatsAppAlerts } from "./staffAlertDispatch";
+import { dispatchStaffEmailAlerts } from "./staffAlertDispatch";
 
 export interface InquiryStaffNotifyInput {
 	inquiryId: string;
@@ -8,8 +6,6 @@ export interface InquiryStaffNotifyInput {
 	phoneNumber?: string;
 	messagePreview: string;
 	notifyEmails: string[];
-	notifyWhatsAppPhones: string[];
-	whatsappStaffNotifyTemplate?: string;
 	siteName: string;
 	adminSiteUrl?: string;
 }
@@ -33,9 +29,7 @@ export async function notifyStaffOnInquiryEscalation(input: InquiryStaffNotifyIn
 	});
 }
 
-async function dispatchInquiryStaffAlert(
-	input: InquiryStaffNotifyInput & { subject: string; headline: string },
-): Promise<void> {
+async function dispatchInquiryStaffAlert(input: InquiryStaffNotifyInput & { subject: string; headline: string }): Promise<void> {
 	const adminBase = input.adminSiteUrl?.trim() || process.env.ADMIN_SITE_URL?.trim() || "";
 	const inquiryPath = adminBase ? `${adminBase.replace(/\/$/, "")}/inquiries?inquiry=${encodeURIComponent(input.inquiryId)}` : "/inquiries";
 	const body = [
@@ -51,55 +45,10 @@ async function dispatchInquiryStaffAlert(
 		.filter(Boolean)
 		.join("\n");
 
-	await Promise.all([
-		dispatchStaffEmailAlerts({
-			recipients: input.notifyEmails,
-			subject: input.subject,
-			body,
-			context: { inquiryId: input.inquiryId },
-		}),
-		dispatchStaffWhatsAppAlerts({
-			phones: input.notifyWhatsAppPhones,
-			templateName: input.whatsappStaffNotifyTemplate,
-			bodyText: body.slice(0, 900),
-			context: { inquiryId: input.inquiryId },
-		}),
-	]);
-}
-
-export interface CustomerChatNotifyInput {
-	customerPhone?: string;
-	customerName: string;
-	agentName: string;
-	messagePreview: string;
-	siteName: string;
-	whatsappCustomerOrderTemplate?: string;
-}
-
-/** WhatsApp utility message when an agent replies in chat. */
-export async function notifyCustomerOnAgentReply(input: CustomerChatNotifyInput): Promise<void> {
-	const phone = input.customerPhone?.trim();
-	const templateName = input.whatsappCustomerOrderTemplate?.trim();
-	if (!phone || !templateName) {
-		return;
-	}
-
-	const { trySendWhatsAppCloudUtilityText } = await import("./whatsappCloudApi");
-	const bodyText = [
-		`${input.siteName} support`,
-		`${input.agentName} replied:`,
-		input.messagePreview.slice(0, 400),
-	]
-		.filter(Boolean)
-		.join("\n");
-
-	try {
-		await trySendWhatsAppCloudUtilityText({
-			toPhone: phone,
-			templateName,
-			bodyText: bodyText.slice(0, 900),
-		});
-	} catch (error) {
-		logger.warn({ error }, "Customer chat reply WhatsApp failed");
-	}
+	await dispatchStaffEmailAlerts({
+		recipients: input.notifyEmails,
+		subject: input.subject,
+		body,
+		context: { inquiryId: input.inquiryId },
+	});
 }

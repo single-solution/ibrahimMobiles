@@ -120,9 +120,28 @@ export function validateCatalogOfferAction(conditions: OfferCondition[], action:
 	return null;
 }
 
-/** Conditions + action validation for catalog offers. */
+/** Max percentage an offer may take off — 100% makes the matched items free. */
+export const MAX_OFFER_PERCENTAGE = 100;
+
+/** Action value bounds for every offer: percentage 0 < v ≤ 100, fixed amount > 0. Null when valid. */
+export function validateOfferActionValue(action: Pick<OfferAction, "type" | "value">): string | null {
+	const value = Number(action.value);
+	if (action.type === "percentage_discount") {
+		if (!Number.isFinite(value) || value <= 0 || value > MAX_OFFER_PERCENTAGE) {
+			return `Percentage discount must be greater than 0 and at most ${MAX_OFFER_PERCENTAGE}.`;
+		}
+	}
+	if (action.type === "fixed_amount_discount") {
+		if (!Number.isFinite(value) || value <= 0) {
+			return "Fixed discount must be greater than 0.";
+		}
+	}
+	return null;
+}
+
+/** Conditions + action validation for catalog offers (action value bounds apply to every offer). */
 export function validateCatalogOfferRules(conditions: OfferCondition[], action: OfferAction): string | null {
-	return validateCatalogOfferConditions(conditions) ?? validateCatalogOfferAction(conditions, action);
+	return validateOfferActionValue(action) ?? validateCatalogOfferConditions(conditions) ?? validateCatalogOfferAction(conditions, action);
 }
 
 /** Catalog deals never control loyalty — checkout offers keep the admin toggle. */
@@ -265,10 +284,6 @@ function setScenarioProductAtIndex(conditions: OfferCondition[], scenarioIndex: 
 	orGroup.value = scenarios;
 	next[orIndex] = orGroup;
 	return next;
-}
-
-function setScenarioProduct(conditions: OfferCondition[], productId: string): OfferCondition[] {
-	return setScenarioProductAtIndex(conditions, 0, productId);
 }
 
 export function summarizeScenarioScope(scenario: OfferCondition): {

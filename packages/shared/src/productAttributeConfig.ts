@@ -155,15 +155,6 @@ export function productConfiguratorAttributeSlugs(product: ProductAttributeConfi
 	return [...config.attributeSlugs].sort((left, right) => left.localeCompare(right));
 }
 
-/** Options from a category attribute that are in the product pool. */
-export function filterOptionsForProduct<T extends { value: string }>(options: T[], config: ProductAttributeConfig, attributeSlug: string): T[] {
-	const pool = new Set((config.attributeOptionPool[attributeSlug] ?? []).map((value) => value.toLowerCase()));
-	if (pool.size === 0) {
-		return [];
-	}
-	return options.filter((option) => pool.has(option.value.toLowerCase()));
-}
-
 /**
  * Product pool values as pickable options — global catalog options plus
  * product-only pool entries share one shape; callers do not branch on origin.
@@ -199,9 +190,7 @@ export function mergeProductPoolIntoAttributeOptions<T extends { value: string; 
 
 export const MAX_VARIANT_COMBINATION_BATCH = 500;
 
-export type CartesianAttributeCombinationsResult =
-	| { ok: true; combinations: Array<Record<string, string>> }
-	| { ok: false; error: string };
+export type CartesianAttributeCombinationsResult = { ok: true; combinations: Array<Record<string, string>> } | { ok: false; error: string };
 
 /**
  * Every pick-one value per enabled attribute from the product option pool

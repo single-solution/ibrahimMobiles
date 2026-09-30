@@ -35,14 +35,14 @@ export function QuantityStepper({ quantity, max, min = 1, onChange, size = "md",
 		onChange(clampQuantity(quantity + 1, min, max));
 	}, [max, min, onChange, quantity]);
 
-	const commitDraft = () => {
+	const commitDraft = useCallback(() => {
 		const parsed = Number.parseInt(draft, 10);
 		if (!Number.isFinite(parsed)) {
 			onChange(clampQuantity(quantity, min, max));
 			return;
 		}
 		onChange(clampQuantity(parsed, min, max));
-	};
+	}, [draft, max, min, onChange, quantity]);
 
 	const isMd = size === "md";
 

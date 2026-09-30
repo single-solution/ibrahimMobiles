@@ -8,28 +8,36 @@
  */
 
 export { connectDB } from "./connection";
-export { handleMongoError, isMongoDuplicateKeyError } from "./mongoErrors";
+export { handleMongoError, isMongoDuplicateKeyError, isMongoDuplicateKeyErrorOn, isTransactionUnsupportedError } from "./mongoErrors";
 export { reserveStock, releaseStock, type StockLine, type StockReservationResult } from "./inventory";
-export { nextOrderNumberForYear, createWithUniqueOrderNumber } from "./orderNumber";
+export { nextOrderNumberForYear, createWithUniqueOrderNumber, storeCalendarYear } from "./orderNumber";
 export { getStoreSettings, invalidateStoreSettingsCache } from "./storeSettings";
-export { getIntegrationSettings, invalidateIntegrationSettingsCache, loadRawIntegrationSettingsFromDb } from "./integrationSettings";
-export { resolveInquiryStaffNotifyTargets, type InquiryStaffNotifyTargets } from "./inquiryStaffNotifyTargets";
 export {
-	collectStaffEmailRecipients,
-	collectStaffWhatsAppForShopEvent,
-	collectStaffWhatsAppForInquiry,
-} from "./staffNotifyContacts";
+	decryptIntegrationSettingValue,
+	encryptIntegrationSettingValue,
+	getIntegrationSettings,
+	getIntegrationSettingsOrThrow,
+	INTEGRATION_SECRET_FIELDS,
+	invalidateIntegrationSettingsCache,
+	isEncryptedSettingValue,
+	loadRawIntegrationSettingsFromDb,
+} from "./integrationSettings";
+export { resolveInquiryStaffNotifyTargets, type InquiryStaffNotifyTargets } from "./inquiryStaffNotifyTargets";
+export { collectStaffEmailRecipients } from "./staffNotifyContacts";
 export { fireOrderEventNotifications } from "./orderEventNotifications";
 export { aggregateIntentSurfaceComboStats, listEligibleIntentSurfaceCombos } from "./intentSurfaceStats";
+export { categoryBrandHasEligibleGradeIntent, listIndexableIntentSurfacesForSitemap, reconcileAllSeoSurfaces, type SeoReconcileResult } from "./seoReconciliation";
+export { incrementOfferUsageCounts, decrementOfferUsageCounts, releaseOfferUsageForOrder } from "./offerUsage";
+export { applyOrderTransition, applyOrderDeletionSideEffects, releaseReservedInventoryForAllOrders, type OrderTransitionActor } from "./orderTransitions";
 export {
-	categoryBrandHasEligibleGradeIntent,
-	listIndexableIntentSurfacesForSitemap,
-	reconcileAllSeoSurfaces,
-	type SeoReconcileResult,
-} from "./seoReconciliation";
-export { incrementOfferUsageCounts, decrementOfferUsageCounts } from "./offerUsage";
-export { applyOrderTransition, type OrderTransitionActor } from "./orderTransitions";
+	computeReservationExpiresAt,
+	DEFAULT_ORDER_RESERVATION_HOURS,
+	expirePendingPaymentOrders,
+	resolveOrderReservationHours,
+	type ExpirePendingOrdersResult,
+} from "./orderExpiry";
 export { claimOrderStatusTransition, type ClaimOrderStatusInput } from "./orderStatusClaim";
+export { withOptionalTransaction } from "./transactions";
 export { storedImageSchema } from "./schemas/storedImageSchema";
 export { seoSchema } from "./schemas/seoSchema";
 

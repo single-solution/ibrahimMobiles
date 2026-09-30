@@ -1,4 +1,4 @@
-import { DECIMAL_RADIX, MAX_INPUT_LENGTH, MAX_LONG_TEXT_LENGTH } from "./constants";
+import { DECIMAL_RADIX, MAX_INPUT_LENGTH } from "./constants";
 
 /**
  * Server-side input validators. Client-side validation is for UX only — every
@@ -58,11 +58,6 @@ export function validateString(value: unknown, options: StringOptions): string |
 	return trimmed;
 }
 
-/** Validate a long-form text field (descriptions, notes). */
-export function validateLongText(value: unknown, label: string, required = true) {
-	return validateString(value, { label, required, max: MAX_LONG_TEXT_LENGTH });
-}
-
 /** Validate an email address. Returns the lowercased / trimmed value. */
 export function validateEmail(value: unknown, label = "Email"): string | { error: string } {
 	const result = validateString(value, { label, max: MAX_EMAIL_CHARS });
@@ -116,15 +111,4 @@ export function safeParseInt(input: string | null | undefined, fallback: number)
 /** Type guard for distinguishing successful validation from an error result. */
 export function isValidationError(result: unknown): result is { error: string } {
 	return typeof result === "object" && result !== null && "error" in result;
-}
-
-/**
- * Narrow a freshly-parsed JSON value to `unknown[]` so subsequent `.filter`
- * callbacks can type-narrow each element explicitly. Centralised because
- * TypeScript's `Array.isArray` narrows to `any[]` (which silently disables
- * checks inside the callback) — wrapping it here keeps each call-site safe
- * without sprinkling individual `as unknown[]` casts across route handlers.
- */
-export function toUnknownArray(value: unknown): unknown[] {
-	return Array.isArray(value) ? (value as unknown[]) : [];
 }

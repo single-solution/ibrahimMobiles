@@ -2,11 +2,6 @@
 
 export type IntegrationOtpProvider = "auto" | "connectivity-pk" | "console";
 
-/** Pakistan online payment gateway — admin picks one active provider. */
-export type OnlinePaymentProvider = "none" | "payfast" | "rapid-gateway";
-
-export const ONLINE_PAYMENT_PROVIDERS = ["none", "payfast", "rapid-gateway"] as const;
-
 export interface IntegrationSettingsValues {
 	otpProvider: IntegrationOtpProvider;
 	connectivityApiKey: string;
@@ -20,17 +15,7 @@ export interface IntegrationSettingsValues {
 	smtpPass: string;
 	smtpFrom: string;
 	staffNotifyEmail: string;
-	staffNotifyWhatsApp: string;
 	adminSiteUrl: string;
-
-	onlinePaymentProvider: OnlinePaymentProvider;
-	payfastMerchantId: string;
-	payfastSecuredKey: string;
-	payfastMerchantName: string;
-	payfastSandbox: boolean;
-	rapidGatewaySecretKey: string;
-	rapidGatewayWebhookSecret: string;
-	rapidGatewaySandbox: boolean;
 
 	awsS3Bucket: string;
 	awsS3Region: string;
@@ -54,17 +39,7 @@ export const INTEGRATION_SETTING_DEFAULTS: IntegrationSettingsValues = {
 	smtpPass: "",
 	smtpFrom: "",
 	staffNotifyEmail: "",
-	staffNotifyWhatsApp: "",
 	adminSiteUrl: "",
-
-	onlinePaymentProvider: "none",
-	payfastMerchantId: "",
-	payfastSecuredKey: "",
-	payfastMerchantName: "",
-	payfastSandbox: true,
-	rapidGatewaySecretKey: "",
-	rapidGatewayWebhookSecret: "",
-	rapidGatewaySandbox: true,
 
 	awsS3Bucket: "",
 	awsS3Region: "",
@@ -89,17 +64,7 @@ const INTEGRATION_SETTING_DB_KEYS: Record<keyof IntegrationSettingsValues, strin
 	smtpPass: "integration.smtpPass",
 	smtpFrom: "integration.smtpFrom",
 	staffNotifyEmail: "integration.staffNotifyEmail",
-	staffNotifyWhatsApp: "integration.staffNotifyWhatsApp",
 	adminSiteUrl: "integration.adminSiteUrl",
-
-	onlinePaymentProvider: "integration.onlinePaymentProvider",
-	payfastMerchantId: "integration.payfastMerchantId",
-	payfastSecuredKey: "integration.payfastSecuredKey",
-	payfastMerchantName: "integration.payfastMerchantName",
-	payfastSandbox: "integration.payfastSandbox",
-	rapidGatewaySecretKey: "integration.rapidGatewaySecretKey",
-	rapidGatewayWebhookSecret: "integration.rapidGatewayWebhookSecret",
-	rapidGatewaySandbox: "integration.rapidGatewaySandbox",
 
 	awsS3Bucket: "integration.awsS3Bucket",
 	awsS3Region: "integration.awsS3Region",
@@ -108,8 +73,6 @@ const INTEGRATION_SETTING_DB_KEYS: Record<keyof IntegrationSettingsValues, strin
 	awsS3PublicUrlBase: "integration.awsS3PublicUrlBase",
 	awsS3Endpoint: "integration.awsS3Endpoint",
 };
-
-export const INTEGRATION_SETTING_DB_KEY_LIST = Object.values(INTEGRATION_SETTING_DB_KEYS);
 
 export function toIntegrationSettingKey(field: keyof IntegrationSettingsValues): string {
 	return INTEGRATION_SETTING_DB_KEYS[field];
@@ -131,30 +94,10 @@ function trimSecret(value: unknown, maxLength: number): string | null {
 	return value.trim().slice(0, maxLength);
 }
 
-export function coerceIntegrationSettingValue<K extends keyof IntegrationSettingsValues>(
-	field: K,
-	value: unknown,
-): IntegrationSettingsValues[K] | null {
+export function coerceIntegrationSettingValue<K extends keyof IntegrationSettingsValues>(field: K, value: unknown): IntegrationSettingsValues[K] | null {
 	switch (field) {
 		case "otpProvider":
 			if (value === "auto" || value === "connectivity-pk" || value === "console") {
-				return value as IntegrationSettingsValues[K];
-			}
-			return null;
-		case "payfastSandbox":
-		case "rapidGatewaySandbox":
-			if (typeof value === "boolean") {
-				return value as IntegrationSettingsValues[K];
-			}
-			if (value === "true") {
-				return true as IntegrationSettingsValues[K];
-			}
-			if (value === "false") {
-				return false as IntegrationSettingsValues[K];
-			}
-			return null;
-		case "onlinePaymentProvider":
-			if (value === "none" || value === "payfast" || value === "rapid-gateway") {
 				return value as IntegrationSettingsValues[K];
 			}
 			return null;
@@ -170,9 +113,6 @@ export function coerceIntegrationSettingValue<K extends keyof IntegrationSetting
 		case "connectivityOtpMessage":
 			return trimSecret(value, 500) as IntegrationSettingsValues[K] | null;
 		case "smtpPass":
-		case "payfastSecuredKey":
-		case "rapidGatewaySecretKey":
-		case "rapidGatewayWebhookSecret":
 		case "awsSecretAccessKey":
 			return trimSecret(value, 500) as IntegrationSettingsValues[K] | null;
 		case "staffNotifyEmail":
@@ -180,11 +120,6 @@ export function coerceIntegrationSettingValue<K extends keyof IntegrationSetting
 		case "awsS3PublicUrlBase":
 		case "awsS3Endpoint":
 			return trimSecret(value, 500) as IntegrationSettingsValues[K] | null;
-		case "staffNotifyWhatsApp":
-			return trimSecret(value, 32) as IntegrationSettingsValues[K] | null;
-		case "payfastMerchantId":
-		case "payfastMerchantName":
-			return trimSecret(value, 200) as IntegrationSettingsValues[K] | null;
 		case "awsS3Bucket":
 		case "awsS3Region":
 		case "awsAccessKeyId":
@@ -194,56 +129,12 @@ export function coerceIntegrationSettingValue<K extends keyof IntegrationSetting
 	}
 }
 
-function readIntegrationSetting<K extends keyof IntegrationSettingsValues>(
-	map: Map<string, unknown>,
-	field: K,
-): IntegrationSettingsValues[K] {
-	const coerced = coerceIntegrationSettingValue(field, map.get(toIntegrationSettingKey(field)));
-	return (coerced ?? INTEGRATION_SETTING_DEFAULTS[field]) as IntegrationSettingsValues[K];
-}
-
-export function mergeIntegrationSettingsFromDb(rows: ReadonlyArray<{ key: string; value: unknown }>): IntegrationSettingsValues {
-	const map = new Map(rows.map((row) => [row.key, row.value]));
-	return {
-		otpProvider: readIntegrationSetting(map, "otpProvider"),
-		connectivityApiKey: readIntegrationSetting(map, "connectivityApiKey"),
-		connectivitySenderId: readIntegrationSetting(map, "connectivitySenderId"),
-		connectivityApiUrl: readIntegrationSetting(map, "connectivityApiUrl"),
-		connectivityOtpMessage: readIntegrationSetting(map, "connectivityOtpMessage"),
-		smtpHost: readIntegrationSetting(map, "smtpHost"),
-		smtpPort: readIntegrationSetting(map, "smtpPort"),
-		smtpUser: readIntegrationSetting(map, "smtpUser"),
-		smtpPass: readIntegrationSetting(map, "smtpPass"),
-		smtpFrom: readIntegrationSetting(map, "smtpFrom"),
-		staffNotifyEmail: readIntegrationSetting(map, "staffNotifyEmail"),
-		staffNotifyWhatsApp: readIntegrationSetting(map, "staffNotifyWhatsApp"),
-		adminSiteUrl: readIntegrationSetting(map, "adminSiteUrl"),
-		onlinePaymentProvider: readIntegrationSetting(map, "onlinePaymentProvider"),
-		payfastMerchantId: readIntegrationSetting(map, "payfastMerchantId"),
-		payfastSecuredKey: readIntegrationSetting(map, "payfastSecuredKey"),
-		payfastMerchantName: readIntegrationSetting(map, "payfastMerchantName"),
-		payfastSandbox: readIntegrationSetting(map, "payfastSandbox"),
-		rapidGatewaySecretKey: readIntegrationSetting(map, "rapidGatewaySecretKey"),
-		rapidGatewayWebhookSecret: readIntegrationSetting(map, "rapidGatewayWebhookSecret"),
-		rapidGatewaySandbox: readIntegrationSetting(map, "rapidGatewaySandbox"),
-		awsS3Bucket: readIntegrationSetting(map, "awsS3Bucket"),
-		awsS3Region: readIntegrationSetting(map, "awsS3Region"),
-		awsAccessKeyId: readIntegrationSetting(map, "awsAccessKeyId"),
-		awsSecretAccessKey: readIntegrationSetting(map, "awsSecretAccessKey"),
-		awsS3PublicUrlBase: readIntegrationSetting(map, "awsS3PublicUrlBase"),
-		awsS3Endpoint: readIntegrationSetting(map, "awsS3Endpoint"),
-	};
-}
-
 /** Mask secrets before sending integration settings to the admin browser. */
 export function toAdminIntegrationSettings(settings: IntegrationSettingsValues): IntegrationSettingsValues {
 	return {
 		...settings,
 		connectivityApiKey: maskSecret(settings.connectivityApiKey),
 		smtpPass: maskSecret(settings.smtpPass),
-		payfastSecuredKey: maskSecret(settings.payfastSecuredKey),
-		rapidGatewaySecretKey: maskSecret(settings.rapidGatewaySecretKey),
-		rapidGatewayWebhookSecret: maskSecret(settings.rapidGatewayWebhookSecret),
 		awsSecretAccessKey: maskSecret(settings.awsSecretAccessKey),
 	};
 }
@@ -260,11 +151,7 @@ function maskSecret(value: string): string {
 }
 
 /** Preserve existing secret when admin submits a masked placeholder. */
-export function mergeIntegrationSecretUpdate(
-	field: keyof IntegrationSettingsValues,
-	incoming: string,
-	existing: string,
-): string {
+export function mergeIntegrationSecretUpdate(field: keyof IntegrationSettingsValues, incoming: string, existing: string): string {
 	const trimmed = incoming.trim();
 	if (!trimmed || trimmed.includes("•")) {
 		return existing;

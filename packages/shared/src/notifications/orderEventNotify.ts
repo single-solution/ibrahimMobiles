@@ -3,8 +3,7 @@ import { getPaymentMethodLabel } from "../constants";
 import { orderPaymentToCheckoutId } from "../checkout/paymentInstructions";
 import type { OrderPaymentMethod } from "../checkout/paymentInstructions";
 
-import { dispatchStaffEmailAlerts, dispatchStaffWhatsAppAlerts } from "./staffAlertDispatch";
-import { trySendWhatsAppCloudUtilityText } from "./whatsappCloudApi";
+import { dispatchStaffEmailAlerts } from "./staffAlertDispatch";
 
 export type OrderNotifyEvent = "placed" | "status_changed" | "payment_confirmed" | "cancelled";
 
@@ -19,8 +18,6 @@ const STATUS_LABELS: Record<string, string> = {
 	returned: "Returned",
 };
 
-const CUSTOMER_NOTIFY_STATUSES = new Set(["confirmed", "packed", "dispatched", "delivered", "cancelled", "refunded"]);
-
 export interface OrderEventNotifyInput {
 	event: OrderNotifyEvent;
 	orderId: string;
@@ -34,9 +31,6 @@ export interface OrderEventNotifyInput {
 	siteName: string;
 	adminSiteUrl?: string;
 	staffEmails: string[];
-	staffWhatsAppPhones: string[];
-	whatsappStaffNotifyTemplate?: string;
-	whatsappCustomerOrderTemplate?: string;
 }
 
 function statusLabel(status: string): string {
@@ -81,80 +75,17 @@ function buildStaffBody(input: OrderEventNotifyInput): string {
 		.join("\n");
 }
 
-function buildCustomerBody(input: OrderEventNotifyInput): string {
-	const lines = [
-		`${input.siteName} — order ${input.orderNumber}`,
-		`Status: ${statusLabel(input.nextStatus)}`,
-		`Total: ${formatPrice(input.totalRupees)}`,
-	];
-	if (input.event === "payment_confirmed") {
-		lines.push("Your online payment was received. Thank you!");
-	}
-	if (input.nextStatus === "dispatched") {
-		lines.push("Your order is on the way.");
-	}
-	if (input.nextStatus === "delivered") {
-		lines.push("Your order has been delivered. Thank you for shopping with us!");
-	}
-	if (input.nextStatus === "cancelled") {
-		lines.push("This order was cancelled. Message us on WhatsApp if you need help.");
-	}
-	return lines.join("\n");
-}
-
-/** Staff email + WhatsApp for order lifecycle events. */
+/** Staff email alerts for order lifecycle events. */
 export async function notifyStaffOnOrderEvent(input: OrderEventNotifyInput): Promise<void> {
-	const subject = `${eventHeadline(input)} · ${input.siteName}`;
-	const body = buildStaffBody(input);
-
-	await Promise.all([
-		dispatchStaffEmailAlerts({
-			recipients: input.staffEmails,
-			subject,
-			body,
-			context: { orderId: input.orderId, event: input.event },
-		}),
-		dispatchStaffWhatsAppAlerts({
-			phones: input.staffWhatsAppPhones,
-			templateName: input.whatsappStaffNotifyTemplate,
-			bodyText: body.slice(0, 900),
-			context: { orderId: input.orderId, event: input.event },
-		}),
-	]);
-}
-
-/** Customer WhatsApp utility message on meaningful status changes. */
-export async function notifyCustomerOnOrderUpdate(input: OrderEventNotifyInput): Promise<void> {
-	const phone = input.customerPhone?.trim();
-	const templateName = input.whatsappCustomerOrderTemplate?.trim();
-	if (!phone || !templateName) {
-		return;
-	}
-
-	if (input.event === "placed") {
-		const bodyText = [
-			`${input.siteName} — we received your order ${input.orderNumber}.`,
-			`Status: ${statusLabel(input.nextStatus)}`,
-			`Total: ${formatPrice(input.totalRupees)}`,
-			"We will send updates here as your order moves forward.",
-		].join("\n");
-		await trySendWhatsAppCloudUtilityText({ toPhone: phone, templateName, bodyText: bodyText.slice(0, 900) });
-		return;
-	}
-
-	if (input.event === "status_changed" && !CUSTOMER_NOTIFY_STATUSES.has(input.nextStatus)) {
-		return;
-	}
-
-	const bodyText = buildCustomerBody(input).slice(0, 900);
-	await trySendWhatsAppCloudUtilityText({
-		toPhone: phone,
-		templateName,
-		bodyText,
+	await dispatchStaffEmailAlerts({
+		recipients: input.staffEmails,
+		subject: `${eventHeadline(input)} · ${input.siteName}`,
+		body: buildStaffBody(input),
+		context: { orderId: input.orderId, event: input.event },
 	});
 }
 
-/** Staff + customer notifications for a single order event. */
+/** Staff notifications for a single order event. */
 export async function dispatchOrderEventNotifications(input: OrderEventNotifyInput): Promise<void> {
-	await Promise.all([notifyStaffOnOrderEvent(input), notifyCustomerOnOrderUpdate(input)]);
+	await notifyStaffOnOrderEvent(input);
 }

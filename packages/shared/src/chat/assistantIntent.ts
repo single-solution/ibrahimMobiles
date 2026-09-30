@@ -16,15 +16,16 @@ const GREETING_ONLY_PATTERN = /^(?:hi|hello|hey|salam|aoa|assalam|good\s+(?:morn
 
 const COMPARISON_SPLIT_PATTERN = /\s+(?:or|vs\.?|versus)\s+/i;
 
-const COMPARISON_HINT_PATTERN =
-	/\b(which\s+(?:one|phone|is\s+better|should\s+i)|compare|comparison|better\s+(?:one|phone|option)|konsa|kaun\s+sa|zyada\s+behtar)\b/i;
+const COMPARISON_HINT_PATTERN = /\b(which\s+(?:one|phone|is\s+better|should\s+i)|compare|comparison|better\s+(?:one|phone|option)|konsa|kaun\s+sa|zyada\s+behtar)\b/i;
 
-const PHONE_MODEL_PATTERN =
-	/\b(iphone|pixel|samsung|galaxy|oneplus|oppo|vivo|xiaomi|poco|realme|infinix|tecno|nokia|huawei|motorola|ipad)\b|\d/i;
+const PHONE_MODEL_PATTERN = /\b(iphone|pixel|samsung|galaxy|oneplus|oppo|vivo|xiaomi|poco|realme|infinix|tecno|nokia|huawei|motorola|ipad)\b|\d/i;
 
 /** Split "pixel 9 pro or iphone 16 pro" into catalog search queries. */
 export function extractComparisonQueries(message: string): string[] {
-	const trimmed = message.trim().replace(/[?.!]+$/, "").trim();
+	const trimmed = message
+		.trim()
+		.replace(/[?.!]+$/, "")
+		.trim();
 	if (!COMPARISON_SPLIT_PATTERN.test(trimmed)) {
 		return [];
 	}

@@ -6,7 +6,10 @@
 import { formatPrice } from "../formatters";
 import type { PaymentMethodId } from "../constants";
 
-/** Values persisted on `Order.payment` (matches `@store/db`). */
+/**
+ * Values persisted on `Order.payment` (matches `@store/db`). `card` is legacy —
+ * online payment is no longer offered, but older orders may still carry it.
+ */
 export const ORDER_PAYMENT_METHODS = ["bank-transfer", "cod", "card"] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
@@ -91,15 +94,16 @@ export function buildPaymentInstructions(input: PaymentInstructionsInput): Payme
 				whatsappPrefill: `${whatsappBase} Here is my bank transfer payment screenshot.`,
 			};
 		case "card":
+			// Legacy online-payment orders — online checkout is no longer offered,
+			// so an unpaid one is settled with staff over WhatsApp.
 			if (!isPaymentComplete) {
 				return {
-					title: "Complete card payment",
+					title: "Payment pending",
 					steps: [
-						`Your order ${orderRef} is reserved — pay ${totalLabel} on the secure checkout page.`,
-						"We confirm automatically as soon as payment succeeds.",
-						`Need help? WhatsApp us at ${input.supportPhone} with order ${orderRef}.`,
+						`Online payment is no longer available for order ${orderRef}.`,
+						`WhatsApp us at ${input.supportPhone} to pay ${totalLabel} by bank transfer or switch to cash on delivery.`,
 					],
-					whatsappPrefill: `${whatsappBase} I need help completing my card payment.`,
+					whatsappPrefill: `${whatsappBase} I need help paying for this order.`,
 				};
 			}
 			return {

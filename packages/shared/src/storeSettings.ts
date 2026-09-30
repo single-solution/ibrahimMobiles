@@ -42,9 +42,6 @@ export interface StoreSettings {
 	brandFaviconLight: string;
 	brandFaviconDark: string;
 
-	/** Injected at request time — not stored in Mongo. Hides pay-online when no PK gateway is configured. */
-	cardCheckoutReady?: boolean;
-
 	/** Mobile/cell number callers reach for sales + support (phone calls only — not WhatsApp chat links). */
 	supportPhone: string;
 	/** Landline number printed in the footer. */
@@ -85,8 +82,6 @@ export interface StoreSettings {
 	// ── Payment method availability ─────────────────────────────────────────
 	/** Show bank transfer at checkout (lowest cost — manual confirmation). */
 	paymentBankTransferEnabled: boolean;
-	/** Show pay-online at checkout (requires PayFast or Rapid Gateway under Integrations). */
-	paymentCardEnabled: boolean;
 	/** Show cash on delivery at checkout. */
 	paymentCodEnabled: boolean;
 	/** Extra % added to subtotal when the customer picks cash on delivery. */
@@ -101,8 +96,6 @@ export interface StoreSettings {
 	// ── Checkout copy ───────────────────────────────────────────────────────
 	/** Short note under the bank transfer chip. */
 	paymentBankTransferNote: string;
-	/** Short note under the card payment chip. */
-	paymentCardNote: string;
 	/** Short note under the cash on delivery chip. */
 	paymentCodNote: string;
 
@@ -199,7 +192,6 @@ export const STORE_SETTING_DEFAULTS: StoreSettings = {
 	loyaltyEarnPercent: 1,
 
 	paymentBankTransferEnabled: true,
-	paymentCardEnabled: false,
 	paymentCodEnabled: true,
 	codSurchargePercent: 0,
 
@@ -209,7 +201,6 @@ export const STORE_SETTING_DEFAULTS: StoreSettings = {
 	bankIban: "",
 
 	paymentBankTransferNote: "",
-	paymentCardNote: "",
 	paymentCodNote: "",
 
 	globalDeliveryNote: "3 to 5 working days",
@@ -278,7 +269,6 @@ export const STORE_SETTING_GROUPS = {
 	loyalty: ["loyaltyEarnPercent"] as const,
 	payments: [
 		"paymentBankTransferEnabled",
-		"paymentCardEnabled",
 		"paymentCodEnabled",
 		"codSurchargePercent",
 		"bankName",
@@ -286,7 +276,6 @@ export const STORE_SETTING_GROUPS = {
 		"bankAccountNumber",
 		"bankIban",
 		"paymentBankTransferNote",
-		"paymentCardNote",
 		"paymentCodNote",
 	] as const,
 	inventory: ["lowStockThreshold"] as const,

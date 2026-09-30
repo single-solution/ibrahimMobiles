@@ -10,7 +10,7 @@
  * as the summary fallback.
  */
 
-import { DEFAULT_ICON, normalizeIconName, type IconName, type IconNode } from "./icons";
+import { normalizeIconName, type IconName, type IconNode } from "./icons";
 
 /** Default lucide icon for structured-content bullets when none is chosen. */
 export const STRUCTURED_CONTENT_DEFAULT_BULLET_ICON: IconName = "ShieldCheck";

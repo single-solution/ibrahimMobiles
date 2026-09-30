@@ -1,5 +1,4 @@
-import type { IntegrationSettingsValues, OnlinePaymentProvider } from "./integration/integrationSettingsSchema";
-import { isOnlineCardCheckoutReady } from "./integration/resolveIntegration";
+import type { IntegrationSettingsValues } from "./integration/integrationSettingsSchema";
 
 export type OtpRuntimeProviderId = "connectivity-pk" | "console";
 
@@ -18,15 +17,6 @@ export interface OtpIntegrationStatus {
 export interface StorageIntegrationStatus {
 	s3Configured: boolean;
 	ready: boolean;
-	summary: string;
-}
-
-export interface OnlinePaymentIntegrationStatus {
-	provider: OnlinePaymentProvider;
-	ready: boolean;
-	payfastConfigured: boolean;
-	rapidConfigured: boolean;
-	webhookConfigured: boolean;
 	summary: string;
 }
 
@@ -50,12 +40,7 @@ export function readOtpIntegrationStatus(settings: IntegrationSettingsValues): O
 }
 
 export function readStorageIntegrationStatus(settings: IntegrationSettingsValues): StorageIntegrationStatus {
-	const s3Configured = Boolean(
-		settings.awsS3Bucket.trim() &&
-			settings.awsS3Region.trim() &&
-			settings.awsAccessKeyId.trim() &&
-			settings.awsSecretAccessKey.trim(),
-	);
+	const s3Configured = Boolean(settings.awsS3Bucket.trim() && settings.awsS3Region.trim() && settings.awsAccessKeyId.trim() && settings.awsSecretAccessKey.trim());
 	const publicBaseConfigured = Boolean(settings.awsS3PublicUrlBase.trim());
 	const usesCustomEndpoint = Boolean(settings.awsS3Endpoint.trim());
 	const ready = s3Configured && (!usesCustomEndpoint || publicBaseConfigured);
@@ -73,17 +58,5 @@ export function readStorageIntegrationStatus(settings: IntegrationSettingsValues
 		s3Configured,
 		ready,
 		summary,
-	};
-}
-
-export function readOnlinePaymentIntegrationStatus(settings: IntegrationSettingsValues): OnlinePaymentIntegrationStatus {
-	const ready = isOnlineCardCheckoutReady(settings);
-	return {
-		provider: "none",
-		ready,
-		payfastConfigured: false,
-		rapidConfigured: false,
-		webhookConfigured: false,
-		summary: "Online card gateways are off — checkout uses bank transfer and/or cash on delivery.",
 	};
 }

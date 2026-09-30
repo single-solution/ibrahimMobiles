@@ -113,10 +113,7 @@ function buildTopAttributesSummary(product: Product, variants: Variant[], attrib
 	return snippets.slice(0, 4).join(", ");
 }
 
-function buildVariantAttributeLabels(
-	variant: Variant,
-	attributes: AttributeDescriptor[] | undefined,
-): string[] {
+function buildVariantAttributeLabels(variant: Variant, attributes: AttributeDescriptor[] | undefined): string[] {
 	const descriptorsBySlug = new Map((attributes ?? []).map((descriptor) => [descriptor.slug, descriptor]));
 	const labels: string[] = [];
 	for (const attributeSlug of Object.keys(variant.attributes ?? {})) {
@@ -146,12 +143,7 @@ function buildPriceLead(minPrice: number | null, maxPrice: number | null): strin
 	return `from ${formatPrice(minPrice)}`;
 }
 
-export function buildProductSeoFacts(
-	product: Product,
-	storeName: string,
-	context: ProductSeoFactsContext = {},
-	categoryLabel = "",
-): ProductSeoFacts {
+export function buildProductSeoFacts(product: Product, storeName: string, context: ProductSeoFactsContext = {}, categoryLabel = ""): ProductSeoFacts {
 	const brandName = product.brandName.trim();
 	const productName = product.name.trim();
 	const baseTitle = `${brandName} ${productName}`.trim();
@@ -217,12 +209,7 @@ export function buildProductSeoDescription(facts: ProductSeoFacts): string {
 }
 
 /** Runtime title for a specific variant (sharing / non-indexable PDP URLs). */
-export function buildVariantSeoTitle(
-	product: Product,
-	variant: Variant,
-	storeName: string,
-	context: ProductSeoFactsContext = {},
-): string {
+export function buildVariantSeoTitle(product: Product, variant: Variant, storeName: string, context: ProductSeoFactsContext = {}): string {
 	const gradeLabel = resolveGradeLabel(variant.gradeSlug, context.gradeLabels);
 	const attributeLabels = buildVariantAttributeLabels(variant, context.attributes);
 	const price = variant.priceRupees > 0 ? formatPrice(variant.priceRupees) : "";
@@ -233,12 +220,7 @@ export function buildVariantSeoTitle(
 }
 
 /** Runtime description for a specific variant (sharing / non-indexable PDP URLs). */
-export function buildVariantSeoDescription(
-	product: Product,
-	variant: Variant,
-	storeName: string,
-	context: ProductSeoFactsContext = {},
-): string {
+export function buildVariantSeoDescription(product: Product, variant: Variant, storeName: string, context: ProductSeoFactsContext = {}): string {
 	const gradeLabel = resolveGradeLabel(variant.gradeSlug, context.gradeLabels);
 	const attributeLabels = buildVariantAttributeLabels(variant, context.attributes);
 	const price = variant.priceRupees > 0 ? formatPrice(variant.priceRupees) : "";

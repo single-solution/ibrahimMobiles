@@ -1,9 +1,4 @@
-import {
-	buildIntentSurfaceKey,
-	passesIntentSurfaceEligibility,
-	type IntentSurfaceComboStats,
-	type IntentSurfaceKey,
-} from "@store/shared";
+import { buildIntentSurfaceKey, passesIntentSurfaceEligibility, type IntentSurfaceComboStats, type IntentSurfaceKey } from "@store/shared";
 
 import { aggregateIntentSurfaceComboStats, listEligibleIntentSurfaceCombos } from "./intentSurfaceStats";
 import { connectDB } from "./connection";
@@ -47,9 +42,7 @@ async function refreshSeoSurfaceStats(key: IntentSurfaceKey): Promise<boolean> {
 		.lean();
 
 	const hasCopy = Boolean(
-		existing?.title?.trim() &&
-			existing.description?.trim() &&
-			(existing.intro?.trim() || existing.headlineOverride?.trim() || existing.introOverride?.trim()),
+		existing?.title?.trim() && existing.description?.trim() && (existing.intro?.trim() || existing.headlineOverride?.trim() || existing.introOverride?.trim()),
 	);
 	const isIndexable = passesIntentSurfaceEligibility(stats, hasCopy);
 

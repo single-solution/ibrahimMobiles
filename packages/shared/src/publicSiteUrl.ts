@@ -12,12 +12,7 @@ const LOCAL_FALLBACK = "http://localhost:3000";
  * on the admin deploy those are the admin origin, not the shop.
  */
 export function resolvePublicSiteUrl(override?: string | null): string {
-	const candidates = [
-		override,
-		process.env.STOREFRONT_BASE_URL,
-		process.env.NEXT_PUBLIC_STOREFRONT_URL,
-		process.env.NEXT_PUBLIC_SITE_URL,
-	];
+	const candidates = [override, process.env.STOREFRONT_BASE_URL, process.env.NEXT_PUBLIC_STOREFRONT_URL, process.env.NEXT_PUBLIC_SITE_URL];
 	for (const candidate of candidates) {
 		if (typeof candidate === "string" && candidate.trim().length > 0) {
 			return candidate.trim().replace(/\/$/, "");

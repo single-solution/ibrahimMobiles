@@ -71,6 +71,15 @@ export interface LockedItemOfferOptions {
 export { isOfferActiveSchedule, isOfferEligible, isOfferUsageExhausted } from "./offerSchedule";
 
 const PERCENTAGE_DIVISOR = 100;
+const MAX_PERCENTAGE = 100;
+
+/** Fraction of the base a percentage offer takes off — clamped to 0…100% so a bad value can't go negative or over 100%. */
+function percentageFraction(value: number): number {
+	if (!Number.isFinite(value) || value <= 0) {
+		return 0;
+	}
+	return Math.min(MAX_PERCENTAGE, value) / PERCENTAGE_DIVISOR;
+}
 
 /** Minimum line quantity required by offer rules — defaults to 1. */
 export function resolveOfferMinQuantity(offer: ActiveOffer): number {
@@ -87,12 +96,7 @@ export function resolveOfferMinQuantity(offer: ActiveOffer): number {
 }
 
 /** PDP / cart-locked item offer — storefront item scope + quantity rules. */
-export function itemMatchesLockedItemOffer(
-	item: EvaluatableItem,
-	offer: ActiveOffer,
-	context: OfferMatchContext,
-	options: LockedItemOfferOptions = {},
-): boolean {
+export function itemMatchesLockedItemOffer(item: EvaluatableItem, offer: ActiveOffer, context: OfferMatchContext, options: LockedItemOfferOptions = {}): boolean {
 	if (!options.honorLock && !isOfferEligible(offer)) {
 		return false;
 	}
@@ -106,12 +110,7 @@ export function itemMatchesLockedItemOffer(
 }
 
 /** Discount for a PDP-locked item offer — line-level % or fixed amount. */
-export function computeLockedItemOfferDiscount(
-	item: EvaluatableItem,
-	offer: ActiveOffer,
-	context: OfferMatchContext,
-	options: LockedItemOfferOptions = {},
-): number {
+export function computeLockedItemOfferDiscount(item: EvaluatableItem, offer: ActiveOffer, context: OfferMatchContext, options: LockedItemOfferOptions = {}): number {
 	if (!itemMatchesLockedItemOffer(item, offer, context, options)) {
 		return 0;
 	}
@@ -121,7 +120,7 @@ export function computeLockedItemOfferDiscount(
 
 	const lineTotal = item.price * item.quantity;
 	if (offer.action.type === "percentage_discount") {
-		return lineTotal * (offer.action.value / PERCENTAGE_DIVISOR);
+		return lineTotal * percentageFraction(offer.action.value);
 	}
 	if (offer.action.type === "fixed_amount_discount") {
 		return Math.min(offer.action.value * item.quantity, lineTotal);
@@ -143,7 +142,7 @@ export function computeItemOfferDiscount(item: EvaluatableItem, offer: ActiveOff
 
 	const lineTotal = item.price * item.quantity;
 	if (offer.action.type === "percentage_discount") {
-		return lineTotal * (offer.action.value / PERCENTAGE_DIVISOR);
+		return lineTotal * percentageFraction(offer.action.value);
 	}
 	if (offer.action.type === "fixed_amount_discount") {
 		return Math.min(offer.action.value * item.quantity, lineTotal);
@@ -169,7 +168,7 @@ function applyCartWideOffer(
 
 	let offerDiscount = 0;
 	if (offer.action.type === "percentage_discount") {
-		offerDiscount = cartTotal * (offer.action.value / PERCENTAGE_DIVISOR);
+		offerDiscount = cartTotal * percentageFraction(offer.action.value);
 	} else if (offer.action.type === "fixed_amount_discount") {
 		offerDiscount = Math.min(offer.action.value, cartTotal);
 	}
@@ -219,6 +218,9 @@ export function evaluateCartOffers(items: EvaluatableItem[], offers: ActiveOffer
 
 	let isLoyaltyPointsAllowed = true;
 	let freeShipping = false;
+	/** True once any applied line offer is non-stackable — no cart-wide offer may join it. */
+	let hasNonStackableLineOffer = false;
+	let hasLineOffer = false;
 
 	for (const item of items) {
 		const lockedOfferId = options.lineOfferIds?.[item.id];
@@ -238,6 +240,10 @@ export function evaluateCartOffers(items: EvaluatableItem[], offers: ActiveOffer
 			}
 			freeShipping = true;
 			appliedOfferIds.push(offer.id);
+			hasLineOffer = true;
+			if (!offer.isStackable) {
+				hasNonStackableLineOffer = true;
+			}
 			continue;
 		}
 
@@ -256,6 +262,10 @@ export function evaluateCartOffers(items: EvaluatableItem[], offers: ActiveOffer
 		totalDiscount += itemDiscount;
 		cartTotal -= itemDiscount;
 		appliedOfferIds.push(offer.id);
+		hasLineOffer = true;
+		if (!offer.isStackable) {
+			hasNonStackableLineOffer = true;
+		}
 	}
 
 	context.cartTotal = cartTotal;
@@ -265,6 +275,10 @@ export function evaluateCartOffers(items: EvaluatableItem[], offers: ActiveOffer
 			continue;
 		}
 		if (appliedOfferIds.includes(offer.id)) {
+			continue;
+		}
+		// Stacking: a cart-wide offer joins line deals only when both sides allow it.
+		if (hasLineOffer && (hasNonStackableLineOffer || !offer.isStackable)) {
 			continue;
 		}
 

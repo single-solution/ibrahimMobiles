@@ -57,7 +57,13 @@ const analyticsEventSchema = new Schema<AnalyticsEventAttributes>(
 	{ timestamps: true },
 );
 
-analyticsEventSchema.index({ createdAt: -1 });
+/** Raw analytics rows are kept 90 days — keeps the collection bounded on
+ *  the free Atlas tier. Ascending TTL index also serves `createdAt` sorts in
+ *  either direction (replaces the old `createdAt_-1` index, which can be
+ *  dropped manually once this one has built). */
+const ANALYTICS_RETENTION_SECONDS = 90 * 24 * 60 * 60;
+
+analyticsEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: ANALYTICS_RETENTION_SECONDS });
 analyticsEventSchema.index({ eventType: 1, createdAt: -1 });
 analyticsEventSchema.index({ path: 1, createdAt: -1 });
 analyticsEventSchema.index({ vitalMetric: 1, createdAt: -1 });
@@ -66,5 +72,4 @@ analyticsEventSchema.index({ eventName: 1, createdAt: -1 });
 analyticsEventSchema.index({ city: 1, createdAt: -1 });
 
 export const AnalyticsEvent: Model<AnalyticsEventAttributes> =
-	(mongoose.models.AnalyticsEvent as Model<AnalyticsEventAttributes>) ??
-	mongoose.model<AnalyticsEventAttributes>("AnalyticsEvent", analyticsEventSchema);
+	(mongoose.models.AnalyticsEvent as Model<AnalyticsEventAttributes>) ?? mongoose.model<AnalyticsEventAttributes>("AnalyticsEvent", analyticsEventSchema);

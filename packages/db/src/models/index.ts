@@ -9,6 +9,7 @@ export * from "./AnalyticsEvent";
 export * from "./Attribute";
 export * from "./Brand";
 export * from "./Category";
+export * from "./Counter";
 export * from "./Customer";
 export * from "./Grade";
 export * from "./Inquiry";

@@ -7,19 +7,33 @@ import { DECIMAL_RADIX, MAX_REQUEST_BODY_BYTES, MS_PER_SECOND } from "./constant
 // transpile because the driver pulls in `fs`, `net`, `tls`, …).
 const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
-/** 200 OK response with JSON body. */
-export function ok<T>(data: T) {
-	return NextResponse.json(data, { status: 200 });
+/**
+ * API responses default to `Cache-Control: no-store` so an authenticated
+ * payload can never be stored by a shared cache or the browser's bfcache.
+ * Callers that want public caching pass their own `Cache-Control` via
+ * `init.headers`, which always wins.
+ */
+function withNoStore(status: number, init?: ResponseInit): ResponseInit {
+	const headers = new Headers(init?.headers);
+	if (!headers.has("Cache-Control")) {
+		headers.set("Cache-Control", "no-store");
+	}
+	return { ...init, status, headers };
+}
+
+/** 200 OK response with JSON body. Pass `init.headers` to override caching. */
+export function ok<T>(data: T, init?: ResponseInit) {
+	return NextResponse.json(data, withNoStore(200, init));
 }
 
 /** 201 Created response with JSON body. */
-export function created<T>(data: T) {
-	return NextResponse.json(data, { status: 201 });
+export function created<T>(data: T, init?: ResponseInit) {
+	return NextResponse.json(data, withNoStore(201, init));
 }
 
 /** 204 No Content response (no body). */
 export function noContent() {
-	return new NextResponse(null, { status: 204 });
+	return new NextResponse(null, withNoStore(204));
 }
 
 /** 304 Not Modified — polling clients send If-None-Match / ?since. */
@@ -30,27 +44,27 @@ export function notModified(etag?: string) {
 
 /** 400 Bad Request — caller-fixable problem with the request payload. */
 export function badRequest(message: string) {
-	return NextResponse.json({ error: message }, { status: 400 });
+	return NextResponse.json({ error: message }, withNoStore(400));
 }
 
 /** 401 Unauthorized — caller is not authenticated. */
 export function unauthorized() {
-	return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	return NextResponse.json({ error: "Unauthorized" }, withNoStore(401));
 }
 
 /** 403 Forbidden — authenticated, but lacks permission. */
 export function forbidden(message = "Forbidden") {
-	return NextResponse.json({ error: message }, { status: 403 });
+	return NextResponse.json({ error: message }, withNoStore(403));
 }
 
 /** 404 Not Found. */
 export function notFound(message = "Not found") {
-	return NextResponse.json({ error: message }, { status: 404 });
+	return NextResponse.json({ error: message }, withNoStore(404));
 }
 
 /** 409 Conflict — uniqueness violation, state conflict. */
 export function conflict(message: string) {
-	return NextResponse.json({ error: message }, { status: 409 });
+	return NextResponse.json({ error: message }, withNoStore(409));
 }
 
 /**
@@ -60,7 +74,7 @@ export function conflict(message: string) {
  * semantic ones.
  */
 export function unprocessable(message: string) {
-	return NextResponse.json({ error: message }, { status: 422 });
+	return NextResponse.json({ error: message }, withNoStore(422));
 }
 
 /**
@@ -71,12 +85,12 @@ export function unprocessable(message: string) {
 export function tooManyRequests(retryAfterMs?: number, message = "Too many requests") {
 	const seconds = retryAfterMs && retryAfterMs > 0 ? Math.ceil(retryAfterMs / MS_PER_SECOND) : undefined;
 	const headers = seconds ? { "Retry-After": String(seconds) } : undefined;
-	return NextResponse.json({ error: message }, { status: 429, headers });
+	return NextResponse.json({ error: message }, withNoStore(429, { headers }));
 }
 
 /** 500 Internal Server Error — unexpected failure on our side. */
 export function serverError(message = "Internal server error") {
-	return NextResponse.json({ error: message }, { status: 500 });
+	return NextResponse.json({ error: message }, withNoStore(500));
 }
 
 /**
@@ -85,32 +99,34 @@ export function serverError(message = "Internal server error") {
  * size limit.
  */
 export function payloadTooLarge(message: string) {
-	return NextResponse.json({ error: message }, { status: 413 });
+	return NextResponse.json({ error: message }, withNoStore(413));
 }
 
 /** 415 Unsupported Media Type — file/MIME outside the allowlist. */
 export function unsupportedMediaType(message: string) {
-	return NextResponse.json({ error: message }, { status: 415 });
+	return NextResponse.json({ error: message }, withNoStore(415));
 }
 
 /**
  * Read JSON from a Request safely. Enforces a max body size (defends against
  * memory-exhaustion DoS) and returns 400 / 413 responses the caller can
- * return directly — saves a try/catch in every handler.
+ * return directly — saves a try/catch in every handler. `maxBytes` tightens
+ * the default cap for endpoints that only ever expect small payloads.
  */
-export async function parseBody<T = unknown>(request: Request): Promise<T | Response> {
-	const oversizedMessage = `Request body exceeds ${MAX_REQUEST_BODY_BYTES} bytes.`;
+export async function parseBody<T = unknown>(request: Request, options: { maxBytes?: number } = {}): Promise<T | Response> {
+	const maxBytes = options.maxBytes ?? MAX_REQUEST_BODY_BYTES;
+	const oversizedMessage = `Request body exceeds ${maxBytes} bytes.`;
 	const declared = request.headers.get("content-length");
 	if (declared !== null) {
 		const size = Number.parseInt(declared, DECIMAL_RADIX);
-		if (Number.isFinite(size) && size > MAX_REQUEST_BODY_BYTES) {
+		if (Number.isFinite(size) && size > maxBytes) {
 			return payloadTooLarge(oversizedMessage);
 		}
 	}
 
 	try {
 		const text = await request.text();
-		if (text.length > MAX_REQUEST_BODY_BYTES) {
+		if (text.length > maxBytes) {
 			return payloadTooLarge(oversizedMessage);
 		}
 		if (text.length === 0) {

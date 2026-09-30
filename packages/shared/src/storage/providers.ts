@@ -7,7 +7,8 @@ import type { IntegrationSettingsValues } from "../integration/integrationSettin
 export interface StorageProvider {
 	put(key: string, body: Buffer, contentType: string): Promise<string>;
 	remove(url: string): Promise<void>;
-	createPresignedUploadUrl?(key: string, contentType: string): Promise<{ uploadUrl: string; publicUrl: string }>;
+	/** Signs Content-Type (and Content-Length when given) so the uploader can't swap type or size. */
+	createPresignedUploadUrl?(key: string, contentType: string, opts?: { contentLength?: number }): Promise<{ uploadUrl: string; publicUrl: string }>;
 }
 
 function readS3Config(settings?: IntegrationSettingsValues) {
@@ -71,7 +72,7 @@ export function resolveStorageProviderFromSettings(settings?: IntegrationSetting
 			);
 			return publicUrlForS3Key(key, bucket, region, settings);
 		},
-		async createPresignedUploadUrl(key, contentType) {
+		async createPresignedUploadUrl(key, contentType, opts) {
 			const { bucket, region, endpoint, ...credentials } = readS3Config(settings);
 			const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
 			const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
@@ -79,10 +80,16 @@ export function resolveStorageProviderFromSettings(settings?: IntegrationSetting
 			const command = new PutObjectCommand({
 				Bucket: bucket,
 				Key: key,
+				ContentType: contentType,
+				...(opts?.contentLength ? { ContentLength: opts.contentLength } : {}),
 			});
+			const signableHeaders = new Set(["host", "content-type"]);
+			if (opts?.contentLength) {
+				signableHeaders.add("content-length");
+			}
 			const uploadUrl = await getSignedUrl(client, command, {
 				expiresIn: 900,
-				signableHeaders: new Set(["host"]),
+				signableHeaders,
 			});
 			const publicUrl = publicUrlForS3Key(key, bucket, region, settings);
 			return { uploadUrl, publicUrl };

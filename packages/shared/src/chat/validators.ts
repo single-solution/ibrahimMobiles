@@ -4,37 +4,11 @@
  * on the storefront API (so a manipulated client can't sneak past).
  */
 
-import { CHAT_CUSTOMER_NAME_MAX, CHAT_CUSTOMER_NAME_MIN, CHAT_CUSTOMER_NAME_REGEX, CHAT_MESSAGE_BODY_MAX } from "./types";
+import { CHAT_MESSAGE_BODY_MAX } from "./types";
 
 export interface FieldError {
 	error: string;
 	field: string;
-}
-
-export function validateCustomerName(value: unknown): string | FieldError {
-	if (typeof value !== "string") {
-		return { error: "Full name is required.", field: "customerName" };
-	}
-	const trimmed = value.trim();
-	if (trimmed.length < CHAT_CUSTOMER_NAME_MIN) {
-		return {
-			error: `Full name must be at least ${CHAT_CUSTOMER_NAME_MIN} characters.`,
-			field: "customerName",
-		};
-	}
-	if (trimmed.length > CHAT_CUSTOMER_NAME_MAX) {
-		return {
-			error: `Full name must be at most ${CHAT_CUSTOMER_NAME_MAX} characters.`,
-			field: "customerName",
-		};
-	}
-	if (!CHAT_CUSTOMER_NAME_REGEX.test(trimmed)) {
-		return {
-			error: "Full name can only contain letters, spaces, dots, hyphens, and apostrophes.",
-			field: "customerName",
-		};
-	}
-	return trimmed;
 }
 
 export function validateMessageBody(value: unknown): string | FieldError {

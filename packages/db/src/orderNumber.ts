@@ -1,69 +1,109 @@
 /**
  * Order-number generation.
  *
- * Format: `IM-YYYY-NNNN` where NNNN is a sortable sequence inside the year.
- * Implementation strategy: read the highest-numbered order in the current
- * year and increment. Wraps to `0001` at year rollover. Falls back to a
- * timestamp-suffixed value if a same-second collision occurs (extremely
- * unlikely in practice).
+ * Format: `IM-YYYY-NNNN` where NNNN is a per-year sequence (zero-padded to at
+ * least four digits; it simply grows wider past 9999). The year is the
+ * store's calendar year in Asia/Karachi, so an order placed at 02:00 PKT on
+ * 1 January belongs to the new year even though UTC is still in December.
  *
- * Concurrency: we wrap creation in a retry loop that catches the unique-key
- * violation on `orderNumber` and tries the next sequence number. That way
- * two parallel checkout submissions never produce the same number.
+ * Sequence source: a `Counter` document per year (`orderNumber:YYYY`) bumped
+ * with an atomic `$inc`, so concurrent checkouts always receive distinct
+ * numbers and ordering is numeric (no string-sort break at 10000). The first
+ * call in a year with no counter seeds it from the highest *numeric* suffix
+ * already used, so switching over from the old read-max strategy never
+ * reissues an existing number.
+ *
+ * `createWithUniqueOrderNumber` still retries on an `orderNumber` duplicate
+ * key as a belt-and-braces guard (e.g. a hand-inserted order).
  */
 
+import { logger, STORE_TIME_ZONE } from "@store/shared";
+
+import { Counter } from "./models/Counter";
 import { Order } from "./models/Order";
-import { isMongoDuplicateKeyError } from "./mongoErrors";
-import { DECIMAL_RADIX, logger } from "@store/shared";
+import { isMongoDuplicateKeyErrorOn } from "./mongoErrors";
 
 /** Retry budget for `createWithUniqueOrderNumber`. */
 const MAX_GENERATION_ATTEMPTS = 5;
 /** Width of the zero-padded sequence portion of an order number. */
 const SEQUENCE_PAD_WIDTH = 4;
-/** First sequence value when no orders exist for the current year. */
-const INITIAL_SEQUENCE = 1;
+
+const MIN_VALID_YEAR = 2000;
+const MAX_VALID_YEAR = 2100;
+
+const storeYearFormatter = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, year: "numeric" });
+
+/** Calendar year of `date` in the store's time zone (Asia/Karachi). */
+export function storeCalendarYear(date: Date = new Date()): number {
+	return Number(storeYearFormatter.format(date));
+}
 
 function buildOrderNumber(year: number, sequence: number): string {
 	return `IM-${year}-${sequence.toString().padStart(SEQUENCE_PAD_WIDTH, "0")}`;
 }
 
-const MIN_VALID_YEAR = 2000;
-const MAX_VALID_YEAR = 2100;
+function counterId(year: number): string {
+	return `orderNumber:${year}`;
+}
+
+/** Highest numeric sequence already used for `year` (0 when none). */
+async function highestExistingSequence(year: number): Promise<number> {
+	const prefix = `IM-${year}-`;
+	const [row] = await Order.aggregate<{ maxSequence: number | null }>([
+		{ $match: { orderNumber: { $regex: `^${prefix}` } } },
+		{
+			$project: {
+				sequence: {
+					$convert: {
+						input: { $substrCP: ["$orderNumber", prefix.length, { $strLenCP: "$orderNumber" }] },
+						to: "int",
+						onError: null,
+						onNull: null,
+					},
+				},
+			},
+		},
+		{ $group: { _id: null, maxSequence: { $max: "$sequence" } } },
+	]);
+	return typeof row?.maxSequence === "number" && row.maxSequence > 0 ? row.maxSequence : 0;
+}
 
 /**
- * Returns the next un-used order number for the current calendar year.
- * Caller is responsible for catching duplicate-key violations and retrying
- * with the helper above (see `createWithUniqueOrderNumber`).
+ * Returns the next order number for the store's current calendar year.
+ * Every call consumes a sequence value (gaps are fine; duplicates are not).
  */
-export async function nextOrderNumberForYear(year = new Date().getFullYear()): Promise<string> {
+export async function nextOrderNumberForYear(year = storeCalendarYear()): Promise<string> {
 	if (!Number.isInteger(year) || year < MIN_VALID_YEAR || year > MAX_VALID_YEAR) {
 		throw new Error(`Invalid year for order number generation: ${String(year)}`);
 	}
 
-	const prefix = `IM-${year}-`;
-	const last = await Order.findOne({
-		orderNumber: { $regex: `^${prefix}` },
-	})
-		.sort({ orderNumber: -1 })
-		.select("orderNumber")
-		.lean<{ orderNumber: string }>();
-
-	let sequence = INITIAL_SEQUENCE;
-	if (last?.orderNumber) {
-		const tail = last.orderNumber.slice(prefix.length);
-		const parsed = Number.parseInt(tail, DECIMAL_RADIX);
-		if (Number.isFinite(parsed) && parsed >= INITIAL_SEQUENCE) {
-			sequence = parsed + 1;
+	const id = counterId(year);
+	let counter = await Counter.findOneAndUpdate({ _id: id }, { $inc: { seq: 1 } }, { new: true }).lean();
+	if (!counter) {
+		// First order of the year (or first run after the counter migration):
+		// seed from existing orders. `$max` makes concurrent seeders converge on
+		// the same floor; the `$inc` that follows still hands out distinct values.
+		const floor = await highestExistingSequence(year);
+		try {
+			await Counter.updateOne({ _id: id }, { $max: { seq: floor } }, { upsert: true });
+		} catch (error) {
+			// Two seeders raced on the upsert — the other one created the doc.
+			if (!isMongoDuplicateKeyErrorOn(error, "_id")) {
+				throw error;
+			}
 		}
+		counter = await Counter.findOneAndUpdate({ _id: id }, { $inc: { seq: 1 } }, { new: true }).lean();
 	}
-	return buildOrderNumber(year, sequence);
+	if (!counter) {
+		throw new Error("Failed to allocate an order number.");
+	}
+	return buildOrderNumber(year, counter.seq);
 }
 
 /**
- * Run `attempt(orderNumber)` up to N times, retrying when MongoDB returns a
- * duplicate-key error on `orderNumber`. Lets two parallel storefront
- * checkouts both succeed even if the read-then-write race picks the same
- * sequence number.
+ * Run `attempt(orderNumber)` up to N times, retrying only when MongoDB
+ * rejects the insert on the `orderNumber` unique index. Any other error
+ * (including an idempotency-key duplicate) is rethrown immediately.
  */
 export async function createWithUniqueOrderNumber<T>(attempt: (orderNumber: string) => Promise<T>): Promise<T> {
 	let lastError: unknown;
@@ -72,7 +112,7 @@ export async function createWithUniqueOrderNumber<T>(attempt: (orderNumber: stri
 		try {
 			return await attempt(orderNumber);
 		} catch (error) {
-			if (!isMongoDuplicateKeyError(error)) {
+			if (!isMongoDuplicateKeyErrorOn(error, "orderNumber")) {
 				throw error;
 			}
 			lastError = error;

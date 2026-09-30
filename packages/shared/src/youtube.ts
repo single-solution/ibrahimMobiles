@@ -54,11 +54,6 @@ export function parseYouTubeId(input: string | null | undefined): string | null 
 	return null;
 }
 
-/** True when the string parses to a YouTube link (or bare ID). */
-export function isYouTubeUrl(input: string | null | undefined): boolean {
-	return parseYouTubeId(input) !== null;
-}
-
 /**
  * Build a privacy-enhanced embed URL for an `<iframe>`.
  * Returns `null` when the input isn't a YouTube link.

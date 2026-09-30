@@ -53,7 +53,10 @@ export function isLanguageNeutralAssistantBlock(text: string): boolean {
 	if (!trimmed) {
 		return false;
 	}
-	const lines = trimmed.split("\n").map((line) => line.trim()).filter(Boolean);
+	const lines = trimmed
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
 	if (lines.length === 0) {
 		return false;
 	}

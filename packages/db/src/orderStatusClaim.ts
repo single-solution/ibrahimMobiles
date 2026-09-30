@@ -1,5 +1,7 @@
 import type { Types } from "mongoose";
 
+import { canTransitionOrderStatus } from "@store/shared";
+
 import { Order, type OrderDoc, type OrderStatus } from "./models";
 
 interface TimelineEntry {
@@ -21,11 +23,19 @@ export interface ClaimOrderStatusInput {
 
 /**
  * Atomically move an order to `toStatus` only when its current status is in
- * `fromStatuses`. Returns the updated document or null when the claim lost a race.
+ * `fromStatuses`. Returns the updated document or null when the claim lost a race
+ * — or when every `from → to` pair is forbidden by the shared lifecycle rules
+ * (`canTransitionOrderStatus`: cancelled/refunded are final, returned only
+ * becomes refunded, delivered only becomes returned/refunded). Callers should
+ * validate with `canTransitionOrderStatus` first to show a precise message.
  */
 export async function claimOrderStatusTransition(input: ClaimOrderStatusInput): Promise<OrderDoc | null> {
+	const allowedFrom = input.fromStatuses.filter((status) => canTransitionOrderStatus(status, input.toStatus));
+	if (allowedFrom.length === 0) {
+		return null;
+	}
 	const filter: Record<string, unknown> = {
-		status: { $in: input.fromStatuses },
+		status: { $in: allowedFrom },
 		...input.additionalFilter,
 	};
 

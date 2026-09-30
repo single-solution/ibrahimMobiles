@@ -61,14 +61,24 @@ export function normalizePhoneNumber(input: string | null | undefined): string |
 	return `${PK_COUNTRY_CODE}${fingerprint}`;
 }
 
+/** Canonical PK mobile subscriber portion: `3` + operator digit + 8 digits. */
+const PK_MOBILE_SUBSCRIBER_PATTERN = /^3[0-5]\d{8}$/;
+
 /**
- * True if two raw phone strings reference the same number, even when one
- * is "+92 320 4862403" and the other is "0320-4862403".
+ * True for a Pakistani mobile number in any common shape — `03xx xxxxxxx`
+ * (11 digits), `92 3xx xxxxxxx` / `+92…` (12 digits) or bare `3xx xxxxxxx`
+ * (10 digits). Rejects landlines and arbitrary long digit strings whose
+ * last 10 digits happen to look like a mobile.
  */
-export function sameNumber(first: string | null | undefined, second: string | null | undefined): boolean {
-	const firstFingerprint = phoneFingerprint(first);
-	const secondFingerprint = phoneFingerprint(second);
-	return Boolean(firstFingerprint && secondFingerprint && firstFingerprint === secondFingerprint);
+export function isPakistanMobileNumber(raw: string): boolean {
+	const digits = raw.replace(/\D+/g, "");
+	let subscriber = digits;
+	if (digits.length === 12 && digits.startsWith("92")) {
+		subscriber = digits.slice(2);
+	} else if (digits.length === 11 && digits.startsWith("0")) {
+		subscriber = digits.slice(1);
+	}
+	return subscriber.length === 10 && PK_MOBILE_SUBSCRIBER_PATTERN.test(subscriber) && phoneFingerprint(raw) === subscriber;
 }
 
 const WHATSAPP_MIN_DIGITS = 10;

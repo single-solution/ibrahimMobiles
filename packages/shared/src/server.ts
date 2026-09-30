@@ -9,6 +9,5 @@ export * from "./notifications/inquiryStaffNotify";
 export * from "./notifications/orderEventNotify";
 export * from "./notifications/staffAlertDispatch";
 export * from "./notifications/smtpEmail";
-export * from "./notifications/whatsappCloudApi";
 export * from "./serverEnv";
 export { resolveStorageProvider } from "./storage/resolveStorageProvider";

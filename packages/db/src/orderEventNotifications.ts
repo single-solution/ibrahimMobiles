@@ -4,7 +4,7 @@ import type { OrderPaymentMethod } from "@store/shared";
 import { getIntegrationSettings } from "./integrationSettings";
 import type { OrderDoc } from "./models/Order";
 import { getStoreSettings } from "./storeSettings";
-import { collectStaffEmailRecipients, collectStaffWhatsAppForShopEvent } from "./staffNotifyContacts";
+import { collectStaffEmailRecipients } from "./staffNotifyContacts";
 
 interface FireOrderEventOptions {
 	event: OrderNotifyEvent;
@@ -13,18 +13,15 @@ interface FireOrderEventOptions {
 	nextStatus?: string;
 }
 
-/** Load staff routing + fire staff/customer order notifications. */
+/** Load staff routing + fire staff order notifications. */
 export async function fireOrderEventNotifications(options: FireOrderEventOptions): Promise<void> {
 	const { order, event, previousStatus } = options;
 	const nextStatus = options.nextStatus ?? order.status ?? "pending-payment";
 
 	const [integration, settings] = await Promise.all([getIntegrationSettings(), getStoreSettings()]);
-	const [staffEmails, staffWhatsAppPhones] = await Promise.all([
-		collectStaffEmailRecipients(integration, settings),
-		collectStaffWhatsAppForShopEvent(integration),
-	]);
+	const staffEmails = await collectStaffEmailRecipients(integration, settings);
 
-	if (!staffEmails.length && !staffWhatsAppPhones.length && !order.customerSnapshot?.phoneNumber) {
+	if (!staffEmails.length) {
 		return;
 	}
 
@@ -41,6 +38,5 @@ export async function fireOrderEventNotifications(options: FireOrderEventOptions
 		siteName: settings.siteName,
 		adminSiteUrl: integration.adminSiteUrl.trim() || undefined,
 		staffEmails,
-		staffWhatsAppPhones,
 	});
 }
