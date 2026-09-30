@@ -8,12 +8,7 @@ import { getSeoSettings } from "@/lib/seo/seoSettings";
 
 const loadMerchantFeedRowsInner = unstable_cache(
 	async (): Promise<MerchantFeedRow[]> => {
-		const [products, grades, attributes, seoSettings] = await Promise.all([
-			getAllPublicProductsForFeed(),
-			getGradesCached(),
-			getAttributesCached(),
-			getSeoSettings(),
-		]);
+		const [products, grades, attributes, seoSettings] = await Promise.all([getAllPublicProductsForFeed(), getGradesCached(), getAttributesCached(), getSeoSettings()]);
 		return buildMerchantFeedRows({
 			products,
 			grades,

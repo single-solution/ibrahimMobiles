@@ -12,12 +12,7 @@ interface HeroVideoButtonsProps {
 	howWeDeliverHidden?: boolean;
 }
 
-export function HeroVideoButtons({
-	whoWeAreUrl = "",
-	whoWeAreHidden = false,
-	howWeDeliverUrl = "",
-	howWeDeliverHidden = false,
-}: HeroVideoButtonsProps) {
+export function HeroVideoButtons({ whoWeAreUrl = "", whoWeAreHidden = false, howWeDeliverUrl = "", howWeDeliverHidden = false }: HeroVideoButtonsProps) {
 	const [activeModal, setActiveModal] = useState<{ isOpen: boolean; title: string; videoUrl: string }>({
 		isOpen: false,
 		title: "",
@@ -84,12 +79,7 @@ export function HeroVideoButtons({
 				) : null}
 			</div>
 
-			<HeroVideoModal
-				isOpen={activeModal.isOpen}
-				onClose={closeModal}
-				title={activeModal.title}
-				videoUrl={activeModal.videoUrl}
-			/>
+			<HeroVideoModal isOpen={activeModal.isOpen} onClose={closeModal} title={activeModal.title} videoUrl={activeModal.videoUrl} />
 		</>
 	);
 }

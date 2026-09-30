@@ -2,17 +2,17 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { MessageSquare, X } from "lucide-react";
-import { classNames } from "@store/shared";
+import { classNames, scheduleStateUpdate } from "@store/shared";
 
 import { usePresence } from "@/components/shared/motion/usePresence";
 import { useChatSettings } from "@/lib/chat/chatSettingsContext";
-import { fetchChatUnreadSummary } from "@/lib/chat/transport";
+import { refreshChatUnread, useChatUnread } from "@/lib/chat/unreadStore";
 import { OPEN_CHAT_EVENT, CLOSE_CHAT_EVENT, dispatchChatOpenState, type OpenChatDetail } from "@/lib/chat/openChat";
 import { buildChatNudgeLine, chatPageContextKey, getChatPageContext, subscribeChatPageContext, type ChatPageContext } from "@/lib/chat/pageChatContext";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 
 const LiveChatWidget = dynamic(() => import("@/app/_components/chat/LiveChatWidget").then((m) => m.LiveChatWidget), { ssr: false, loading: () => null });
 
@@ -73,31 +73,22 @@ export function ChatFabShell() {
 	const pathname = usePathname() ?? "";
 	const [isOpen, setIsOpen] = useState(false);
 	const [isLabelVisible, setIsLabelVisible] = useState(true);
-	const [unread, setUnread] = useState(0);
 	const [openDetail, setOpenDetail] = useState<OpenChatDetail | null>(null);
 	const [pageContext, setPageContext] = useState<ChatPageContext>(getChatPageContext());
 	const [nudge, setNudge] = useState<string | null>(null);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted: isPanelMounted, status: panelStatus } = usePresence(isOpen, CHAT_EXIT_MS);
 	const isClosing = panelStatus === "closing";
 
 	const hidden = !chatSettings.enabled;
-
-	const refreshUnread = useCallback(async () => {
-		if (!chatSettings.enabled) return;
-		try {
-			const count = await fetchChatUnreadSummary();
-			setUnread(count);
-		} catch {
-			// badge is best-effort
-		}
-	}, [chatSettings.enabled]);
+	// Shared with the mobile tab bar — one poller, only for visitors with a thread / session.
+	const unread = useChatUnread(chatSettings.enabled);
 
 	const closeChat = useCallback(() => {
 		setIsOpen(false);
 		setOpenDetail(null);
-		void refreshUnread();
-	}, [refreshUnread]);
+		refreshChatUnread();
+	}, []);
 
 	const openChat = useCallback(
 		(detail?: OpenChatDetail | null) => {
@@ -112,11 +103,6 @@ export function ChatFabShell() {
 	useEffect(() => {
 		dispatchChatOpenState(isOpen);
 	}, [isOpen]);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration detection
-		setIsHydrated(true);
-	}, []);
 
 	// Mobile tab bar owns chat entry — dismiss the overlay when navigating away.
 	useEffect(() => {
@@ -134,54 +120,6 @@ export function ChatFabShell() {
 		const timer = window.setTimeout(() => setIsLabelVisible(false), LABEL_AUTO_HIDE_MS);
 		return () => window.clearTimeout(timer);
 	}, []);
-
-	useEffect(() => {
-		if (hidden) return;
-
-		let pollTimer: number | undefined;
-		let cancelled = false;
-
-		const scheduleNextPoll = () => {
-			if (cancelled) return;
-			pollTimer = window.setTimeout(async () => {
-				if (document.visibilityState === "visible") {
-					await refreshUnread();
-				}
-				scheduleNextPoll();
-			}, 60_000);
-		};
-
-		const kickoff = () => {
-			if (cancelled || document.visibilityState !== "visible") return;
-			void refreshUnread().finally(scheduleNextPoll);
-		};
-
-		const onVisibility = () => {
-			if (document.visibilityState === "visible") {
-				kickoff();
-			} else if (pollTimer != null) {
-				window.clearTimeout(pollTimer);
-				pollTimer = undefined;
-			}
-		};
-
-		const idleHandle = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(kickoff, { timeout: 4000 }) : window.setTimeout(kickoff, 2500);
-
-		document.addEventListener("visibilitychange", onVisibility);
-
-		return () => {
-			cancelled = true;
-			if (typeof idleHandle === "number") {
-				window.clearTimeout(idleHandle);
-			} else {
-				window.cancelIdleCallback(idleHandle);
-			}
-			if (pollTimer != null) {
-				window.clearTimeout(pollTimer);
-			}
-			document.removeEventListener("visibilitychange", onVisibility);
-		};
-	}, [hidden, refreshUnread]);
 
 	useEffect(() => {
 		function onOpen(event: Event) {
@@ -291,7 +229,7 @@ export function ChatFabShell() {
 								setNudge(null);
 								markNudgeOff();
 							}}
-							className="tap -mr-0.5 mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[var(--color-ink-400)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-700)]"
+							className="tap -mr-0.5 mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[var(--color-ink-500)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-700)]"
 						>
 							<X size={12} strokeWidth={2.4} />
 						</button>

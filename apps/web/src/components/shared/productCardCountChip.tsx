@@ -1,5 +1,3 @@
-"use client";
-
 import { Award } from "lucide-react";
 import type { ReactNode } from "react";
 

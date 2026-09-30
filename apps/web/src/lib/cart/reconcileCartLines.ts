@@ -87,9 +87,7 @@ export async function reconcileCartLines(lines: CartReconcileInputLine[]): Promi
 		isArchived: { $ne: true },
 	};
 	applyCatalogVisibility(productFilter, await resolveCatalogVisibility());
-	const products = await ProductModel.find(productFilter)
-		.select("name variants isActive isArchived")
-		.lean<ProductLean[]>();
+	const products = await ProductModel.find(productFilter).select("name variants isActive isArchived").lean<ProductLean[]>();
 	const productMap = new Map(products.map((product) => [product._id.toString(), product]));
 
 	return lines.map((line) => {

@@ -13,9 +13,14 @@
  *   - "compose"  — no conversation yet; first-message composer.
  *   - "thread"   — the conversation; messages + composer.
  *
- * Polling strategy follows `ChatSettings`:
- *   - Tab focused → `pollIntervalMsFocused` (default 5s).
- *   - Tab blurred → `pollIntervalMsBlurred` (default 30s).
+ * Polling (`createChatTransport`):
+ *   - Tab focused → `pollIntervalMsFocused` (default/floor 10s).
+ *   - Tab hidden → no polling; immediate poll when it becomes visible.
+ *   - 15 min idle → paused until the visitor interacts / returns.
+ *   - After a send with `assistantPending` → 3s burst until the background
+ *     assistant reply lands (typing indicator shown meanwhile).
+ *   - Each tick is a single `?since=` thread poll (304 when unchanged); the
+ *     bootstrap is only re-fetched when there's no cursor or the poll fails.
  *
  * Optimistic sends append a `local-…` id immediately so the bubble
  * appears in <16ms; the server's reply replaces the optimistic
@@ -26,8 +31,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import {
-	buildWhatsAppLink,
-	createChatTransport,
 	customerChatSupportLabel,
 	guestChatLoginRequired,
 	isAnonymousChatPhone,
@@ -37,48 +40,28 @@ import {
 	type ChatThread,
 } from "@store/shared";
 
-import { ChatMessageBubble, ChatMessageDayDivider, chatWelcomeMessage, groupChatMessagesByDay } from "@/app/_components/chat/chatMessageUi";
 import type { ChatSettings } from "@/lib/chat/chatSettings";
 import type { OpenChatDetail } from "@/lib/chat/openChat";
 import {
 	fetchChatBootstrap,
 	fetchChatThread,
 	fetchOlderChatMessages,
-	markChatThreadRead,
-	pollChatThread,
 	makeOptimisticMessage,
 	sendChatMessage,
 	startAnonymousChatThread,
 	startCustomerChatThread,
 	ChatRequestError,
 } from "@/lib/chat/transport";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
 import { useIsSignedIn } from "@/lib/auth/useIsSignedIn";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { getChatPageContext } from "@/lib/chat/pageChatContext";
 
-import { ChatShell, ComposeConversation, StartingConversation, SupportHintFooter, ThreadConversation, statusLabel } from "./liveChatWidgetViews";
+import { newestServerCreatedAt } from "./liveChatThreadMerge";
+import { ChatOfflineShell, ChatShell, ComposeConversation, StartingConversation, SupportHintFooter, ThreadConversation, statusLabel } from "./liveChatWidgetViews";
+import { useChatPolling, useChatRefocusSync } from "./useChatPolling";
+import { useStoreSettings } from "@store/ui";
 
 type WidgetView = "thread" | "starting" | "compose";
-
-/**
- * Newest *server* message timestamp in a list, ignoring optimistic `local-`
- * stubs. Used as the poll cursor so we never send the client clock (which can
- * run ahead of the server and skip messages) as `since`.
- */
-function newestServerCreatedAt(messages: ChatMessage[]): string | null {
-	let newest: string | null = null;
-	for (const message of messages) {
-		if (message.id.startsWith("local-")) {
-			continue;
-		}
-		if (!newest || new Date(message.createdAt) > new Date(newest)) {
-			newest = message.createdAt;
-		}
-	}
-	return newest;
-}
 
 interface LiveChatWidgetProps {
 	onCollapse?: () => void;
@@ -106,14 +89,12 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 	}, [pathname, searchParams]);
 	const [composerDraft, setComposerDraft] = useState("");
 	const [isLoadingOlder, setIsLoadingOlder] = useState(false);
-	const [isReconnecting, setIsReconnecting] = useState(false);
 	const [isSignedInCustomer, setIsSignedInCustomer] = useState(false);
 	const [composeSubjectName, setComposeSubjectName] = useState<string | undefined>(initialOpenDetail?.subjectProductName);
 	const composeProductIdRef = useRef<string | undefined>(initialOpenDetail?.subjectProductId);
 	const lastActivityAtRef = useRef(0);
 	const activeThreadIdRef = useRef<string | null>(null);
 	const activeThreadRef = useRef<ChatThread | null>(null);
-	const baseTitleRef = useRef<string | null>(null);
 	// Server-derived poll cursor — the newest persisted message we've seen.
 	const pollCursorRef = useRef<string | null>(null);
 
@@ -186,45 +167,7 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 	}, [signedInFlag, refreshBootstrap]);
 
 	// After sign-in redirect, refresh thread so guest gate clears.
-	useEffect(() => {
-		async function onFocus() {
-			const data = await refreshBootstrap();
-			if (!data) return;
-			const threadId = activeThreadIdRef.current;
-			// A guest thread can be merged into the canonical customer thread on
-			// sign-in (the guest doc is then gone). Re-point at the surviving thread
-			// instead of polling a deleted id; the activeThreadId effect loads it.
-			if (threadId && !data.threads.some((thread) => thread.id === threadId)) {
-				if (data.threads.length > 0) {
-					setActiveThreadId(data.threads[0].id);
-				}
-				return;
-			}
-			if (!threadId) return;
-			try {
-				const thread = await fetchChatThread(threadId);
-				pollCursorRef.current = newestServerCreatedAt(thread.messages) ?? pollCursorRef.current;
-				// Merge (don't replace) so any older pages already scrolled into view
-				// survive the refocus.
-				setActiveThread((prev) =>
-					prev
-						? {
-								...thread,
-								messages: mergeChatMessagesById(prev.messages, thread.messages),
-								hasMoreOlder: prev.hasMoreOlder ?? thread.hasMoreOlder,
-							}
-						: thread,
-				);
-			} catch {
-				// Keep the current thread; the poll loop recovers on the next tick.
-			}
-		}
-		function handleFocus() {
-			void onFocus();
-		}
-		window.addEventListener("focus", handleFocus);
-		return () => window.removeEventListener("focus", handleFocus);
-	}, [refreshBootstrap]);
+	useChatRefocusSync({ refreshBootstrap, activeThreadIdRef, pollCursorRef, setActiveThread, setActiveThreadId });
 
 	// Open the chosen thread whenever activeThreadId changes.
 	useEffect(() => {
@@ -246,117 +189,15 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 		};
 	}, [activeThreadId]);
 
-	useEffect(() => {
-		if (!settings) return;
-		const transport = createChatTransport({
-			pollIntervalMsFocused: settings.pollIntervalMsFocused,
-			pollIntervalMsBlurred: settings.pollIntervalMsBlurred,
-			onError: () => {
-				// A failed tick just means we couldn't reach the server this cycle —
-				// surface a subtle "reconnecting" hint; the next tick clears it.
-				setIsReconnecting(true);
-			},
-			onTick: async () => {
-				const bootstrap = await fetchChatBootstrap();
-				setIsReconnecting(false);
-				const threadId = activeThreadIdRef.current;
-				if (!threadId) return;
-				// Self-heal if the active thread id vanished (e.g. guest→customer
-				// merge): switch to the surviving thread rather than poll a 404.
-				if (!bootstrap.threads.some((t) => t.id === threadId)) {
-					if (bootstrap.threads.length > 0) {
-						setActiveThreadId(bootstrap.threads[0].id);
-					}
-					return;
-				}
-				const since = pollCursorRef.current ?? bootstrap.threads.find((t) => t.id === threadId)?.lastMessageAt;
-				if (since) {
-					// Poll returns only messages at/after `since`; merge them into the
-					// loaded page so already-shown history (and older pages) stay put.
-					const fresh = await pollChatThread(threadId, since, `"${since}"`);
-					if (fresh) {
-						pollCursorRef.current = newestServerCreatedAt(fresh.messages) ?? pollCursorRef.current;
-						const newReply = fresh.messages.some((m) => m.author === "agent" || m.author === "assistant");
-						if (newReply && document.hidden) {
-							if (!baseTitleRef.current) baseTitleRef.current = document.title;
-							document.title = `*New message · ${siteName}`;
-						}
-						lastActivityAtRef.current = Date.now();
-						transport.touch();
-						setActiveThread((prev) => {
-							if (!prev) return fresh;
-
-							// Deduplicate optimistic messages if the real one arrived via polling
-							const prevRealBodies = new Map<string, number>();
-							for (const m of prev.messages) {
-								if (m.author === "customer" && !m.id.startsWith("local-")) {
-									const b = m.body.trim();
-									prevRealBodies.set(b, (prevRealBodies.get(b) || 0) + 1);
-								}
-							}
-
-							const freshRealBodies = new Map<string, number>();
-							for (const m of fresh.messages) {
-								if (m.author === "customer") {
-									const b = m.body.trim();
-									freshRealBodies.set(b, (freshRealBodies.get(b) || 0) + 1);
-								}
-							}
-
-							const newlyArrivedCounts = new Map<string, number>();
-							for (const [b, freshCount] of freshRealBodies.entries()) {
-								const prevCount = prevRealBodies.get(b) || 0;
-								if (freshCount > prevCount) {
-									newlyArrivedCounts.set(b, freshCount - prevCount);
-								}
-							}
-
-							const filteredPrevMessages = prev.messages.filter((m) => {
-								if (m.id.startsWith("local-")) {
-									const b = m.body.trim();
-									const availableToDrop = newlyArrivedCounts.get(b) || 0;
-									if (availableToDrop > 0) {
-										newlyArrivedCounts.set(b, availableToDrop - 1);
-										return false; // Drop this local message, it's covered by a new real one
-									}
-								}
-								return true;
-							});
-
-							return {
-								...fresh,
-								messages: mergeChatMessagesById(filteredPrevMessages, fresh.messages),
-								hasMoreOlder: prev.hasMoreOlder ?? fresh.hasMoreOlder,
-							};
-						});
-						markChatThreadRead(threadId).catch(() => undefined);
-					}
-				} else {
-					const fresh = await fetchChatThread(threadId);
-					pollCursorRef.current = newestServerCreatedAt(fresh.messages);
-					setActiveThread(fresh);
-					markChatThreadRead(threadId).catch(() => undefined);
-				}
-			},
-		});
-		transport.start();
-		// When the tab regains visibility, poll immediately instead of waiting out
-		// the (longer) blurred interval — keeps the conversation feeling live.
-		function onVisible() {
-			if (document.visibilityState === "visible") {
-				transport.pollNow();
-			}
-		}
-		document.addEventListener("visibilitychange", onVisible);
-		return () => {
-			document.removeEventListener("visibilitychange", onVisible);
-			transport.stop();
-			if (baseTitleRef.current) {
-				document.title = baseTitleRef.current;
-				baseTitleRef.current = null;
-			}
-		};
-	}, [settings, siteName]);
+	const { isReconnecting, isAwaitingReply, awaitAssistantReply } = useChatPolling({
+		settings,
+		siteName,
+		activeThreadIdRef,
+		pollCursorRef,
+		lastActivityAtRef,
+		setActiveThread,
+		setActiveThreadId,
+	});
 
 	async function handleComposeSend(body: string) {
 		setBootstrapError(null);
@@ -389,6 +230,7 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 			setView("thread");
 			setPendingFirstMessage(null);
 			requestAnimationFrame(() => setActiveThread(fresh));
+			awaitAssistantReply(fresh.assistantPending);
 			void refreshBootstrap();
 		} catch (error) {
 			setBootstrapError(resolvePublicErrorMessage(error, "Could not start chat."));
@@ -431,6 +273,7 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 					hasMoreOlder: base.hasMoreOlder ?? fresh.hasMoreOlder,
 				};
 			});
+			awaitAssistantReply(fresh.assistantPending);
 			void refreshBootstrap();
 		} catch (error) {
 			setActiveThread((prev) =>
@@ -499,21 +342,7 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 	}
 
 	if (!enabled) {
-		return (
-			<ChatShell layout={shellLayout} onClose={shellClose} title={siteName} subtitle="Chat is offline">
-				<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-[length:var(--chat-font-body)] text-[var(--color-ink-500)]">
-					<p className="max-w-prose">Chat is currently disabled. Please reach us on WhatsApp.</p>
-					<a
-						href={buildWhatsAppLink("Salam!", whatsappNumber)}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="rounded-[var(--radius-md)] bg-[var(--color-accent-500)] px-3 py-1.5 text-[length:var(--chat-font-body)] font-semibold text-[var(--color-ink-900)] hover:bg-[var(--color-accent-600)]"
-					>
-						Open WhatsApp
-					</a>
-				</div>
-			</ChatShell>
-		);
+		return <ChatOfflineShell layout={shellLayout} onClose={shellClose} siteName={siteName} whatsappNumber={whatsappNumber} />;
 	}
 
 	return (
@@ -534,7 +363,9 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 			}
 		>
 			{bootstrapError && (
-				<div className="border-b border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-4 py-2 text-[length:var(--chat-font-small)] text-[var(--color-danger-700)]">{bootstrapError}</div>
+				<div className="border-b border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-4 py-2 text-[length:var(--chat-font-small)] text-[var(--color-danger-700)]">
+					{bootstrapError}
+				</div>
 			)}
 			{view === "starting" && pendingFirstMessage && <StartingConversation message={pendingFirstMessage} />}
 			{view === "compose" && (
@@ -565,6 +396,7 @@ export function LiveChatWidget({ onCollapse, initialOpenDetail = null, layout = 
 					hasMoreOlder={activeThread.hasMoreOlder ?? false}
 					isLoadingOlder={isLoadingOlder}
 					onLoadOlder={loadOlderMessages}
+					isAwaitingReply={isAwaitingReply}
 				/>
 			)}
 			<SupportHintFooter assistantEnabled={settings?.assistantEnabled ?? false} assistantPaused={view === "thread" && (activeThread?.assistantPaused ?? false)} />

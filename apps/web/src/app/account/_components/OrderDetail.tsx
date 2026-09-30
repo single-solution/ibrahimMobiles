@@ -13,7 +13,6 @@ import {
 	LOYALTY_PROGRAM_NAME,
 	orderPaymentToCheckoutId,
 } from "@store/shared";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 import { PaymentInstructionsCard } from "@/app/checkout/_components/PaymentInstructionsCard";
 import { OrderCancelAction } from "@/app/account/_components/OrderCancelAction";
@@ -22,6 +21,7 @@ import { Card } from "@/components/ui/Card";
 
 import type { Order, OrderTimelineEntry } from "@/lib/core/orderSerializer";
 import type { OrderStatus } from "@store/db";
+import { useStoreSettings } from "@store/ui";
 
 const TONE: Record<OrderStatus, { toneBg: string; toneFg: string; toneDot: string; nextLabel?: string }> = {
 	"pending-payment": {
@@ -78,10 +78,10 @@ export function OrderDetail({ order }: OrderDetailProps) {
 	const tone = TONE[order.status];
 	const isCancelled = order.status === "cancelled" || order.status === "refunded";
 	const pendingNextLabel =
-		order.status === "pending-payment" && order.payment === "card"
-			? "Complete online payment"
-			: order.status === "pending-payment" && order.payment === "bank-transfer"
-				? "Send payment screenshot"
+		order.status === "pending-payment" && order.payment === "bank-transfer"
+			? "Send payment screenshot"
+			: order.status === "pending-payment" && order.payment === "card"
+				? "Message us to pay"
 				: tone.nextLabel;
 	// Use the static label (not the filtered live list) so an order placed
 	// before an admin disabled a payment method still renders correctly.
@@ -113,12 +113,7 @@ export function OrderDetail({ order }: OrderDetailProps) {
 				<div className="reveal-stagger space-y-4">
 					{order.status === "pending-payment" && (order.payment === "card" || order.payment === "bank-transfer") ? (
 						<div className="reveal">
-							<PaymentInstructionsCard
-								payment={order.payment}
-								orderNumber={order.orderNumber}
-								totalRupees={order.totals.totalRupees}
-								isPaymentComplete={false}
-							/>
+							<PaymentInstructionsCard payment={order.payment} orderNumber={order.orderNumber} totalRupees={order.totals.totalRupees} isPaymentComplete={false} />
 						</div>
 					) : null}
 					{!isCancelled && order.timeline.length > 0 && (
@@ -226,7 +221,7 @@ function ItemsCard({ order }: { order: Order }) {
 						</div>
 						<div className="text-right">
 							<p className="text-[13.5px] font-semibold tabular-nums text-[var(--color-ink-900)]">{formatPrice(line.unitPriceRupees * line.quantity)}</p>
-							<p className="mt-0.5 text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-ink-400)]">Qty {line.quantity}</p>
+							<p className="mt-0.5 text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-ink-500)]">Qty {line.quantity}</p>
 						</div>
 					</li>
 				))}
@@ -292,9 +287,7 @@ function SummaryCard({ order, paymentLabel }: { order: Order; paymentLabel?: str
 				<Row label="Subtotal" value={formatPrice(order.totals.subtotalRupees)} />
 				<Row label="Delivery" value={order.totals.shippingRupees > 0 ? formatPrice(order.totals.shippingRupees) : "Free"} />
 				{order.totals.discountRupees > 0 && <Row label="Discount" value={`− ${formatPrice(order.totals.discountRupees)}`} />}
-				{order.totals.paymentSurchargeRupees > 0 && (
-					<Row label="Cash handling" value={`+ ${formatPrice(order.totals.paymentSurchargeRupees)}`} />
-				)}
+				{order.totals.paymentSurchargeRupees > 0 && <Row label="Cash handling" value={`+ ${formatPrice(order.totals.paymentSurchargeRupees)}`} />}
 				<div className="border-t border-[var(--color-ink-100)] pt-2">
 					<Row label="Total" value={formatPrice(order.totals.totalRupees)} valueClassName="text-[15px] font-semibold text-[var(--color-ink-900)]" />
 				</div>
@@ -341,8 +334,7 @@ function AddressCard({ address }: { address: NonNullable<Order["address"]> }) {
 					<br />
 					{[address.street, address.area].filter(Boolean).join(", ")}
 					<br />
-					{address.city}
-					{address.postalCode ? `, ${address.postalCode}` : ""}
+					{[address.city && address.city !== "—" ? address.city : "", address.postalCode ?? ""].filter(Boolean).join(", ")}
 					<br />
 					<span className="text-[var(--color-ink-500)]">{address.phoneNumber}</span>
 				</p>

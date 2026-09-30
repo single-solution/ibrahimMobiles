@@ -119,10 +119,10 @@ interface OrderRowProps {
 function OrderRow({ order }: OrderRowProps) {
 	const tone = TONE[order.status];
 	const nextLabel =
-		order.status === "pending-payment" && order.payment === "card"
-			? "Complete card payment"
-			: order.status === "pending-payment" && order.payment === "bank-transfer"
-				? "Send payment screenshot"
+		order.status === "pending-payment" && order.payment === "bank-transfer"
+			? "Send payment screenshot"
+			: order.status === "pending-payment" && order.payment === "card"
+				? "Message us to pay"
 				: tone.nextLabel;
 	const firstItem = order.items[0];
 	const extraCount = Math.max(0, order.items.length - 1);
@@ -162,13 +162,11 @@ function OrderRow({ order }: OrderRowProps) {
 					<p className="mt-1.5 line-clamp-1 text-[12px] font-medium text-[var(--color-ink-700)]">
 						{order.address?.street ? `Delivery to ${order.address.street}` : "Store Pickup"}
 					</p>
-					<p className="mt-0.5 line-clamp-1 text-[12px] text-[var(--color-ink-500)]">
-						{nextLabel ?? `${order.totals.itemCount} item${order.totals.itemCount === 1 ? "" : "s"}`}
-					</p>
+					<p className="mt-0.5 line-clamp-1 text-[12px] text-[var(--color-ink-500)]">{nextLabel ?? `${order.totals.itemCount} item${order.totals.itemCount === 1 ? "" : "s"}`}</p>
 				</div>
 				<div className="text-right">
 					<p className="text-[14px] font-semibold tracking-tight text-[var(--color-ink-900)]">{formatPrice(order.totals.totalRupees)}</p>
-					<p className="mt-0.5 hidden text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-ink-400)] md:block">{order.delivery === "pickup" ? "Pickup" : "Delivery"}</p>
+					<p className="mt-0.5 hidden text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-ink-500)] md:block">{order.delivery === "pickup" ? "Pickup" : "Delivery"}</p>
 				</div>
 				<ChevronRight size={15} className="text-[var(--color-ink-400)] transition-colors group-hover:text-[var(--color-accent-700)]" />
 			</div>

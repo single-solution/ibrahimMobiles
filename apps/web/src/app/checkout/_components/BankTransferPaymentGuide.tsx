@@ -2,8 +2,7 @@
 
 import { Building2 } from "lucide-react";
 import { formatPrice } from "@store/shared";
-
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
+import { useStoreSettings } from "@store/ui";
 
 export interface BankTransferPaymentGuideProps {
 	totalRupees: number;
@@ -22,8 +21,8 @@ export function BankTransferPaymentGuide({ totalRupees }: BankTransferPaymentGui
 				<div className="min-w-0">
 					<p className="text-[13px] font-semibold text-[var(--color-ink-900)]">Bank transfer (lowest fees)</p>
 					<p className="mt-1 max-w-prose text-[12.5px] leading-relaxed text-[var(--color-ink-600)]">
-						After placing the order, transfer <strong className="font-semibold text-[var(--color-ink-900)]">{formatPrice(totalRupees)}</strong>{" "}
-						then send your payment screenshot on WhatsApp so we can confirm.
+						After placing the order, transfer <strong className="font-semibold text-[var(--color-ink-900)]">{formatPrice(totalRupees)}</strong> then send your payment screenshot on
+						WhatsApp so we can confirm.
 					</p>
 					{hasBankDetails ? (
 						<ul className="mt-3 space-y-1 text-[12px] text-[var(--color-ink-700)]">

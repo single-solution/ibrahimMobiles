@@ -26,7 +26,7 @@ import { resolveVariantCatalogDealOffers } from "@/lib/pricing/productOfferMatch
 import { getActiveOffersCached, getProductBySlugCached, getStoreSettingsCached, searchAssistantCatalogCached } from "@/lib/core/cached";
 
 const MAX_QUOTE_QUANTITY = 5;
-const CHECKOUT_PAYMENT_METHODS: OfferPaymentMethod[] = ["bank-transfer", "card", "cod"];
+const CHECKOUT_PAYMENT_METHODS: OfferPaymentMethod[] = ["bank-transfer", "cod"];
 
 function describeCartTotalCondition(condition: OfferCondition): string | null {
 	if (condition.type !== "cart_total") {
@@ -124,9 +124,6 @@ function enabledCheckoutPaymentMethods(settings: StoreSettings): OfferPaymentMet
 		if (method === "bank-transfer") {
 			return settings.paymentBankTransferEnabled;
 		}
-		if (method === "card") {
-			return settings.paymentCardEnabled;
-		}
 		return settings.paymentCodEnabled;
 	});
 }
@@ -162,12 +159,7 @@ function formatAppliedSavings(evaluation: ReturnType<typeof evaluateCartOffers>,
  * Quote savings for one in-stock variant using checkout logic.
  * Output is limited to what a shopper would see on the PDP / checkout.
  */
-export async function quoteProductSavings(input: {
-	productReference: string;
-	gradeSlug?: string;
-	quantity?: number;
-	comparePaymentMethods?: boolean;
-}): Promise<string> {
+export async function quoteProductSavings(input: { productReference: string; gradeSlug?: string; quantity?: number; comparePaymentMethods?: boolean }): Promise<string> {
 	const product = await resolveProductReference(input.productReference);
 	if (!product) {
 		return `No catalog product matched "${input.productReference.slice(0, 80)}". Do not invent pricing — search the catalog or confirm with the team.`;
@@ -197,10 +189,7 @@ export async function quoteProductSavings(input: {
 		return "Checkout payment methods are not configured — do not quote a final total; point them to the site or a teammate.";
 	}
 
-	const lines: string[] = [
-		formatVariantLabel(product, variant),
-		`List price: ${formatPrice(item.price)} × ${quantity} = ${formatPrice(listTotal)}`,
-	];
+	const lines: string[] = [formatVariantLabel(product, variant), `List price: ${formatPrice(item.price)} × ${quantity} = ${formatPrice(listTotal)}`];
 
 	if (catalogOffer) {
 		lines.push(`Catalog deal on this variant: ${catalogOffer.title} (${formatOfferDiscountLabel(catalogOffer.action)})`);

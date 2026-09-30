@@ -3,29 +3,25 @@
 import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 
-import { categoryHref } from "@/lib/catalog/productPaths";
-import { useCategories, useShopHref } from "@/lib/core/storefrontReferenceContext";
-import { prefetchAllowed } from "@/lib/navigation/prefetchAllowed";
+import { useShopHref } from "@/lib/core/storefrontReferenceContext";
+import { idlePrefetchAllowed } from "@store/shared";
 
-const MAX_CATEGORY_PREFETCH = 5;
+/**
+ * Static (ISR, CDN-served) routes worth warming after first paint. Capped at
+ * two: every prefetch is a request, and dynamic routes would each cost a
+ * function invocation — so only prerendered pages belong here.
+ */
+const MAX_IDLE_PREFETCH_ROUTES = 2;
 
-/** Warm router cache for routes not covered by in-viewport `<Link prefetch>`. */
+/** Warm the router cache for the top static routes, on fast connections only. */
 export function IdleRoutePrefetch() {
 	const router = useRouter();
 	const catalogHomeHref = useShopHref();
-	const categories = useCategories();
 
-	const routes = useMemo(() => {
-		const categoryRoutes = categories
-			.filter((category) => category.isActive)
-			.slice(0, MAX_CATEGORY_PREFETCH)
-			.map((category) => categoryHref(category.slug));
-
-		return [...new Set([catalogHomeHref, "/deals", "/about", "/cart", ...categoryRoutes])];
-	}, [catalogHomeHref, categories]);
+	const routes = useMemo(() => [...new Set([catalogHomeHref, "/deals"])].slice(0, MAX_IDLE_PREFETCH_ROUTES), [catalogHomeHref]);
 
 	useEffect(() => {
-		if (!prefetchAllowed()) {
+		if (!idlePrefetchAllowed()) {
 			return;
 		}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import Link from "next/link";
 
 import { formatPrice, type Product } from "@store/shared";
@@ -11,7 +11,15 @@ import { GRADE_DIMENSION_KEY } from "@/lib/catalog/pdpSelection";
 import { usePrefetchOnIntent } from "@/lib/navigation/usePrefetchOnIntent";
 import { useActiveOffers } from "@/lib/pricing/useActiveOffers";
 import { resolveProductCatalogDealOffers } from "@/lib/pricing/productOfferMatch";
-import { countProductGrades, getProductGradesInDisplayOrder, getProductPriceRange, isProductInStock, resolveListingVariant, resolveProductHeroImage, scopeProductToGrade } from "@/lib/productSummary";
+import {
+	countProductGrades,
+	getProductGradesInDisplayOrder,
+	getProductPriceRange,
+	isProductInStock,
+	resolveListingVariant,
+	resolveProductHeroImage,
+	scopeProductToGrade,
+} from "@/lib/productSummary";
 import { useAttributesForCategory, useGradesForCategory } from "@/lib/core/storefrontReferenceContext";
 
 import { ProductDealAvailableBadge } from "./ProductDealAvailableBadge";
@@ -35,7 +43,11 @@ interface ProductCardProps {
 	priority?: boolean;
 }
 
-export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority = false }: ProductCardProps) {
+/**
+ * Memoised: listing grids re-render on every infinite-scroll page append,
+ * but each card's props (`product` rows from the page payload) are stable.
+ */
+export const ProductCard = memo(function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority = false }: ProductCardProps) {
 	const isGradeListing = Boolean(pinnedGradeSlug);
 	const catalog = catalogProduct ?? product;
 	const brandName = product.brandName ?? product.brandSlug;
@@ -86,8 +98,10 @@ export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority
 
 	const attributeSource = isGradeListing ? product : catalog;
 	const productHeroImage = resolveProductHeroImage(catalog) ?? resolveProductHeroImage(product);
-	const staticTitleChipGroups = getAttributeChipGroups(attributeSource, attributes, "title-chips");
-	const staticOverlayChipGroups = getAttributeChipGroups(attributeSource, attributes, "image-overlay");
+	const staticTitleChipGroups = useMemo(() => getAttributeChipGroups(attributeSource, attributes, "title-chips"), [attributeSource, attributes]);
+	const staticOverlayChipGroups = useMemo(() => getAttributeChipGroups(attributeSource, attributes, "image-overlay"), [attributeSource, attributes]);
+	const priceSource = isGradeListing ? product : catalog;
+	const priceRange = useMemo(() => getProductPriceRange(priceSource), [priceSource]);
 	const staticGradeSlug = isGradeListing ? pinnedGradeSlug! : displayVariant.gradeSlug;
 
 	const prefetchHandlers = usePrefetchOnIntent(href);
@@ -103,8 +117,13 @@ export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority
 
 	return (
 		<Link
+			ref={slideCycle.ref}
 			href={href}
-			className="group block h-full focus:outline-none"
+			// Viewport prefetch of 24 dynamic PDPs per listing page saturates
+			// slow 4G; intent prefetch (pointer/touch down, focus) below still
+			// warms the clicked card's route.
+			prefetch={false}
+			className="group block h-full rounded-[var(--radius-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink-900)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-canvas)]"
 			onMouseEnter={() => slideCycle.setPaused(true)}
 			onMouseLeave={() => slideCycle.setPaused(false)}
 			onBlur={() => slideCycle.setPaused(false)}
@@ -183,20 +202,13 @@ export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority
 							)}
 							<h3 className="line-clamp-1 text-[13px] font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] md:text-[15px]">{`${brandName} ${product.name}`}</h3>
 						</div>
-						{(() => {
-							const priceRange = getProductPriceRange(isGradeListing ? product : catalog);
-							if (!priceRange || priceRange.min <= 0) {
-								return null;
-							}
-							const isRange = priceRange.min !== priceRange.max;
-							return (
-								<div className="mt-auto flex items-baseline gap-1 pt-1">
-									<span className="text-[13px] font-semibold tabular-nums text-[var(--color-ink-900)] md:text-[14.5px]">
-										{isRange ? `${formatPrice(priceRange.min)} – ${formatPrice(priceRange.max)}` : formatPrice(priceRange.min)}
-									</span>
-								</div>
-							);
-						})()}
+						{priceRange && priceRange.min > 0 ? (
+							<div className="mt-auto flex items-baseline gap-1 pt-1">
+								<span className="text-[13px] font-semibold tabular-nums text-[var(--color-ink-900)] md:text-[14.5px]">
+									{priceRange.min !== priceRange.max ? `${formatPrice(priceRange.min)} – ${formatPrice(priceRange.max)}` : formatPrice(priceRange.min)}
+								</span>
+							</div>
+						) : null}
 					</div>
 
 					{/* Attribute chips sit in their own tinted footer band — keeps
@@ -217,4 +229,4 @@ export function ProductCard({ product, catalogProduct, pinnedGradeSlug, priority
 			</div>
 		</Link>
 	);
-}
+});

@@ -4,11 +4,7 @@ import { hasNonIndexableListingFilters, parseBrandOnlyFilter, parseIndexableInte
 import type { ProductFilters } from "@/lib/core";
 
 /** Filter listing pages with active non-whitelisted params should not be indexed. */
-export function shouldNoindexFilteredCategoryPage(
-	rawSearchParams: Record<string, string | string[] | undefined>,
-	categorySlug: string,
-	filters: ProductFilters,
-): boolean {
+export function shouldNoindexFilteredCategoryPage(rawSearchParams: Record<string, string | string[] | undefined>, categorySlug: string, filters: ProductFilters): boolean {
 	const hasFilters = Object.keys(rawSearchParams).some((key) => rawSearchParams[key] !== undefined);
 	if (!hasFilters) {
 		return false;

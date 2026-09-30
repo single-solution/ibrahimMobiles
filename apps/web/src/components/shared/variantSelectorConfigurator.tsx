@@ -6,10 +6,10 @@ import { buildWhatsAppLink, classNames } from "@store/shared";
 import type { Variant } from "@store/shared";
 
 import { GRADE_DIMENSION_KEY, variantsForGrade } from "@/lib/catalog/pdpSelection";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 
 import { buildConfiguratorIntroHint, computeOptionState, filterOptionsForUpstreamSelection, gradeOptionState, type Dimension } from "./variantSelectorDimensions";
 import { ConfigurationRealignmentNotice } from "./variantSelectorConfigurationFeedback";
+import { useStoreSettings } from "@store/ui";
 
 interface ConfiguratorProps {
 	dimensions: Dimension[];

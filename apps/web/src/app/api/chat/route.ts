@@ -30,7 +30,7 @@ const COOKIE_NAME = "inquiry_thread_token";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-	const rateLimited = enforceChatPollRateLimit(request);
+	const rateLimited = await enforceChatPollRateLimit(request);
 	if (rateLimited) {
 		return rateLimited;
 	}

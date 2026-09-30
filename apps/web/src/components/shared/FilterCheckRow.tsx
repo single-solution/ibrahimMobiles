@@ -39,7 +39,7 @@ export function FilterCheckRow({ label, count, checked, onToggle, compact = fals
 				<span className="truncate">{label}</span>
 			</span>
 			{count !== undefined ? (
-				<span className={classNames("shrink-0 tabular-nums", compact ? "text-[11px]" : "text-[12px]", checked ? "text-[var(--color-accent-700)]" : "text-[var(--color-ink-400)]")}>
+				<span className={classNames("shrink-0 tabular-nums", compact ? "text-[11px]" : "text-[12px]", checked ? "text-[var(--color-accent-700)]" : "text-[var(--color-ink-500)]")}>
 					{count}
 				</span>
 			) : null}

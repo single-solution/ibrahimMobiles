@@ -1,5 +1,9 @@
 import type { NextAuthConfig } from "next-auth";
 
+// Direct file import (not the `@store/shared` barrel, which pulls in pino) —
+// `safeRedirect.ts` has no dependencies, so it stays proxy/edge-bundle safe.
+import { safeRedirectPath } from "@store/shared/safeRedirect";
+
 /**
  * Tiny constants are inlined so this file (and the middleware that imports
  * it) stay edge-runtime safe — barrelling through `@store/shared` pulls
@@ -68,15 +72,9 @@ export const authConfig: NextAuthConfig = {
 				}
 				// `next` is attacker-controlled — only honour same-origin paths
 				// that do not loop back to sign-in/sign-out.
-				const requested = nextUrl.searchParams.get("next");
-				const safeNext =
-					requested &&
-					requested.startsWith("/") &&
-					!requested.startsWith("//") &&
-					!requested.startsWith("/account/sign-in") &&
-					!requested.startsWith("/account/sign-out")
-						? requested
-						: "/account";
+				const safeNext = safeRedirectPath(nextUrl.searchParams.get("next"), "/account", {
+					disallowPrefixes: ["/account/sign-in", "/account/sign-out"],
+				});
 				return Response.redirect(new URL(safeNext, nextUrl));
 			}
 			if (!isLoggedIn) {

@@ -1,24 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
-import {
-	computeCodSurchargeRupees,
-	computeCourierShippingRupees,
-	maxRedeemable,
-	pointsEarnedFor,
-	pointsToRupees,
-	getPaymentMethods,
-	CHECKOUT_TO_ORDER_PAYMENT,
-} from "@store/shared";
-import { launchOnlineCheckout, type OnlineCheckoutApiPayload } from "@/lib/payments/launchOnlineCheckout";
+import { computeCheckoutTotals, maxRedeemable, pointsEarnedFor, getPaymentMethods, CHECKOUT_TO_ORDER_PAYMENT, LOYALTY_MIN_REDEEM } from "@store/shared";
 import { useCartReconciliationControls } from "@/lib/cart/useCartReconciliation";
 import { getCartSnapshot } from "@/lib/cart/store";
 import { useCartOfferPricing } from "@/lib/pricing/useCartOfferPricing";
 import { CheckoutOfferNotices } from "@/components/shared/CheckoutOfferNotices";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import type { AccountAddress, AccountCustomer } from "@/lib/core/account";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
@@ -38,41 +26,60 @@ import {
 	type DeliveryMethod,
 	type PaymentMethodId,
 } from "@/app/checkout/_components/CheckoutPanels";
+import { useStoreSettings } from "@store/ui";
 
 const EMPTY_ADDRESS: AddressFormState = {
 	street: "",
+	city: "",
+	postalCode: "",
 };
+
+/** Profiles without a city store this placeholder — never prefill it. */
+const UNSET_CITY = "—";
+/** Matches the order API's minimum city length. */
+const MIN_CITY_CHARS = 2;
+
+function usableCity(city: string | undefined): string {
+	const trimmed = city?.trim() ?? "";
+	return trimmed === UNSET_CITY ? "" : trimmed;
+}
 
 interface CheckoutProps {
 	customer: AccountCustomer | null;
-	paymentCancelled?: boolean;
-	cancelledOrderNumber?: string;
 }
 
-function addressToForm(address: AccountAddress | undefined): AddressFormState {
+function addressToForm(address: AccountAddress | undefined, profileCity: string | undefined): AddressFormState {
 	if (!address) {
-		return EMPTY_ADDRESS;
+		return { ...EMPTY_ADDRESS, city: usableCity(profileCity) };
 	}
 	return {
 		street: address.street ?? "",
+		city: usableCity(address.city) || usableCity(profileCity),
+		postalCode: address.postalCode ?? "",
 	};
 }
 
-export function Checkout({ customer, paymentCancelled = false, cancelledOrderNumber = "" }: CheckoutProps) {
+export function Checkout({ customer }: CheckoutProps) {
 	const router = useRouter();
 	const { startNavigation } = useNavigationTransition();
 	const cart = useCart();
 	const { ensureReconciled, isReconciling } = useCartReconciliationControls();
 	const settings = useStoreSettings();
-	const [payment, setPayment] = useState<PaymentMethodId>("bank-transfer");
+	const [selectedPayment, setPayment] = useState<PaymentMethodId>("bank-transfer");
+	// Online card checkout was removed — only bank transfer and COD can be placed.
+	const enabledPaymentMethods = useMemo(() => getPaymentMethods(settings).filter((method) => method.id !== "card"), [settings]);
+	// Clamp the selection to an enabled method (derived, so it follows settings changes).
+	const payment: PaymentMethodId =
+		enabledPaymentMethods.length === 0 || enabledPaymentMethods.some((method) => method.id === selectedPayment)
+			? selectedPayment
+			: (enabledPaymentMethods[0]?.id ?? "bank-transfer");
 	const { pricing, appliedOffers, isOffersLoading } = useCartOfferPricing(payment);
-	const enabledPaymentMethods = useMemo(() => getPaymentMethods(settings), [settings]);
 
 	const defaultAddress = customer?.addresses.find((candidate) => candidate.isDefault) ?? customer?.addresses[0];
 	const [fullName, setFullName] = useState(customer?.name ?? "");
 	const [phoneNumber, setPhoneNumber] = useState(customer?.phoneNumber ?? "");
 	const [delivery, setDelivery] = useState<DeliveryMethod>("pickup");
-	const [address, setAddress] = useState<AddressFormState>(() => addressToForm(defaultAddress));
+	const [address, setAddress] = useState<AddressFormState>(() => addressToForm(defaultAddress, customer?.city));
 	const [isPlacing, setIsPlacing] = useState<boolean>(false);
 	const [shouldRedeemLoyalty, setShouldRedeemLoyalty] = useState<boolean>(false);
 	const [loyaltyBalance, setLoyaltyBalance] = useState<number>(0);
@@ -81,46 +88,42 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 	// can't place two orders; reset only after a confirmed success.
 	const idempotencyKeyRef = useRef<string | null>(null);
 
-	const subtotalRupees = cart.subtotalRupees;
-	const subtotalAfterOffersRupees = pricing.finalTotal;
+	// Same rounding as the order API: discount rounded first, then surcharge,
+	// shipping threshold and the points cap from the rounded subtotal.
+	const subtotalAfterOffersRupees = Math.max(0, cart.subtotalRupees - Math.min(cart.subtotalRupees, Math.max(0, Math.round(pricing.totalDiscount))));
 
-	const maxPointsForOrder = useMemo(
-		() => maxRedeemable(subtotalAfterOffersRupees, loyaltyBalance),
-		[subtotalAfterOffersRupees, loyaltyBalance],
-	);
+	const maxPointsForOrder = useMemo(() => maxRedeemable(subtotalAfterOffersRupees, loyaltyBalance), [subtotalAfterOffersRupees, loyaltyBalance]);
 
-	const cappedPointsToUse = shouldRedeemLoyalty ? maxPointsForOrder : 0;
+	// Only send points the server will accept: panel visible, offers allow it,
+	// and the cap reaches the minimum — a stale toggle must never cause a 400.
+	const canRedeemLoyalty = loyaltyBalance > 0 && pricing.isLoyaltyPointsAllowed && maxPointsForOrder >= LOYALTY_MIN_REDEEM;
+	const cappedPointsToUse = shouldRedeemLoyalty && canRedeemLoyalty ? maxPointsForOrder : 0;
 
 	const totals = useMemo(() => {
-		const itemCount = cart.itemCount;
-		const subtotalAfterOffersRupees = pricing.finalTotal;
-		const offersDiscountRupees = pricing.totalDiscount;
-		const paymentSurchargeRupees =
-			payment === "cod" ? computeCodSurchargeRupees(subtotalAfterOffersRupees, settings.codSurchargePercent) : 0;
-		const deliveryRupees = computeCourierShippingRupees({
+		const computed = computeCheckoutTotals({
+			subtotalRupees: cart.subtotalRupees,
+			offerDiscountRupees: pricing.totalDiscount,
+			isCashOnDelivery: payment === "cod",
+			codSurchargePercent: settings.codSurchargePercent,
 			isCourierDelivery: delivery === "delivery",
-			subtotalAfterOffersRupees,
 			freeDeliveryThresholdRupees: settings.freeDeliveryThresholdRupees,
 			courierFlatFeeRupees: settings.courierFlatFeeRupees,
 			offerGrantsFreeShipping: pricing.freeShipping,
+			pointsRedeemed: cappedPointsToUse,
 		});
-		const pointsRedeemedRupees = pricing.isLoyaltyPointsAllowed ? pointsToRupees(cappedPointsToUse) : 0;
-		const totalRupees = Math.max(0, subtotalAfterOffersRupees + paymentSurchargeRupees + deliveryRupees - pointsRedeemedRupees);
 		return {
-			itemCount,
+			itemCount: cart.itemCount,
 			subtotalRupees: cart.subtotalRupees,
-			offersDiscountRupees,
-			paymentSurchargeRupees,
-			deliveryRupees,
-			pointsRedeemedRupees,
-			totalRupees,
+			offersDiscountRupees: computed.offerDiscountRupees,
+			paymentSurchargeRupees: computed.paymentSurchargeRupees,
+			deliveryRupees: computed.shippingRupees,
+			pointsRedeemedRupees: computed.pointsRedeemedRupees,
+			totalRupees: computed.totalRupees,
 		};
 	}, [
 		cart.itemCount,
 		cart.subtotalRupees,
-		pricing.finalTotal,
 		pricing.totalDiscount,
-		pricing.isLoyaltyPointsAllowed,
 		delivery,
 		payment,
 		cappedPointsToUse,
@@ -132,23 +135,12 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 
 	const pointsEarnedOnThisOrder = pointsEarnedFor(totals.totalRupees, settings.loyaltyEarnPercent);
 
-	const isAddressValid = delivery === "pickup" || address.street.trim().length >= 2;
+	const isAddressValid = delivery === "pickup" || (address.street.trim().length >= 2 && address.city.trim().length >= MIN_CITY_CHARS);
 
 	const isPricingReady = !isOffersLoading;
 	const hasPaymentMethod = enabledPaymentMethods.length > 0;
 
-	const isValid =
-		!cart.isEmpty && fullName.trim().length > 1 && phoneNumber.trim().length >= 7 && isAddressValid && isPricingReady && hasPaymentMethod;
-
-	useEffect(() => {
-		if (enabledPaymentMethods.length === 0) {
-			return;
-		}
-		if (!enabledPaymentMethods.some((method) => method.id === payment)) {
-			// eslint-disable-next-line react-hooks/set-state-in-effect -- clamp selection when enabled methods change
-			setPayment(enabledPaymentMethods[0]?.id ?? "bank-transfer");
-		}
-	}, [enabledPaymentMethods, payment]);
+	const isValid = !cart.isEmpty && fullName.trim().length > 1 && phoneNumber.trim().length >= 7 && isAddressValid && isPricingReady && hasPaymentMethod;
 
 	const lookupLoyalty = async () => {
 		try {
@@ -157,6 +149,7 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 				headers: { "Content-Type": "application/json" },
 			});
 			if (!response.ok) {
+				// Intentionally best-effort: without a balance the redeem UI just stays hidden.
 				return;
 			}
 			const data = (await response.json()) as { isMember: boolean; balance: number };
@@ -210,6 +203,8 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 							? {
 									recipientName: fullName,
 									street: address.street || undefined,
+									city: address.city.trim() || undefined,
+									postalCode: address.postalCode.trim() || undefined,
 								}
 							: undefined,
 					items: freshItems.map((line) => ({
@@ -241,24 +236,12 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 				return;
 			}
 
-			const data = (await response.json()) as OnlineCheckoutApiPayload & {
+			const data = (await response.json()) as {
 				orderNumber: string;
 				totalRupees?: number;
 				pointsEarned?: number;
 				pointsRedeemed?: number;
 			};
-
-			if (data.checkoutUrl || data.checkoutForm) {
-				if (!data.checkoutUrl && (!data.checkoutForm?.postUrl || !data.checkoutForm?.fields)) {
-					setErrorMessage("Online payment could not be started. Try again or choose bank transfer / cash on delivery.");
-					setIsPlacing(false);
-					return;
-				}
-				cart.clear();
-				idempotencyKeyRef.current = null;
-				launchOnlineCheckout(data);
-				return;
-			}
 
 			cart.clear();
 			const params = new URLSearchParams({
@@ -316,30 +299,6 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 		>
 			<CheckoutHeader />
 
-			{paymentCancelled ? (
-				<div className="reveal mt-4 rounded-[var(--radius-md)] border border-[var(--color-warn-200)] bg-[var(--color-warn-50)] px-4 py-3 md:mt-5">
-					<div className="flex items-start gap-3">
-						<AlertTriangle size={18} className="mt-0.5 shrink-0 text-[var(--color-warn-700)]" />
-						<div className="min-w-0 text-[13px] leading-snug text-[var(--color-warn-900)]">
-							<p className="font-semibold">Online payment was not completed.</p>
-							<p className="mt-1 text-[var(--color-warn-800)]">
-								{cancelledOrderNumber ? (
-									<>
-										Your order <span className="font-mono font-semibold">{cancelledOrderNumber}</span> is still waiting for payment.{" "}
-										<Link href={`/account/orders/${encodeURIComponent(cancelledOrderNumber)}`} className="font-semibold underline">
-											Complete payment in your account
-										</Link>{" "}
-										or choose bank transfer / cash on delivery for a new order.
-									</>
-								) : (
-									<>You can place a new order below or open your account to finish a pending payment.</>
-								)}
-							</p>
-						</div>
-					</div>
-				</div>
-			) : null}
-
 			<div className="reveal mt-4 md:mt-5">
 				<CheckoutOfferNotices appliedOffers={appliedOffers} />
 			</div>
@@ -353,13 +312,7 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 						<DeliveryPanel delivery={delivery} onChange={setDelivery} address={address} onAddressChange={setAddress} isPlacing={isPlacing} />
 					</div>
 					<div className="reveal">
-						<PaymentPanel
-							payment={payment}
-							onChange={setPayment}
-							isPlacing={isPlacing}
-							totalRupees={totals.totalRupees}
-							paymentSurchargeRupees={totals.paymentSurchargeRupees}
-						/>
+						<PaymentPanel payment={payment} onChange={setPayment} isPlacing={isPlacing} totalRupees={totals.totalRupees} paymentSurchargeRupees={totals.paymentSurchargeRupees} />
 					</div>
 				</div>
 
@@ -385,13 +338,7 @@ export function Checkout({ customer, paymentCancelled = false, cancelledOrderNum
 							pointsEarnedOnThisOrder={pointsEarnedOnThisOrder}
 							pointsRedeemed={cappedPointsToUse}
 							errorMessage={errorMessage}
-							infoMessage={
-								!hasPaymentMethod
-									? "Checkout is paused — no payment methods are enabled. Contact the store."
-									: isOffersLoading
-										? "Updating offers and delivery…"
-										: null
-							}
+							infoMessage={!hasPaymentMethod ? "Checkout is paused — no payment methods are enabled. Contact the store." : isOffersLoading ? "Updating offers and delivery…" : null}
 						/>
 					</div>
 				</aside>

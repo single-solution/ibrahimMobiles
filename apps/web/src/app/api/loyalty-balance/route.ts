@@ -11,6 +11,7 @@ import { Customer, LoyaltyAccount, connectDB } from "@store/db";
 import { logger, ok, PER_MINUTE_WINDOW_MS, serverError, unauthorized } from "@store/shared";
 
 import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
+import { enforceSameOrigin } from "@/lib/api/sameOrigin";
 import { getVerifiedCustomer } from "@/lib/server/customerSession";
 
 /** Per-customer lookups allowed per minute — cheap guard against abuse. */
@@ -29,12 +30,17 @@ const NOT_A_MEMBER: LookupResponse = {
 };
 
 export async function POST(request: Request) {
+	const csrf = enforceSameOrigin(request);
+	if (csrf) {
+		return csrf;
+	}
+
 	const actor = await getVerifiedCustomer();
 	if (!actor) {
 		return unauthorized();
 	}
 
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-loyalty-lookup",
 		identifier: actor.id,
 		max: LOYALTY_LOOKUPS_PER_MINUTE,

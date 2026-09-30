@@ -16,11 +16,18 @@ import { parseFiltersFromSearchParams } from "@/lib/core/filterParams";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Anonymous, non-personalised → CDN-cacheable keyed by URL (the client
+ * strips non-filter params like `utm_*` so keys stay bounded). Short
+ * s-maxage because route-handler responses aren't purged by tag busts.
+ */
+const PUBLIC_CACHE_HEADERS = { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600" };
+
 const PRODUCTS_PER_MINUTE = 120;
 const MAX_PAGE_SIZE = 60;
 
 export async function GET(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-products",
 		max: PRODUCTS_PER_MINUTE,
 		windowMs: 60_000,
@@ -55,7 +62,7 @@ export async function GET(request: Request) {
 
 	try {
 		const page = await getProductsPageCached(filters);
-		return ok(page);
+		return ok(page, { headers: PUBLIC_CACHE_HEADERS });
 	} catch (error) {
 		logger.error({ error }, "storefront products page failed");
 		return serverError("Products failed to load. Please try again.");

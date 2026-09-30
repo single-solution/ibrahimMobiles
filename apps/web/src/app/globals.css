@@ -224,23 +224,6 @@
 	);
 }
 
-/* Hero display type — hollow ink-700 outline for the supporting line
-   ("pre owned"). Thin stroke keeps it airy so the eye glides over it
-   onto the solid coloured line below. */
-.hero-display-outline {
-	color: transparent;
-	-webkit-text-stroke: 1px var(--color-ink-700);
-	text-stroke: 1px var(--color-ink-700);
-	paint-order: stroke fill;
-}
-
-@media (min-width: 768px) {
-	.hero-display-outline {
-		-webkit-text-stroke-width: 1.4px;
-		text-stroke-width: 1.4px;
-	}
-}
-
 /* Hero mask-sweep headline — INSPECTED outline erases L→R while
    TRUSTED fill paints L→R. Single-shot intro: plays once on load,
    holds final state via `forwards`. The paint animation lands at a
@@ -322,24 +305,6 @@
 	transform: translateZ(0);
 }
 
-@keyframes hero-product-pop {
-	0%,
-	5% {
-		opacity: 0;
-		transform: translate3d(-50%, calc(-50% + 12px), 0);
-	}
-	15%,
-	35% {
-		opacity: 0.28;
-		transform: translate3d(-50%, -50%, 0);
-	}
-	45%,
-	100% {
-		opacity: 0;
-		transform: translate3d(-50%, calc(-50% - 12px), 0);
-	}
-}
-
 .hero-mask-sweep-line {
 	position: relative;
 	display: inline-block;
@@ -365,10 +330,6 @@
 	animation: hero-mask-bar 2.4s ease-in-out 1 forwards;
 }
 
-.hero-trending-pop {
-	animation: hero-product-pop 8s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
 	.hero-mask-sweep__full--paint,
 	.hero-mask-sweep__full--erase {
@@ -383,12 +344,6 @@
 
 	.hero-mask-sweep__bar {
 		display: none;
-	}
-
-	.hero-trending-pop {
-		animation: none;
-		opacity: 0.28;
-		transform: translate(-50%, -50%) scale(1);
 	}
 
 	.hero-product-pop-flank {
@@ -651,18 +606,18 @@ html {
    even ones meant to be `absolute inset-0` — back to `position: relative` and
    collapse the PDP hero to zero size. */
 @layer components {
+	/* No `will-change` here: wells nest (card → image well → <img>), so it
+	   pinned ~3 permanent compositor layers per card — 70+ on a 24-card
+	   listing, which exhausts GPU memory on low-end Android. The hover
+	   scale still animates; the browser promotes only while it runs. */
 	.product-media-well {
 		position: relative;
 		overflow: hidden;
-		will-change: transform;
-		backface-visibility: hidden;
 	}
 
 	.product-media-well img {
 		object-fit: contain;
 		object-position: center;
-		will-change: transform;
-		backface-visibility: hidden;
 		transition: transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 }
@@ -716,10 +671,6 @@ html {
 	letter-spacing: -0.02em;
 }
 
-.safe-bottom {
-	padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--safe-bottom-base, 0px));
-}
-
 .safe-top {
 	padding-top: calc(env(safe-area-inset-top, 0px) + var(--safe-top-base, 0px));
 }
@@ -749,24 +700,6 @@ html {
 	}
 }
 
-@keyframes flyout-in-right {
-	from {
-		transform: translateX(100%);
-	}
-	to {
-		transform: translateX(0);
-	}
-}
-
-@keyframes flyout-in-left {
-	from {
-		transform: translateX(-100%);
-	}
-	to {
-		transform: translateX(0);
-	}
-}
-
 .animate-sheet-up {
 	animation: sheet-up 220ms var(--ease-ios);
 }
@@ -775,15 +708,7 @@ html {
 	animation: sheet-fade 180ms ease-out;
 }
 
-.animate-flyout-right {
-	animation: flyout-in-right 240ms var(--ease-ios);
-}
-
-.animate-flyout-left {
-	animation: flyout-in-left 240ms var(--ease-ios);
-}
-
-/* ----- Sheet / flyout EXIT -----
+/* ----- Sheet EXIT -----
    Symmetric reverses of the entry animations, played while a
    `usePresence`-managed overlay is closing (kept mounted until the
    exit finishes). `forwards` holds the off-screen end-state so the
@@ -804,39 +729,16 @@ html {
 		opacity: 0;
 	}
 }
-@keyframes flyout-out-right {
-	from {
-		transform: translateX(0);
-	}
-	to {
-		transform: translateX(100%);
-	}
-}
-@keyframes flyout-out-left {
-	from {
-		transform: translateX(0);
-	}
-	to {
-		transform: translateX(-100%);
-	}
-}
 .animate-sheet-down {
 	animation: sheet-down 220ms var(--ease-ios) forwards;
 }
 .animate-sheet-fade-out {
 	animation: sheet-fade-out 200ms ease-in forwards;
 }
-.animate-flyout-out-right {
-	animation: flyout-out-right 240ms var(--ease-ios) forwards;
-}
-.animate-flyout-out-left {
-	animation: flyout-out-left 240ms var(--ease-ios) forwards;
-}
+
 @media (prefers-reduced-motion: reduce) {
 	.animate-sheet-down,
-	.animate-sheet-fade-out,
-	.animate-flyout-out-right,
-	.animate-flyout-out-left {
+	.animate-sheet-fade-out {
 		animation: none;
 	}
 }
@@ -1064,16 +966,22 @@ html {
    viewport — at which point the rules below complete the transition.
    Use `--reveal-delay` to stagger children.
 
+   Visible by default: content is only hidden once `RevealRoot` has put
+   `js-reveal` on <html> — and it first promotes everything already in the
+   viewport — so SSR HTML paints immediately and a missing or late JS
+   bundle never leaves content invisible. Still, don't put `.reveal` on
+   above-the-fold / LCP content (first listing cards, PDP gallery and
+   selector): it gains nothing there.
+
    We deliberately do **not** set `data-reveal="hidden"` from SSR — the
-   default styles below already hide the element, and rendering the
+   gated styles below already hide the element, and rendering the
    attribute server-side would race against React 19's progressive
    hydration in Next 16 and produce hydration-mismatch warnings.
+
+   No `will-change` here: promoting every card to its own compositor
+   layer costs far more GPU memory on low-end Android than it saves.
 */
 .reveal {
-	opacity: 0;
-	transform: translate3d(0, var(--reveal-distance, 22px), 0);
-	will-change: opacity, transform;
-	backface-visibility: hidden;
 	/* Opacity fades cleanly (ease-out); the slide rides a soft spring so the
      element settles with a touch of overshoot — the "springy" feel without
      a JS animation lib. Transform gets a longer duration so the spring has
@@ -1082,11 +990,14 @@ html {
 		opacity 500ms var(--ease-out-quart),
 		transform var(--reveal-spring-duration, 0.7s) var(--ease-spring);
 	transition-delay: var(--reveal-delay, 0ms);
-	/* Safety net: independent CSS-only fallback so a missing JS bundle
-     or a hydration race never leaves content invisible. The JS path
-     in `RevealRoot` promotes elements within ~1 frame in the happy
-     case; this keyframe only matters if that path is delayed past
-     the watchdog window. `forwards` keeps the end state. */
+}
+.js-reveal .reveal:not([data-reveal="visible"]) {
+	opacity: 0;
+	transform: translate3d(0, var(--reveal-distance, 22px), 0);
+	/* Safety net: independent CSS-only fallback so a hydration race never
+     leaves content invisible. The JS path in `RevealRoot` promotes
+     elements within ~1 frame in the happy case; this keyframe only
+     matters if that path is delayed past the watchdog window. */
 	animation: reveal-safety 0.45s var(--ease-out-quart) 2.5s forwards;
 }
 .reveal[data-reveal="visible"] {
@@ -1095,7 +1006,6 @@ html {
      a containing block — otherwise any `position: fixed` descendant (e.g. the
      mobile PDP sticky CTA) anchors to this box instead of the viewport. */
 	transform: none;
-	will-change: auto;
 	animation: none;
 }
 
@@ -1104,29 +1014,27 @@ html {
 .reveal-rise {
 	--reveal-distance: 26px;
 	--reveal-spring-duration: 0.7s;
-	will-change: opacity, transform;
-	backface-visibility: hidden;
 }
-.reveal-rise:not([data-reveal="visible"]) {
+.js-reveal .reveal-rise:not([data-reveal="visible"]) {
 	transform: translate3d(0, var(--reveal-distance), 0) scale(0.985);
 }
 .reveal-fade {
-	opacity: 0;
-	transform: none;
-	will-change: opacity;
 	transition: opacity var(--motion-base) var(--ease-out-quart);
 	transition-delay: var(--reveal-delay, 0ms);
+}
+.js-reveal .reveal-fade:not([data-reveal="visible"]) {
+	opacity: 0;
+	transform: none;
 	animation: reveal-fade-safety 0.45s var(--ease-out-quart) 2.5s forwards;
 }
 .reveal-fade[data-reveal="visible"] {
 	opacity: 1;
-	will-change: auto;
 	animation: none;
 }
 @keyframes reveal-safety {
 	to {
 		opacity: 1;
-		transform: translate3d(0, 0, 0);
+		transform: none;
 	}
 }
 @keyframes reveal-fade-safety {
@@ -1182,6 +1090,10 @@ html {
 .reveal-scroll-list > li.reveal,
 .reveal-scroll {
 	--reveal-delay: 0ms;
+}
+.js-reveal .reveal-scroll-list > .reveal:not([data-reveal="visible"]),
+.js-reveal .reveal-scroll-list > li.reveal:not([data-reveal="visible"]),
+.js-reveal .reveal-scroll:not([data-reveal="visible"]) {
 	animation: none;
 }
 .reveal-scroll.reveal-rise,
@@ -1190,9 +1102,9 @@ html {
 	--reveal-distance: 26px;
 	--reveal-spring-duration: 0.68s;
 }
-.reveal-scroll-list > .reveal:not([data-reveal="visible"]),
-.reveal-scroll-list > li.reveal:not([data-reveal="visible"]),
-.reveal-scroll:not([data-reveal="visible"]) {
+.js-reveal .reveal-scroll-list > .reveal:not([data-reveal="visible"]),
+.js-reveal .reveal-scroll-list > li.reveal:not([data-reveal="visible"]),
+.js-reveal .reveal-scroll:not([data-reveal="visible"]) {
 	transform: translate3d(0, var(--reveal-distance, 26px), 0) scale(0.988);
 }
 
@@ -1315,6 +1227,18 @@ html {
 	backdrop-filter: blur(16px) saturate(140%);
 	background-color: color-mix(in srgb, var(--color-canvas-deep) 88%, transparent);
 	border-color: var(--color-ink-100);
+}
+
+/* Touch devices (low-end Android GPUs especially) pay for a full-width
+   16px blur on every scroll frame — and over the autoplaying hero video
+   it recomposites every video frame too. Use a near-opaque solid tint
+   instead; visually almost identical at 96% canvas. */
+@media (pointer: coarse) {
+	.scroll-header[data-scrolled="true"] {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: color-mix(in srgb, var(--color-canvas-deep) 96%, transparent);
+	}
 }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
@@ -1540,30 +1464,6 @@ html {
 	}
 }
 
-/* ----- Hero gallery tile lift -----
-   Each tile rises slightly on hover and the image inside zooms; the dark
-   gradient caption rises into view. */
-.gallery-tile {
-	transition:
-		transform var(--motion-base) var(--ease-out-quart),
-		box-shadow var(--motion-base) var(--ease-out-quart);
-}
-@media (hover: hover) {
-	.gallery-tile:hover {
-		transform: translateY(-3px);
-		box-shadow: var(--shadow-lg);
-	}
-}
-
-/* ----- Pagination + ViewToggle slider -----
-   Active backgrounds animate position via transform on the inner pill, but
-   for the simpler implementation we just transition all background props. */
-.toggle-track button {
-	transition:
-		color var(--motion-base) var(--ease-out-quart),
-		background-color var(--motion-base) var(--ease-out-quart);
-}
-
 /* ----- Filter chip remove pop -----
    Apply data-chip-state="removing" to a chip and it scales to 0 + fades. */
 [data-chip-state="removing"] {
@@ -1616,61 +1516,6 @@ html {
 		transform: none;
 		transition: none;
 	}
-}
-/* Legacy single-element fades kept for inline elements that can't stack
-   (e.g. flowing price text). Softened from the original 700ms ease-out so the
-   non-stack case still feels smooth instead of snapping in. */
-@keyframes card-grade-fade-in {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
-}
-.card-grade-fade {
-	animation: card-grade-fade-in 600ms var(--ease-out-expo) both;
-}
-
-/* Homepage hero fan — subtle ambient float so the static gallery feels
-   alive without any per-card shuffling. Each tile sets a custom
-   `--hero-float-delay` so the fan breathes out of phase, like a row of
-   slightly bobbing tiles rather than a synchronized marching band. The
-   amplitude is intentionally tiny (≤ 6px) so it never reads as a transition
-   or a swap. */
-@keyframes hero-tile-float {
-	0%,
-	100% {
-		transform: translateY(0);
-	}
-	50% {
-		transform: translateY(-10px);
-	}
-}
-.hero-tile-float {
-	animation: hero-tile-float 7s ease-in-out infinite;
-	animation-delay: var(--hero-float-delay, 0s);
-	will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-	.hero-tile-float {
-		animation: none;
-	}
-}
-
-/* Product card — single attribute chip cycling */
-@keyframes card-chip-cycle {
-	from {
-		opacity: 0;
-		transform: translateY(3px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-.card-chip-cycle {
-	animation: card-chip-cycle 420ms var(--ease-out-quart) both;
 }
 
 /* ----- BottomSheet content stagger -----
@@ -1796,13 +1641,6 @@ html {
 	.hero-scroll-cue {
 		animation: none !important;
 	}
-}
-
-/* If JavaScript is disabled, never hide content waiting for IntersectionObserver. */
-.no-js .reveal,
-.no-js .reveal-fade {
-	opacity: 1;
-	transform: none;
 }
 
 ::selection {
@@ -1949,28 +1787,6 @@ html {
 	}
 }
 
-.app-list {
-	display: flex;
-	flex-direction: column;
-	background: var(--color-surface);
-	border-radius: 14px;
-	border: 1px solid var(--color-ink-100);
-	overflow: hidden;
-}
-
-.app-list-row {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 12px 14px;
-	text-align: left;
-	width: 100%;
-}
-
-.app-list-row + .app-list-row {
-	border-top: 1px solid var(--color-ink-100);
-}
-
 /* ----- Scrollbar styling -----
    Thin, rounded scrollbars site-wide. Track stays transparent; thumb uses
    brand gunmetal (ink scale) with a deeper hover state. */
@@ -2004,26 +1820,6 @@ html {
 	background: transparent;
 }
 
-/* Mobile grade-view-mode segmented control pill. Slides between the two
-   tabs on toggle — desktop falls back to the `bg-surface` rule on the
-   active button (richer subtitle layout makes a sliding pill awkward at
-   that width). Pill movement is driven by `data-grade` on the wrapper. */
-.grade-tabs-pill {
-	transition: transform var(--motion-fast) var(--ease-out-quart);
-	will-change: transform;
-}
-.grade-tabs-pill[data-grade="false"] {
-	transform: translateX(0);
-}
-.grade-tabs-pill[data-grade="true"] {
-	transform: translateX(calc(100% + 0.25rem));
-}
-@media (prefers-reduced-motion: reduce) {
-	.grade-tabs-pill {
-		transition: none;
-	}
-}
-
 /* ============================================================
    2026 motion toolkit
    ------------------------------------------------------------
@@ -2034,32 +1830,6 @@ html {
    content with no motion. All motion is disabled under
    `prefers-reduced-motion: reduce`.
    ============================================================ */
-
-/* --- Native scroll-driven reveal ---------------------------------
-   When the browser supports scroll-driven animations we let the
-   compositor run the reveal off the main thread, tied to the
-   element's own view progress — no IntersectionObserver, no JS.
-   Falls back (no `@supports`) to a plain visible element. */
-@supports (animation-timeline: view()) {
-	@media (prefers-reduced-motion: no-preference) {
-		.scroll-reveal {
-			animation: scroll-reveal-in both;
-			animation-timeline: view();
-			/* Start as the top edge enters, finish ~35% up the viewport. */
-			animation-range: entry 0% cover 35%;
-		}
-	}
-}
-@keyframes scroll-reveal-in {
-	from {
-		opacity: 0;
-		transform: translate3d(0, 24px, 0);
-	}
-	to {
-		opacity: 1;
-		transform: translate3d(0, 0, 0);
-	}
-}
 
 /* Route preloader overlay & origami animation */
 @keyframes nav-overlay-in {
@@ -2088,7 +1858,9 @@ html {
 
 /* Hero video button periodic elastic spring bounce & shake */
 @keyframes hero-btn-idle-bounce {
-	0%, 70%, 100% {
+	0%,
+	70%,
+	100% {
 		transform: scale(1) translateY(0) rotate(0deg);
 	}
 	75% {

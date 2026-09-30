@@ -84,7 +84,11 @@ async function buildFallbackReply(input: {
 
 	if (customerAskedAboutDeals(input.customerMessage)) {
 		const offers = await getActiveOffersCached();
-		const firstToken = input.customerMessage.trim().split(/\s+/)[0]?.replace(/[!?.]+$/, "") ?? "";
+		const firstToken =
+			input.customerMessage
+				.trim()
+				.split(/\s+/)[0]
+				?.replace(/[!?.]+$/, "") ?? "";
 		const greetingPrefix = /^(hi|hello|hey|salam|aoa|assalam)$/i.test(firstToken)
 			? requiredLanguage === "roman_urdu" || requiredLanguage === "urdu_script"
 				? "Assalam o alaikum! "
@@ -147,16 +151,39 @@ async function buildFallbackReply(input: {
 	}
 
 	if (requiredLanguage === "roman_urdu" || requiredLanguage === "urdu_script") {
-		return [
-			`Main ne catalog aur deals check kiye — exact match nahi mila. Model ka naam, budget, ya "deals" likh dein; ya "kisi se baat karni hai" for a teammate.`,
-		];
+		return [`Main ne catalog aur deals check kiye — exact match nahi mila. Model ka naam, budget, ya "deals" likh dein; ya "kisi se baat karni hai" for a teammate.`];
 	}
-	return [
-		`I checked our live catalog and deals but did not find a clear match yet. Try a model name, budget, or say "deals" — or say "speak to someone" for a teammate.`,
-	];
+	return [`I checked our live catalog and deals but did not find a clear match yet. Try a model name, budget, or say "deals" — or say "speak to someone" for a teammate.`];
 }
 
-export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: { verifiedCustomerId?: string }): Promise<void> {
+export interface MaybeReplyOptions {
+	verifiedCustomerId?: string;
+	/**
+	 * False when a daily LLM budget (per IP / customer / global) is spent: the
+	 * provider is skipped and the deterministic data-driven fallback replies.
+	 */
+	llmAllowed?: boolean;
+}
+
+/** True when this thread would get an assistant reply (cheap, no provider call). */
+export async function assistantWouldReply(inquiry: InquiryLean): Promise<boolean> {
+	const settings = await getChatSettings();
+	const provider = normalizeChatAssistantProvider(settings.assistantProvider);
+	const apiKey = resolveProviderApiKey(provider, settings);
+	if (!settings.assistantEnabled || !isAssistantConfigured(provider, apiKey)) {
+		return false;
+	}
+	if (inquiry.assistantMuted === true) {
+		const escalatedAt = inquiry.escalatedAt ? new Date(inquiry.escalatedAt).getTime() : 0;
+		if (!escalatedAt || Date.now() - escalatedAt < ESCALATION_GRACE_MS) {
+			return false;
+		}
+	}
+	const lastMessage = inquiry.messages[inquiry.messages.length - 1];
+	return Boolean(lastMessage && lastMessage.author === "customer");
+}
+
+export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: MaybeReplyOptions): Promise<void> {
 	const settings = await getChatSettings();
 	const provider = normalizeChatAssistantProvider(settings.assistantProvider);
 	const apiKey = resolveProviderApiKey(provider, settings);
@@ -187,18 +214,21 @@ export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: { 
 
 	const supportLabel = customerChatSupportLabel(settings.assistantName);
 
-	const generated = await generateAssistantReply({
-		settings: {
-			...settings,
-			assistantName: supportLabel,
-		},
-		customerMessage: lastMessage.body,
-		subjectProductId: inquiry.subjectProductId?.toString(),
-		subjectProductName: inquiry.subjectProductName,
-		verifiedCustomerId: options?.verifiedCustomerId,
-		history,
-		awaitingHuman,
-	});
+	const generated =
+		options?.llmAllowed === false
+			? null
+			: await generateAssistantReply({
+					settings: {
+						...settings,
+						assistantName: supportLabel,
+					},
+					customerMessage: lastMessage.body,
+					subjectProductId: inquiry.subjectProductId?.toString(),
+					subjectProductName: inquiry.subjectProductName,
+					verifiedCustomerId: options?.verifiedCustomerId,
+					history,
+					awaitingHuman,
+				});
 
 	// The bot may reply in several short bubbles (texting style). Each is
 	// sanitised on its own; if anything is empty or unsafe, fall back to a single
@@ -304,19 +334,20 @@ export async function maybeReplyWithAssistant(inquiry: InquiryLean, options?: { 
 
 	if (needsHumanHandoff && !inquiry.escalatedAt) {
 		const [integration, store] = await Promise.all([getIntegrationSettings(), getStoreSettings()]);
-		const { notifyEmails, notifyWhatsAppPhones } = await resolveInquiryStaffNotifyTargets(inquiry, integration, store);
-		if (notifyEmails.length || notifyWhatsAppPhones.length) {
+		const { notifyEmails } = await resolveInquiryStaffNotifyTargets(inquiry, integration, store);
+		if (notifyEmails.length) {
 			const preview = bubbles[0] ?? "Customer requested a human agent.";
-			after(() => notifyStaffOnInquiryEscalation({
-				inquiryId: inquiry._id.toString(),
-				customerName: inquiry.customerName ?? "Guest",
-				phoneNumber: inquiry.phoneNumber,
-				messagePreview: preview,
-				notifyEmails,
-				notifyWhatsAppPhones,
-				siteName: store.siteName,
-				adminSiteUrl: integration.adminSiteUrl.trim() || undefined,
-			}));
+			after(() =>
+				notifyStaffOnInquiryEscalation({
+					inquiryId: inquiry._id.toString(),
+					customerName: inquiry.customerName ?? "Guest",
+					phoneNumber: inquiry.phoneNumber,
+					messagePreview: preview,
+					notifyEmails,
+					siteName: store.siteName,
+					adminSiteUrl: integration.adminSiteUrl.trim() || undefined,
+				}),
+			);
 		}
 	}
 

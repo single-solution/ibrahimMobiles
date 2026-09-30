@@ -1,48 +1,49 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, History, Search, TrendingUp, X } from "lucide-react";
-import { classNames, formatPrice, type Product, type StoredImage } from "@store/shared";
+import { ArrowLeft, Search, X } from "lucide-react";
+import { classNames, type Product } from "@store/shared";
 
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { usePresence } from "@/components/shared/motion/usePresence";
 import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
-import { productHref } from "@/lib/catalog/productPaths";
 import { Input } from "@/components/ui/Input";
+
+import { NoResults, SearchEmptyState, SearchHit, SearchSkeleton, toSearchResult, type SearchResult } from "./searchOverlayParts";
 
 interface SearchOverlayProps {
 	isOpen: boolean;
 	onClose: () => void;
 }
 
-interface SearchResult {
-	id: string;
-	slug: string;
-	categorySlug: string;
-	name: string;
-	brandSlug: string;
-	brandName: string;
-	image: StoredImage | null;
-	variantCount: number;
-	fromPriceRupees: number;
-}
-
-const DEBOUNCE_MS = 220;
+/* 350 ms / 2 chars: on slow 4G each keystroke-triggered request costs more
+   than the latency it saves, so wait for a typing pause. */
+const DEBOUNCE_MS = 350;
 const MIN_QUERY_LEN = 2;
 const AUTOFOCUS_DELAY_MS = 60;
 const SEARCH_RESULTS_LIMIT = 10;
 /** Recently updated products shown in the empty search state. */
 const RECENT_PRODUCTS_LIMIT = 6;
-/** Skeleton placeholder rows shown while results load. */
-const SKELETON_PLACEHOLDER_ROWS = 4;
 /** Matches the `sheet-fade-out` exit duration in globals.css. */
 const SEARCH_EXIT_MS = 200;
 
 const RECENT_SEARCHES_KEY = "storefront-recent-searches";
 const MAX_RECENT_SEARCHES = 5;
+
+function readRecentSearches(): string[] {
+	if (typeof window === "undefined") {
+		return [];
+	}
+	try {
+		const stored = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+		return stored ? JSON.parse(stored).slice(0, MAX_RECENT_SEARCHES) : [];
+	} catch {
+		return [];
+	}
+}
 
 export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 	const { isMounted, status } = usePresence(isOpen, SEARCH_EXIT_MS);
@@ -53,37 +54,59 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 	const [results, setResults] = useState<SearchResult[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const [hints, setHints] = useState<string[]>([]);
-	const [recentSearches, setRecentSearches] = useState<string[]>([]);
+	const [recentSearches, setRecentSearches] = useState<string[]>(() => (isOpen ? readRecentSearches() : []));
 	const [recentProducts, setRecentProducts] = useState<SearchResult[]>([]);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
+	/** Keyboard-highlighted option (combobox `aria-activedescendant`). */
+	const [activeIndex, setActiveIndex] = useState(-1);
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const listboxId = useId();
+	const optionId = (index: number) => `${listboxId}-option-${index}`;
 	const router = useRouter();
 	const { startNavigation } = useNavigationTransition();
+	const [wasOpen, setWasOpen] = useState(isOpen);
+	/** Last `/api/search` request failed (not "no matches") — show a retry. */
+	const [searchFailed, setSearchFailed] = useState(false);
+	const [searchRetryToken, setSearchRetryToken] = useState(0);
 
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- required for safe hydration
-		setIsHydrated(true);
-	}, []);
+	/** New result set → nothing highlighted. */
+	function showResultSet(next: SearchResult[], failed = false) {
+		setResults(next);
+		setActiveIndex(-1);
+		setSearchFailed(failed);
+	}
+
+	// Reset the overlay's transient state when the parent closes us so the next
+	// open starts blank (adjust-state-on-prop-change, no effect round-trip).
+	if (wasOpen !== isOpen) {
+		setWasOpen(isOpen);
+		if (isOpen) {
+			setRecentSearches((current) => {
+				const stored = readRecentSearches();
+				return stored.length ? stored : current;
+			});
+		} else {
+			setQuery("");
+			showResultSet([]);
+			setIsLoading(false);
+			setHints([]);
+			setRecentProducts([]);
+		}
+	}
+
+	function updateQuery(next: string) {
+		setQuery(next);
+		if (next.trim().length < MIN_QUERY_LEN) {
+			// Query too short — clear stale matches so the dropdown doesn't keep
+			// showing the previous answer mid-typing.
+			showResultSet([]);
+			setIsLoading(false);
+		}
+	}
 
 	useEffect(() => {
 		if (!isOpen) {
-			// Reset the overlay's transient state when the parent closes us so the
-			// next open starts blank. Single command-on-prop-change.
-			// eslint-disable-next-line react-hooks/set-state-in-effect -- close-time reset of overlay-local state
-			setQuery("");
-			setResults([]);
-			setHints([]);
-			setRecentProducts([]);
 			return;
-		}
-
-		try {
-			const stored = window.localStorage.getItem(RECENT_SEARCHES_KEY);
-			if (stored) {
-				setRecentSearches(JSON.parse(stored).slice(0, MAX_RECENT_SEARCHES));
-			}
-		} catch {
-			// ignore
 		}
 
 		const previousOverflow = document.body.style.overflow;
@@ -107,7 +130,8 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 		};
 	}, [isOpen, onClose]);
 
-	// Fetch a fresh set of hint chips each time the overlay opens. The
+	// Fetch a fresh set of hint chips each time the overlay opens. Best-effort:
+	// on failure the empty state simply renders without chips. The
 	// server-side mix is randomized, so every open gets a different blend
 	// of categories / top sellers / bottom sellers.
 	useEffect(() => {
@@ -128,7 +152,8 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 		return () => controller.abort();
 	}, [isOpen]);
 
-	// Recently updated products — fills the empty search state when the query is blank.
+	// Recently updated products — fills the empty search state when the query is
+	// blank. Best-effort: on failure that section is just omitted.
 	useEffect(() => {
 		if (!isOpen) {
 			return;
@@ -151,11 +176,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 	useEffect(() => {
 		const trimmed = query.trim();
 		if (trimmed.length < MIN_QUERY_LEN) {
-			// Query too short — clear stale matches so the dropdown doesn't keep
-			// showing the previous answer mid-typing.
-			// eslint-disable-next-line react-hooks/set-state-in-effect -- input-driven reset
-			setResults([]);
-			setIsLoading(false);
+			// `updateQuery` already cleared stale matches for short queries.
 			return;
 		}
 		const controller = new AbortController();
@@ -164,14 +185,14 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 			try {
 				const response = await fetch(`/api/search?query=${encodeURIComponent(trimmed)}&limit=${SEARCH_RESULTS_LIMIT}`, { signal: controller.signal });
 				if (!response.ok) {
-					setResults([]);
+					showResultSet([], true);
 					return;
 				}
 				const data = (await response.json()) as { results: SearchResult[] };
-				setResults(data.results ?? []);
+				showResultSet(data.results ?? []);
 			} catch (error) {
 				if (!(error instanceof DOMException) || error.name !== "AbortError") {
-					setResults([]);
+					showResultSet([], true);
 				}
 			} finally {
 				setIsLoading(false);
@@ -182,7 +203,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 			controller.abort();
 			window.clearTimeout(timer);
 		};
-	}, [query]);
+	}, [query, searchRetryToken]);
 
 	function submitSearch(value: string) {
 		const trimmed = value.trim();
@@ -208,6 +229,24 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 		return null;
 	}
 
+	const showResults = query.trim().length >= MIN_QUERY_LEN && results.length > 0;
+
+	function handleInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+		if (!showResults) {
+			return;
+		}
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			setActiveIndex((current) => (current + 1) % results.length);
+		} else if (event.key === "ArrowUp") {
+			event.preventDefault();
+			setActiveIndex((current) => (current <= 0 ? results.length - 1 : current - 1));
+		} else if (event.key === "Enter" && activeIndex >= 0) {
+			event.preventDefault();
+			document.getElementById(optionId(activeIndex))?.click();
+		}
+	}
+
 	const overlayElement = (
 		<div
 			ref={overlayRef}
@@ -224,7 +263,7 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 					type="button"
 					onClick={onClose}
 					aria-label="Close search"
-					className="tap focus-ring grid size-10 place-items-center rounded-full text-[var(--color-ink-700)] transition-colors hover:bg-[var(--color-canvas-deep)] active:bg-[var(--color-surface-muted)]"
+					className="tap focus-ring grid size-11 shrink-0 place-items-center rounded-full text-[var(--color-ink-700)] transition-colors hover:bg-[var(--color-canvas-deep)] active:bg-[var(--color-surface-muted)]"
 				>
 					<ArrowLeft size={20} />
 				</button>
@@ -239,9 +278,16 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 						ref={inputRef}
 						type="search"
 						value={query}
-						onChange={(event) => setQuery(event.target.value)}
+						onChange={(event) => updateQuery(event.target.value)}
+						onKeyDown={handleInputKeyDown}
 						placeholder="Search products, brands, categories…"
 						aria-label="Search products"
+						role="combobox"
+						aria-autocomplete="list"
+						aria-expanded={showResults}
+						aria-controls={listboxId}
+						aria-activedescendant={showResults && activeIndex >= 0 ? optionId(activeIndex) : undefined}
+						enterKeyHint="search"
 						autoComplete="off"
 						spellCheck={false}
 						icon={<Search size={16} />}
@@ -253,15 +299,27 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 					{query && (
 						<button
 							type="button"
-							aria-label="Clear"
-							onClick={() => setQuery("")}
-							className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-[var(--color-ink-500)] active:bg-[var(--color-surface-muted)]"
+							aria-label="Clear search"
+							onClick={() => {
+								updateQuery("");
+								inputRef.current?.focus();
+							}}
+							className="tap focus-ring absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-[var(--color-ink-500)] active:bg-[var(--color-surface-muted)]"
 						>
-							<X size={16} />
+							<X size={16} aria-hidden />
 						</button>
 					)}
 				</form>
 			</div>
+
+			{/* Announce result counts once a search settles (not per keystroke). */}
+			<p role="status" className="sr-only">
+				{query.trim().length >= MIN_QUERY_LEN && !isLoading
+					? results.length > 0
+						? `${results.length} ${results.length === 1 ? "result" : "results"} available`
+						: "No results"
+					: ""}
+			</p>
 
 			<div className="flex-1 overflow-y-auto px-4 py-4 md:mx-auto md:w-full md:max-w-5xl">
 				{query.trim().length < MIN_QUERY_LEN ? (
@@ -269,13 +327,15 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 				) : isLoading && results.length === 0 ? (
 					<SearchSkeleton />
 				) : results.length === 0 ? (
-					<NoResults query={query.trim()} onSearchAll={() => submitSearch(query)} />
+					<NoResults query={query.trim()} onSearchAll={() => submitSearch(query)} onRetry={searchFailed ? () => setSearchRetryToken((token) => token + 1) : undefined} />
 				) : (
-					<ul key={query} className="sheet-stagger space-y-1.5">
-						{results.map((result) => (
-							<SearchHit key={result.id} result={result} onNavigate={onClose} />
-						))}
-						<li className="pt-2">
+					<div key={query} className="space-y-1.5">
+						<ul id={listboxId} role="listbox" aria-label="Search suggestions" className="sheet-stagger space-y-1.5">
+							{results.map((result, index) => (
+								<SearchHit key={result.id} result={result} onNavigate={onClose} optionId={optionId(index)} isActive={index === activeIndex} />
+							))}
+						</ul>
+						<div className="pt-2">
 							<button
 								type="button"
 								onClick={() => submitSearch(query)}
@@ -283,179 +343,12 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
 							>
 								See all results for &ldquo;{query.trim()}&rdquo;
 							</button>
-						</li>
-					</ul>
+						</div>
+					</div>
 				)}
 			</div>
 		</div>
 	);
 
 	return createPortal(overlayElement, document.body);
-}
-
-interface SearchHitProps {
-	result: SearchResult;
-	onNavigate: () => void;
-}
-
-function SearchHit({ result, onNavigate }: SearchHitProps) {
-	const href = result.categorySlug && result.slug ? productHref({ categorySlug: result.categorySlug, slug: result.slug }) : "/";
-	const thumb = result.image?.variants.thumb ?? null;
-
-	return (
-		<li>
-			<Link
-				href={href}
-				onClick={onNavigate}
-				className="flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--color-canvas-deep)] px-3 py-3 active:bg-[var(--color-surface-muted)]"
-			>
-				<span className="product-media-well grid size-12 shrink-0 place-items-center rounded-[var(--radius-md)] bg-[var(--color-surface)] text-xs font-semibold uppercase text-[var(--color-ink-500)]">
-					{thumb ? (
-						// eslint-disable-next-line @next/next/no-img-element -- search thumbnail, no need for next/image
-						<img src={thumb} alt="" className="size-full object-cover" loading="lazy" />
-					) : (
-						(result.brandName || result.name).charAt(0).toUpperCase()
-					)}
-				</span>
-				<div className="min-w-0 flex-1">
-					<div className="flex items-center gap-1.5">
-						<p className="truncate text-sm font-semibold text-[var(--color-ink-900)]">{result.name}</p>
-						<span className="shrink-0 rounded-[var(--radius-md)] bg-[var(--color-canvas)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[var(--color-ink-500)]">
-							{result.brandName}
-						</span>
-					</div>
-					<p className="truncate text-xs text-[var(--color-ink-500)]">
-						{result.variantCount} option{result.variantCount === 1 ? "" : "s"}
-						{result.fromPriceRupees > 0 ? ` · from ${formatPrice(result.fromPriceRupees)}` : ""}
-					</p>
-				</div>
-			</Link>
-		</li>
-	);
-}
-
-interface SearchEmptyStateProps {
-	hints: string[];
-	recentSearches: string[];
-	recentProducts: SearchResult[];
-	onPick: (value: string) => void;
-	onNavigate: () => void;
-}
-
-function SearchEmptyState({ hints, recentSearches, recentProducts, onPick, onNavigate }: SearchEmptyStateProps) {
-	if (hints.length === 0 && recentSearches.length === 0 && recentProducts.length === 0) {
-		return null;
-	}
-	return (
-		<div className="space-y-8">
-			{recentSearches.length > 0 && (
-				<div>
-					<h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-ink-500)]">
-						<History size={12} />
-						Recent searches
-					</h3>
-					<div className="sheet-stagger mt-3 flex flex-wrap gap-2">
-						{recentSearches.map((search) => (
-							<button
-								key={search}
-								type="button"
-								onClick={() => onPick(search)}
-								className={classNames(
-									"tap rounded-[var(--radius-full)] border border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink-700)] active:bg-[var(--color-surface-muted)]",
-								)}
-							>
-								{search}
-							</button>
-						))}
-					</div>
-				</div>
-			)}
-
-			{hints.length > 0 && (
-				<div>
-					<h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-ink-500)]">
-						<TrendingUp size={12} />
-						Suggested
-					</h3>
-					<div className="sheet-stagger mt-3 flex flex-wrap gap-2">
-						{hints.map((hint) => (
-							<button
-								key={hint}
-								type="button"
-								onClick={() => onPick(hint)}
-								className={classNames(
-									"tap rounded-[var(--radius-full)] border border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink-700)] active:bg-[var(--color-surface-muted)]",
-								)}
-							>
-								{hint}
-							</button>
-						))}
-					</div>
-				</div>
-			)}
-
-			{recentProducts.length > 0 && (
-				<div>
-					<h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-ink-500)]">Recent products</h3>
-					<ul className="sheet-stagger mt-3 space-y-1.5">
-						{recentProducts.map((result) => (
-							<SearchHit key={result.id} result={result} onNavigate={onNavigate} />
-						))}
-					</ul>
-				</div>
-			)}
-		</div>
-	);
-}
-
-function toSearchResult(product: Product): SearchResult {
-	const minPrice = product.variants.length ? Math.min(...product.variants.map((variant) => variant.priceRupees)) : 0;
-	return {
-		id: product.id,
-		slug: product.slug,
-		categorySlug: product.categorySlug,
-		name: product.name,
-		brandSlug: product.brandSlug,
-		brandName: product.brandName,
-		image: product.images?.[0] ?? null,
-		variantCount: product.variants.length,
-		fromPriceRupees: minPrice,
-	};
-}
-
-function SearchSkeleton() {
-	return (
-		<ul aria-busy className="space-y-1.5">
-			{Array.from({ length: SKELETON_PLACEHOLDER_ROWS }).map((_, index) => (
-				<li key={index} className="flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--color-canvas-deep)] px-3 py-3">
-					<span className="skeleton size-12 shrink-0" />
-					<div className="flex-1 space-y-1.5">
-						<span className="skeleton block h-3 w-2/3" />
-						<span className="skeleton block h-2 w-1/3" />
-					</div>
-				</li>
-			))}
-		</ul>
-	);
-}
-
-interface NoResultsProps {
-	query: string;
-	onSearchAll: () => void;
-}
-
-function NoResults({ query, onSearchAll }: NoResultsProps) {
-	return (
-		<div className="mx-auto max-w-xs pt-12 text-center">
-			<p className="text-base font-semibold text-[var(--color-ink-800)]">No matches for &ldquo;{query}&rdquo;</p>
-			<p className="mt-1 text-sm text-[var(--color-ink-500)]">Try a brand, a model, or a category like &ldquo;accessories&rdquo; or &ldquo;smartphones&rdquo;.</p>
-			<button
-				type="button"
-				onClick={onSearchAll}
-				className="mt-4 inline-flex items-center gap-1 rounded-full border border-[var(--color-ink-200)] bg-[var(--color-surface)] px-4 py-2 text-[13px] font-semibold text-[var(--color-ink-800)] hover:border-[var(--color-ink-300)]"
-			>
-				Search all products →
-			</button>
-		</div>
-	);
 }

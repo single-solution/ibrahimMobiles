@@ -2,26 +2,21 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { safeRedirectPath } from "@store/shared";
 import { Card } from "@/components/ui/Card";
 import { PhoneOtp } from "@/app/account/_components/PhoneOtp";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
+import { useStoreSettings } from "@store/ui";
 
 export function SignIn() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const { siteName } = useStoreSettings();
 	const { startNavigation } = useNavigationTransition();
-	const requestedNext = searchParams?.get("next");
-	const next =
-		requestedNext &&
-		requestedNext.startsWith("/") &&
-		!requestedNext.startsWith("//") &&
-		!requestedNext.startsWith("/account/sign-in") &&
-		!requestedNext.startsWith("/account/sign-out")
-			? requestedNext
-			: "/account";
+	const next = safeRedirectPath(searchParams?.get("next"), "/account", {
+		disallowPrefixes: ["/account/sign-in", "/account/sign-out"],
+	});
 
 	function handleVerified() {
 		window.location.href = next;

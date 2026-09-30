@@ -29,6 +29,8 @@ function panelProps(data: ShopFilterDataProps) {
 
 		initialFacets: data.initialFacets ?? [],
 
+		initialFacetsQuery: data.initialFacetsQuery,
+
 		layout: "plain" as const,
 
 		showClearAll: false,
@@ -57,12 +59,14 @@ export function ShopFilterRow({
 	gradeCounts,
 
 	initialFacets,
+
+	initialFacetsQuery,
 }: ShopFilterDataProps) {
 	const filterApi = useFilterParams();
 
 	const params = filterApi.params;
 
-	const shared = panelProps({ categorySlug, brands, gradeCounts, initialFacets });
+	const shared = panelProps({ categorySlug, brands, gradeCounts, initialFacets, initialFacetsQuery });
 
 	const categoryAttributes = useAttributesForCategory(categorySlug ?? "");
 

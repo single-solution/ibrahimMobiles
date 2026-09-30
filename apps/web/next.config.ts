@@ -31,21 +31,43 @@ const MARKETING_CONNECT_HOSTS = [
 function buildS3ImageHosts(): string[] {
 	// R2 public buckets use `*.r2.dev`; custom CDN domains come from AWS_S3_PUBLIC_URL_BASE.
 	const hosts = ["https://*.amazonaws.com", "https://*.s3.amazonaws.com", "https://*.r2.dev", "https://*.r2.cloudflarestorage.com", "https://*.cloudflarestorage.com"];
-	const publicBase = process.env.AWS_S3_PUBLIC_URL_BASE?.trim();
-	if (publicBase) {
-		try {
-			const hostname = new URL(publicBase).hostname;
-			if (hostname) {
-				hosts.push(`https://${hostname}`);
-			}
-		} catch {
-			// Ignore invalid public URL at build time.
-		}
+	const hostname = publicAssetHostname();
+	if (hostname) {
+		hosts.push(`https://${hostname}`);
 	}
 	return hosts;
 }
 
 const S3_IMAGE_HOSTS = buildS3ImageHosts();
+
+/** Space-joined CSP source list without duplicates (order preserved). */
+function uniqueSources(sources: readonly string[]): string {
+	return Array.from(new Set(sources)).join(" ");
+}
+
+/** Hostname of `AWS_S3_PUBLIC_URL_BASE` (R2 custom domain / CDN), if set and valid. */
+function publicAssetHostname(): string | null {
+	const publicBase = process.env.AWS_S3_PUBLIC_URL_BASE?.trim();
+	if (!publicBase) {
+		return null;
+	}
+	try {
+		return new URL(publicBase).hostname || null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Filter params that change the category listing. Document requests
+ * carrying any of these are rewritten to the dynamic `/_listing/<category>`
+ * variant (server-rendered filtered HTML for crawlers / shared links); soft
+ * navigations (`rsc` header) stay on the static `/<category>` page, which
+ * resolves filters client-side. Mirrors `FILTER_PARAM_KEYS`
+ * (`src/lib/core/filterParams.ts`) minus `attr.*` — rewrite `has` keys are
+ * exact, so attribute-only URLs resolve client-side on the static page.
+ */
+const LISTING_DOCUMENT_FILTER_KEYS = ["brand", "grade", "min", "max", "stock", "sort", "page", "q"] as const;
 
 function buildContentSecurityPolicy(): string {
 	// `unsafe-eval` is only needed for Next.js dev tooling (Fast Refresh /
@@ -62,11 +84,11 @@ function buildContentSecurityPolicy(): string {
 		"object-src 'none'",
 		`script-src ${scriptSrc.join(" ")}`,
 		"style-src 'self' 'unsafe-inline'",
-		`img-src 'self' blob: data: https: https://*.r2.dev https://*.cloudflarestorage.com https://images.unsplash.com https://images.pexels.com https://cdn.simpleicons.org https://*.public.blob.vercel-storage.com https://www.facebook.com ${S3_IMAGE_HOSTS.join(" ")}`,
+		`img-src ${uniqueSources(["'self'", "blob:", "data:", "https:", "https://images.unsplash.com", "https://images.pexels.com", "https://cdn.simpleicons.org", "https://*.public.blob.vercel-storage.com", "https://www.facebook.com", ...S3_IMAGE_HOSTS])}`,
 		"font-src 'self' data:",
 		`connect-src 'self' ${MARKETING_CONNECT_HOSTS.join(" ")}`,
 		// Grade inspection `<video>` may be hosted on the same R2/CDN hosts as images.
-		`media-src 'self' blob: https://*.r2.dev https://*.r2.cloudflarestorage.com https://*.cloudflarestorage.com https://*.amazonaws.com ${S3_IMAGE_HOSTS.join(" ")}`,
+		`media-src ${uniqueSources(["'self'", "blob:", ...S3_IMAGE_HOSTS])}`,
 		"manifest-src 'self'",
 		// Iframe sources:
 		//   - Google Maps embed lives on www.google.com / maps.google.com via the
@@ -103,8 +125,10 @@ const securityHeaders = isProduction ? [...baseSecurityHeaders, { key: "Strict-T
 const nextConfig: NextConfig = {
 	poweredByHeader: false,
 	reactStrictMode: true,
-	// Short router cache window keeps back/forward navigation snappy; ISR caps server staleness at 30s.
-	// `static` matches the homepage `revalidate = 30` so prefetched routes stay aligned.
+	// Don't let `next dev` write AGENTS.md / CLAUDE.md into the app root.
+	agentRules: false,
+	// Short router cache window keeps back/forward navigation snappy. Server
+	// freshness is tag-driven (admin → POST /api/revalidate), not time-driven.
 	experimental: {
 		staleTimes: {
 			dynamic: 30,
@@ -125,9 +149,12 @@ const nextConfig: NextConfig = {
 	images: {
 		// Variants are pre-sized WebP served straight from R2, so the runtime
 		// optimizer is unnecessary — disabling it avoids Vercel image-optimization
-		// usage and keeps CDN cache-hit ratio near 100%.
+		// usage and keeps CDN cache-hit ratio near 100%. (Optimizer-only keys —
+		// `formats`, `minimumCacheTTL` — were dead config and are gone.)
+		// `qualities` stays: next/image still validates `quality` props against
+		// it in dev (must list every quality `ProductImage` passes).
+		// `remotePatterns` only matters if the optimizer is re-enabled.
 		unoptimized: true,
-		formats: ["image/avif", "image/webp"],
 		qualities: [65, 70, 75, 80, 85],
 		remotePatterns: [
 			{ protocol: "https", hostname: "images.unsplash.com" },
@@ -136,28 +163,33 @@ const nextConfig: NextConfig = {
 			{ protocol: "https", hostname: "*.r2.dev" },
 			{ protocol: "https", hostname: "*.cloudflarestorage.com" },
 			{ protocol: "https", hostname: "*.amazonaws.com" },
-			{ protocol: "https", hostname: "*.r2.dev" },
-			...(process.env.AWS_S3_PUBLIC_URL_BASE?.trim()
-				? (() => {
-						try {
-							const hostname = new URL(process.env.AWS_S3_PUBLIC_URL_BASE.trim()).hostname;
-							return hostname ? [{ protocol: "https" as const, hostname }] : [];
-						} catch {
-							return [];
-						}
-					})()
-				: []),
+			...(publicAssetHostname() ? [{ protocol: "https" as const, hostname: publicAssetHostname() as string }] : []),
 		],
-		// Product photos rarely change once uploaded; a week-long negative/
-		// positive cache on the optimizer cuts repeat upstream fetches on hot
-		// SKUs. Admin image swaps still propagate via new URLs.
-		minimumCacheTTL: 60 * 60 * 24 * 7,
 	},
 	async headers() {
 		return [{ source: "/:path*", headers: securityHeaders }];
 	},
 	async redirects() {
 		return [{ source: "/wishlist", destination: "/", permanent: true }];
+	},
+	async rewrites() {
+		return {
+			// `/` is a static (ISR) redirect to the first active category; search
+			// queries go to the dynamic `/_search` route. URL stays `/?q=…`.
+			beforeFiles: [
+				{ source: "/", has: [{ type: "query", key: "q" }], destination: "/_search" },
+				{ source: "/", has: [{ type: "query", key: "query" }], destination: "/_search" },
+			],
+			// After static pages (`/about`, `/deals`, …) but before the dynamic
+			// `[category]` route. Document requests only (`rsc` header missing).
+			afterFiles: LISTING_DOCUMENT_FILTER_KEYS.map((key) => ({
+				source: "/:category",
+				has: [{ type: "query" as const, key }],
+				missing: [{ type: "header" as const, key: "rsc" }],
+				destination: "/_listing/:category",
+			})),
+			fallback: [],
+		};
 	},
 };
 

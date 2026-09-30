@@ -24,7 +24,12 @@ type HeroMaskVariant = "mobile" | "desktop";
 type HeroHeadlineDensity = "default" | "compact";
 
 interface HeroMaskSweepHeadlineProps {
-	variant: HeroMaskVariant;
+	/**
+	 * `responsive` renders ONE tree (one `<h1>`) whose size/tracking/stroke
+	 * switch at the `md` breakpoint via CSS variables — mobile specs below,
+	 * desktop specs above. Replaces rendering a mobile + a desktop copy.
+	 */
+	variant: HeroMaskVariant | "responsive";
 	align?: "center" | "left";
 	density?: HeroHeadlineDensity;
 	line1?: string;
@@ -120,13 +125,54 @@ function fillStyle(spec: WordSpec, fontWeight = 900): CSSProperties {
 	};
 }
 
-function MaskSweepLine({ mode, ghostStyle, fullStyle, children }: { mode: "paint" | "erase"; ghostStyle: CSSProperties; fullStyle: CSSProperties; children: string }) {
+/*
+ * Responsive variant: inline styles can't hold media queries, so the per-
+ * breakpoint values ride in CSS variables (`--hm-*` mobile, `--hd-*`
+ * desktop) and these *static* classes pick one per breakpoint.
+ */
+const RESPONSIVE_WORD_CLASS = "[font-size:var(--hm-fs)] [letter-spacing:var(--hm-ls)] md:[font-size:var(--hd-fs)] md:[letter-spacing:var(--hd-ls)]";
+// `-webkit-text-stroke` can't be an arbitrary Tailwind property (the leading
+// `-` parses as a negative modifier), so the classes pick a `--hs` custom
+// property and the inline style reads `WebkitTextStrokeWidth: var(--hs)`.
+const RESPONSIVE_GHOST_STROKE_CLASS = "[--hs:var(--hm-ghost)] md:[--hs:var(--hd-ghost)]";
+const RESPONSIVE_FULL_STROKE_CLASS = "[--hs:var(--hm-full)] md:[--hs:var(--hd-full)]";
+const RESPONSIVE_MARGIN_TOP_CLASS = "[margin-top:var(--hm-mt)] md:[margin-top:var(--hd-mt)]";
+const RESPONSIVE_MARGIN_BOTTOM_CLASS = "[margin-bottom:var(--hm-mb)] md:[margin-bottom:var(--hd-mb)]";
+
+/** Strip the breakpoint-specific props so the responsive classes can supply them. */
+function responsiveWordStyle(style: CSSProperties): CSSProperties {
+	const { fontSize: _fontSize, letterSpacing: _letterSpacing, WebkitTextStroke, ...rest } = style;
+	void _fontSize;
+	void _letterSpacing;
+	if (WebkitTextStroke) {
+		return { ...rest, WebkitTextStrokeWidth: "var(--hs)", WebkitTextStrokeColor: "var(--color-ink-900)" };
+	}
+	return rest;
+}
+
+function MaskSweepLine({
+	mode,
+	ghostStyle,
+	fullStyle,
+	ghostClassName,
+	fullClassName,
+	children,
+}: {
+	mode: "paint" | "erase";
+	ghostStyle: CSSProperties;
+	fullStyle: CSSProperties;
+	ghostClassName?: string;
+	fullClassName?: string;
+	children: string;
+}) {
 	const fullAnim = mode === "paint" ? "hero-mask-sweep__full--paint" : "hero-mask-sweep__full--erase";
 
 	return (
 		<span className="hero-mask-sweep-line relative inline-block" aria-hidden>
-			<span style={ghostStyle}>{children}</span>
-			<span className={`hero-mask-sweep__full absolute inset-0 ${fullAnim}`} style={fullStyle}>
+			<span className={ghostClassName} style={ghostStyle}>
+				{children}
+			</span>
+			<span className={`hero-mask-sweep__full absolute inset-0 ${fullAnim}${fullClassName ? ` ${fullClassName}` : ""}`} style={fullStyle}>
 				{children}
 			</span>
 			<span className="hero-mask-sweep__bar" />
@@ -143,6 +189,9 @@ export function HeroMaskSweepHeadline({
 	line2 = "Trusted",
 	line2Hidden = false,
 }: HeroMaskSweepHeadlineProps) {
+	if (variant === "responsive") {
+		return <ResponsiveHeroMaskSweepHeadline align={align} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />;
+	}
 	const isCompact = density === "compact";
 	const inspectedSpec = isCompact ? INSPECTED_SPEC_COMPACT[variant] : INSPECTED_SPEC[variant];
 	const trustedSpec = isCompact ? TRUSTED_SPEC_COMPACT[variant] : TRUSTED_SPEC[variant];
@@ -200,6 +249,105 @@ export function HeroMaskSweepHeadline({
 						mode="paint"
 						ghostStyle={outlineStyle(trustedSpec, variant === "mobile" ? mobileTrustedStroke : desktopTrustedStroke, 0.35, headlineWeight)}
 						fullStyle={fillStyle(trustedSpec, headlineWeight)}
+					>
+						{text2}
+					</MaskSweepLine>
+				</span>
+			) : null}
+		</h1>
+	);
+}
+
+/** One `<h1>` for every breakpoint — same specs as the mobile/desktop variants, switched at `md`. */
+function ResponsiveHeroMaskSweepHeadline({
+	align = "center",
+	density = "default",
+	line1 = "Inspected",
+	line1Hidden = false,
+	line2 = "Trusted",
+	line2Hidden = false,
+}: Omit<HeroMaskSweepHeadlineProps, "variant">) {
+	const isCompact = density === "compact";
+	const inspected = isCompact ? INSPECTED_SPEC_COMPACT : INSPECTED_SPEC;
+	const trusted = isCompact ? TRUSTED_SPEC_COMPACT : TRUSTED_SPEC;
+	const { x: scaleX, y: scaleY } = resolveScale(density);
+	const headlineWeight = 900;
+	const alignClass = align === "left" ? "items-start" : "items-center";
+	const xOrigin = align === "left" ? "0%" : "50%";
+
+	const text1 = line1?.trim() || "";
+	const text2 = line2?.trim() || "";
+	const showLine1 = !line1Hidden && text1.length > 0;
+	const showLine2 = !line2Hidden && text2.length > 0;
+
+	if (!showLine1 && !showLine2) {
+		return null;
+	}
+
+	const srText = [showLine1 ? text1 : "", showLine2 ? text2 : ""].filter(Boolean).join(" ");
+
+	// Same stroke widths as the fixed variants (mobile / desktop).
+	const line1Vars = {
+		"--hm-fs": `${inspected.mobile.fontSize}px`,
+		"--hd-fs": `${inspected.desktop.fontSize}px`,
+		"--hm-ls": inspected.mobile.letterSpacing,
+		"--hd-ls": inspected.desktop.letterSpacing,
+		"--hm-ghost": `${isCompact ? 0.9 : 0.8}px`,
+		"--hd-ghost": `${isCompact ? 1.15 : 1}px`,
+		"--hm-full": `${isCompact ? 1.05 : 1}px`,
+		"--hd-full": `${isCompact ? 1.15 : 1}px`,
+		"--hm-mt": `${scaleOverflow(inspected.mobile.fontSize, scaleY)}px`,
+		"--hd-mt": `${scaleOverflow(inspected.desktop.fontSize, scaleY)}px`,
+	} as CSSProperties;
+	const line2Vars = {
+		"--hm-fs": `${trusted.mobile.fontSize}px`,
+		"--hd-fs": `${trusted.desktop.fontSize}px`,
+		"--hm-ls": trusted.mobile.letterSpacing,
+		"--hd-ls": trusted.desktop.letterSpacing,
+		"--hm-ghost": `${isCompact ? 1.1 : 1}px`,
+		"--hd-ghost": `${isCompact ? 1.55 : 1.4}px`,
+		"--hm-mb": `${scaleOverflow(trusted.mobile.fontSize, scaleY)}px`,
+		"--hd-mb": `${scaleOverflow(trusted.desktop.fontSize, scaleY)}px`,
+	} as CSSProperties;
+
+	return (
+		<h1 className={`flex flex-col ${alignClass}`}>
+			<span className="sr-only">{srText}</span>
+			{showLine1 ? (
+				<span
+					className={`inline-block ${RESPONSIVE_MARGIN_TOP_CLASS}`}
+					style={{
+						...line1Vars,
+						transform: `scale(${scaleX}, ${scaleY})`,
+						transformOrigin: `${xOrigin} 100%`,
+					}}
+				>
+					<MaskSweepLine
+						mode="erase"
+						ghostClassName={`${RESPONSIVE_WORD_CLASS} ${RESPONSIVE_GHOST_STROKE_CLASS}`}
+						fullClassName={`${RESPONSIVE_WORD_CLASS} ${RESPONSIVE_FULL_STROKE_CLASS}`}
+						ghostStyle={responsiveWordStyle(outlineStyle(inspected.mobile, 1, 0.35, headlineWeight))}
+						fullStyle={responsiveWordStyle(outlineStyle(inspected.mobile, 1, 1, headlineWeight))}
+					>
+						{text1}
+					</MaskSweepLine>
+				</span>
+			) : null}
+			{showLine2 ? (
+				<span
+					className={`inline-block ${RESPONSIVE_MARGIN_BOTTOM_CLASS}`}
+					style={{
+						...line2Vars,
+						transform: `scale(${scaleX}, ${scaleY})`,
+						transformOrigin: `${xOrigin} 0%`,
+					}}
+				>
+					<MaskSweepLine
+						mode="paint"
+						ghostClassName={`${RESPONSIVE_WORD_CLASS} ${RESPONSIVE_GHOST_STROKE_CLASS}`}
+						fullClassName={RESPONSIVE_WORD_CLASS}
+						ghostStyle={responsiveWordStyle(outlineStyle(trusted.mobile, 1, 0.35, headlineWeight))}
+						fullStyle={responsiveWordStyle(fillStyle(trusted.mobile, headlineWeight))}
 					>
 						{text2}
 					</MaskSweepLine>

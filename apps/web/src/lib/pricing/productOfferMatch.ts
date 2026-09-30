@@ -1,11 +1,5 @@
 import type { ActiveOffer, EvaluatableItem, Product } from "@store/shared";
-import {
-	getStorefrontItemOffers,
-	isCatalogDealOffer,
-	isVariantInStock,
-	resolveItemOfferBadgeLabel,
-	resolveStorefrontOfferBadgeLabel,
-} from "@store/shared";
+import { getStorefrontItemOffers, isCatalogDealOffer, isVariantInStock, resolveItemOfferBadgeLabel, resolveStorefrontOfferBadgeLabel } from "@store/shared";
 
 export function buildEvaluatableItem(product: Product, variant: Product["variants"][number]): EvaluatableItem {
 	return {

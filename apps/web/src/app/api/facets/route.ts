@@ -13,10 +13,17 @@ import { parseFiltersFromSearchParams } from "@/lib/core/filterParams";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Anonymous, non-personalised → CDN-cacheable keyed by URL (the client
+ * strips non-filter params like `utm_*` so keys stay bounded). Short
+ * s-maxage because route-handler responses aren't purged by tag busts.
+ */
+const PUBLIC_CACHE_HEADERS = { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600" };
+
 const FACETS_PER_MINUTE = 120;
 
 export async function GET(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-facets",
 		max: FACETS_PER_MINUTE,
 		windowMs: 60_000,
@@ -28,7 +35,7 @@ export async function GET(request: Request) {
 	const url = new URL(request.url);
 	const categorySlug = url.searchParams.get("category")?.trim();
 	if (!categorySlug) {
-		return ok({ facets: [] });
+		return ok({ facets: [] }, { headers: PUBLIC_CACHE_HEADERS });
 	}
 
 	const filters = parseFiltersFromSearchParams(url.searchParams, {
@@ -37,7 +44,7 @@ export async function GET(request: Request) {
 
 	try {
 		const facets = await getFacetsCached(filters);
-		return ok({ facets });
+		return ok({ facets }, { headers: PUBLIC_CACHE_HEADERS });
 	} catch (error) {
 		logger.error({ error, categorySlug }, "storefront facets failed");
 		return serverError("Facets failed. Please try again.");

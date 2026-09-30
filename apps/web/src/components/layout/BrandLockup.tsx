@@ -44,6 +44,15 @@ const BADGE_BOX: Record<NonNullable<BrandLockupProps["size"]>, string> = {
 	md: "h-9 w-auto max-w-[3.5rem]",
 };
 
+/** Intrinsic size hints (= the box's max width × height) so the browser
+ *  reserves the badge slot before the logo downloads instead of shifting
+ *  the wordmark sideways when it arrives (CLS). CSS still sizes the image
+ *  to its real aspect ratio once loaded. */
+const BADGE_DIMENSIONS: Record<NonNullable<BrandLockupProps["size"]>, { width: number; height: number }> = {
+	sm: { width: 48, height: 32 },
+	md: { width: 56, height: 36 },
+};
+
 const WORDMARK: Record<NonNullable<BrandLockupProps["size"]>, string> = {
 	sm: "text-lg",
 	md: "text-2xl",
@@ -66,7 +75,14 @@ export function BrandLockup({ href, siteName, logoUrl, tone, size = "md", classN
            an extra config step the admin shouldn't have to think about
            for an uploaded brand mark. */
 				// eslint-disable-next-line @next/next/no-img-element
-				<img src={logoUrl} alt="" className={classNames("object-contain", BADGE_BOX[size])} />
+				<img
+					src={logoUrl}
+					alt=""
+					width={BADGE_DIMENSIONS[size].width}
+					height={BADGE_DIMENSIONS[size].height}
+					decoding="async"
+					className={classNames("object-contain", BADGE_BOX[size])}
+				/>
 			) : null}
 			<span className={classNames("font-semibold leading-none tracking-tight", WORDMARK[size])}>{siteName}</span>
 		</Link>

@@ -7,13 +7,12 @@ import { Header } from "@/components/layout/Header";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileBottomTabBar } from "@/components/layout/MobileBottomTabBar";
 import { NavigationProgress } from "@/components/layout/NavigationProgress";
-import { WebVitalsReporter } from "@/components/layout/WebVitalsReporter";
 import { StoreNoticeBanner } from "@/components/layout/StoreNoticeBanner";
 import { RevealRoot } from "@/components/shared/motion/RevealRoot";
-import { RouteTransition } from "@/components/shared/motion/RouteTransition";
 import { ToastProvider } from "@/components/ui/Toast";
 import { CartReconciliationRunner } from "@/lib/cart/useCartReconciliation";
 import { IdleRoutePrefetch } from "@/components/layout/IdleRoutePrefetch";
+import { RouteTransition } from "@store/ui";
 
 /**
  * Lazy-load a non-critical client island. Swallows `ChunkLoadError` when a
@@ -30,8 +29,7 @@ function deferredNamedIsland<P extends object>(loader: () => Promise<Record<stri
 
 /* Deferred client islands — split into separate chunks and mounted on the
    next idle frame (or 1.5 s after FCP) to cut Total Blocking Time.
-   `WebVitalsReporter` is imported statically: it renders null and is
-   tiny; a dynamic chunk for it was prone to ChunkLoadError after HMR. */
+   Web vitals are reported (sampled, batched) by `StorefrontTelemetry`. */
 const ChatFabShell = deferredNamedIsland(() => import("@/app/_components/chat/ChatFabShell"), "ChatFabShell");
 const SearchOverlay = deferredNamedIsland(() => import("@/components/layout/SearchOverlay"), "SearchOverlay");
 
@@ -97,9 +95,11 @@ export function AppShell({ children, footer }: AppShellProps) {
 				</a>
 				<RevealRoot />
 				{!isAdminRoute ? <IdleRoutePrefetch /> : null}
-				{areDeferredMounted ? <WebVitalsReporter /> : null}
 				<NavigationProgress />
 				<StoreNoticeBanner />
+				{/* Both headers are server-rendered on every device (CSS picks one).
+				    Each goes inert — no scroll listener, no session/cart wiring —
+				    while its breakpoint is inactive (`useBreakpointActive`). */}
 				<Header onOpenSearch={openSearch} />
 				<MobileHeader onOpenSearch={openSearch} />
 				<main id="main-content" tabIndex={-1} className="app-main flex flex-1 flex-col outline-none">

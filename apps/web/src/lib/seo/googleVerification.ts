@@ -4,24 +4,13 @@
  * verification" ...>` tag (via Next.js `metadata.verification.google`),
  * so Google can verify domain ownership without an HTML upload.
  *
- * Kept separate from `seoSettings.ts` so the layout (which runs on every
- * request) can pull the verification token without forcing a fetch of
- * the larger SEO settings blob until a route actually needs it.
+ * Reads the same merged, cached settings entry as `seoSettings.ts`, so the
+ * layout's verification tags cost no extra data-cache read.
  */
 
-import { unstable_cache } from "next/cache";
-
-import { connectDB, Setting } from "@store/db";
 import { logger } from "@store/shared";
 
-import { STOREFRONT_CACHE_TAG } from "@/lib/core/cached";
-
-interface RawSettingDoc {
-	key: string;
-	value: unknown;
-}
-
-const TTL_SECONDS = 60;
+import { getStorefrontSettingDocsCached } from "@/lib/core/cached";
 
 export interface EngineVerifications {
 	google?: string;
@@ -30,43 +19,26 @@ export interface EngineVerifications {
 	facebook?: string;
 }
 
-const loadVerifications = unstable_cache(
-	async (): Promise<EngineVerifications> => {
-		try {
-			await connectDB();
-			const docs = await Setting.find({
-				key: {
-					$in: [
-						"seo.googleSiteVerification",
-						"seo.bingSiteVerification",
-						"seo.yandexSiteVerification",
-						"seo.facebookDomainVerification",
-					],
-				},
-			})
-				.select({ key: 1, value: 1 })
-				.lean<RawSettingDoc[]>();
+function trimmedString(value: unknown): string | undefined {
+	return typeof value === "string" ? value.trim() || undefined : undefined;
+}
 
-			const map = new Map(docs.map((d) => [d.key, d.value]));
-			const google = typeof map.get("seo.googleSiteVerification") === "string" ? (map.get("seo.googleSiteVerification") as string).trim() : "";
-			const bing = typeof map.get("seo.bingSiteVerification") === "string" ? (map.get("seo.bingSiteVerification") as string).trim() : "";
-			const yandex = typeof map.get("seo.yandexSiteVerification") === "string" ? (map.get("seo.yandexSiteVerification") as string).trim() : "";
-			const facebook = typeof map.get("seo.facebookDomainVerification") === "string" ? (map.get("seo.facebookDomainVerification") as string).trim() : "";
-
-			return {
-				google: google || undefined,
-				bing: bing || undefined,
-				yandex: yandex || undefined,
-				facebook: facebook || undefined,
-			};
-		} catch (error) {
-			logger.error({ error }, "seo-verification: load failed, skipping tags");
-			return {};
-		}
-	},
-	["seo-engine-verifications-v2"],
-	{ revalidate: TTL_SECONDS, tags: [STOREFRONT_CACHE_TAG] },
-);
+/** Derived from the shared cached settings entry (1h, `settings` tag). */
+async function loadVerifications(): Promise<EngineVerifications> {
+	try {
+		const docs = await getStorefrontSettingDocsCached();
+		const map = new Map(docs.map((d) => [d.key, d.value]));
+		return {
+			google: trimmedString(map.get("seo.googleSiteVerification")),
+			bing: trimmedString(map.get("seo.bingSiteVerification")),
+			yandex: trimmedString(map.get("seo.yandexSiteVerification")),
+			facebook: trimmedString(map.get("seo.facebookDomainVerification")),
+		};
+	} catch (error) {
+		logger.error({ error }, "seo-verification: load failed, skipping tags");
+		return {};
+	}
+}
 
 export async function getGoogleSiteVerification(): Promise<string | null> {
 	const verifications = await loadVerifications();

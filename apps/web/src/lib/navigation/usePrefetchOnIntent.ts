@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-
-import { prefetchAllowed } from "@/lib/navigation/prefetchAllowed";
+import { prefetchAllowed } from "@store/shared";
 
 /**
  * Touch/pointer-down prefetch handler for any element navigating to

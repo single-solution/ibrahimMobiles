@@ -42,10 +42,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 						rounded === "2xl" && "rounded-[var(--radius-2xl)]",
 						rounded === "full" && "rounded-[var(--radius-full)]",
 						variant === "search"
-							? "border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)] text-[var(--color-ink-900)] placeholder:text-[var(--color-ink-400)] focus:border-[var(--color-accent-500)] focus:bg-[var(--color-canvas)] focus:ring-[var(--color-accent-500)]/30"
+							? "border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)] text-[var(--color-ink-900)] placeholder:text-[var(--color-ink-500)] focus:border-[var(--color-accent-500)] focus:bg-[var(--color-canvas)] focus:ring-[var(--color-accent-500)]/30"
 							: error
 								? "border-[var(--color-danger-300)] bg-[var(--color-canvas)] focus:border-[var(--color-danger-500)] focus:ring-[var(--color-danger-500)]/30 text-[var(--color-danger-900)] placeholder:text-[var(--color-danger-400)]"
-								: "border-[var(--color-ink-100)] bg-[var(--color-canvas)] focus:border-[var(--color-accent-500)] focus:ring-[var(--color-accent-500)]/30 text-[var(--color-ink-900)] placeholder:text-[var(--color-ink-400)]",
+								: "border-[var(--color-ink-100)] bg-[var(--color-canvas)] focus:border-[var(--color-accent-500)] focus:ring-[var(--color-accent-500)]/30 text-[var(--color-ink-900)] placeholder:text-[var(--color-ink-500)]",
 						icon ? "pl-9 pr-3" : "px-3.5",
 						(variant === "search" && icon) || isLoading ? "pl-9 pr-10" : "", // specific for search clear button space or loading spinner
 						isMonospace && "font-mono tracking-[0.4em]",

@@ -2,7 +2,9 @@
  * Dynamic sitemap.
  *
  * We list:
- *   - Static marketing routes (home, deals, account sign-in, etc.).
+ *   - Static marketing routes (deals, about). `/` is omitted — it only
+ *     redirects to the first category — and account/cart/checkout routes
+ *     are private (noindex + robots-disallowed).
  *   - Each active category landing page.
  *   - Quality-gated category x brand x grade intent surfaces (filtered category URLs).
  *   - Each visible product page (capped to MAX_PRODUCT_URLS so a runaway DB
@@ -32,24 +34,19 @@ const STATIC_PATHS: ReadonlyArray<{
 	changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
 	priority: number;
 }> = [
-	{ path: "/", changeFrequency: "daily", priority: 1.0 },
 	{ path: "/deals", changeFrequency: "daily", priority: 0.9 },
-	{ path: "/account/sign-in", changeFrequency: "yearly", priority: 0.3 },
+	{ path: "/about", changeFrequency: "monthly", priority: 0.5 },
 ];
 
 interface DynamicSitemapData {
 	categories: Awaited<ReturnType<typeof getCategoriesCached>>;
-	products: Array<{ slug: string; categorySlug: string; updatedAt?: Date }>;
+	products: Array<{ slug: string; categorySlug: string; updatedAt?: Date | string }>;
 	intentSurfaces: Awaited<ReturnType<typeof getSitemapIntentSurfacesCached>>;
 }
 
 async function loadDynamicData(): Promise<DynamicSitemapData | null> {
 	try {
-		const [categories, products, intentSurfaces] = await Promise.all([
-			getCategoriesCached(),
-			getSitemapProductsCached(),
-			getSitemapIntentSurfacesCached(),
-		]);
+		const [categories, products, intentSurfaces] = await Promise.all([getCategoriesCached(), getSitemapProductsCached(), getSitemapIntentSurfacesCached()]);
 		return { categories, products, intentSurfaces };
 	} catch (error) {
 		logger.error({ error }, "sitemap: dynamic load failed, emitting static-only sitemap this generation");
@@ -59,11 +56,12 @@ async function loadDynamicData(): Promise<DynamicSitemapData | null> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 	const base = await getStorefrontBaseUrl();
-	const now = new Date();
 
+	// Static pages have no reliable modification date — omit `lastModified`
+	// rather than claiming "now" on every generation (search engines learn
+	// to ignore a lastmod that always changes).
 	const entries: MetadataRoute.Sitemap = STATIC_PATHS.map((staticPath) => ({
 		url: `${base}${staticPath.path}`,
-		lastModified: now,
 		changeFrequency: staticPath.changeFrequency,
 		priority: staticPath.priority,
 	}));
@@ -76,13 +74,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 	const { categories, products, intentSurfaces } = data;
 	const activeCategorySlugs = new Set(categories.filter((category) => category.isActive).map((category) => category.slug));
 
+	// A listing changes when any of its products does: use the newest
+	// product `updatedAt` per category for category + intent-surface URLs.
+	const latestByCategory = new Map<string, Date>();
+	for (const product of products) {
+		const updatedAt = toValidDate(product.updatedAt);
+		if (!updatedAt) {
+			continue;
+		}
+		const current = latestByCategory.get(product.categorySlug);
+		if (!current || updatedAt > current) {
+			latestByCategory.set(product.categorySlug, updatedAt);
+		}
+	}
+
 	for (const category of categories) {
 		if (!category.isActive) {
 			continue;
 		}
 		entries.push({
 			url: `${base}/${category.slug}`,
-			lastModified: now,
+			lastModified: latestByCategory.get(category.slug),
 			changeFrequency: "daily",
 			priority: 0.8,
 		});
@@ -95,7 +107,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		const query = buildIntentSurfaceCanonicalQuery(combo.brandSlug, combo.gradeSlug);
 		entries.push({
 			url: `${base}/${combo.categorySlug}${query}`,
-			lastModified: now,
+			lastModified: latestByCategory.get(combo.categorySlug),
 			changeFrequency: "weekly",
 			priority: 0.65,
 		});
@@ -107,11 +119,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		}
 		entries.push({
 			url: `${base}/${product.categorySlug}/${product.slug}`,
-			lastModified: product.updatedAt ?? now,
+			lastModified: toValidDate(product.updatedAt),
 			changeFrequency: "weekly",
 			priority: 0.7,
 		});
 	}
 
 	return entries;
+}
+
+/** `unstable_cache` round-trips Dates through JSON, so accept ISO strings too. */
+function toValidDate(value: Date | string | undefined): Date | undefined {
+	if (!value) {
+		return undefined;
+	}
+	const date = value instanceof Date ? value : new Date(value);
+	return Number.isNaN(date.getTime()) ? undefined : date;
 }

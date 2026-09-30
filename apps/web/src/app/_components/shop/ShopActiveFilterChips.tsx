@@ -21,11 +21,11 @@ interface ShopActiveFilterChipsProps extends ShopFilterDataProps {
 }
 
 /** Removable chips for every active listing filter — visible without opening dropdowns. */
-export function ShopActiveFilterChips({ categorySlug, brands = [], initialFacets = [], className }: ShopActiveFilterChipsProps) {
+export function ShopActiveFilterChips({ categorySlug, brands = [], initialFacets = [], initialFacetsQuery, className }: ShopActiveFilterChipsProps) {
 	const filterApi = useFilterParams();
 	const allGrades = useGrades();
 	const { removeFromMulti, clearPrice, clearAll, params } = useListingFilterMutations(categorySlug);
-	const { facets } = useAttributeFacets(categorySlug ?? "", params, initialFacets);
+	const { facets } = useAttributeFacets(categorySlug ?? "", params, initialFacets, initialFacetsQuery);
 
 	const gradeSlugs = filterApi.getMulti(FILTER_PARAM_KEYS.grades);
 	const brandSlugs = filterApi.getMulti(FILTER_PARAM_KEYS.brands);

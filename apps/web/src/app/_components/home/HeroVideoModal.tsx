@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, Play, X } from "lucide-react";
+
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 
 interface HeroVideoModalProps {
 	isOpen: boolean;
@@ -11,12 +13,18 @@ interface HeroVideoModalProps {
 	videoUrl: string;
 }
 
-export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoModalProps) {
-	const [isHydrated, setIsHydrated] = useState(false);
+const noopSubscribe = () => () => {};
 
-	useEffect(() => {
-		setIsHydrated(true);
-	}, []);
+export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoModalProps) {
+	// `true` on the client, `false` during SSR/hydration — portals need `document.body`.
+	const isHydrated = useSyncExternalStore(
+		noopSubscribe,
+		() => true,
+		() => false,
+	);
+	const dialogRef = useRef<HTMLDivElement | null>(null);
+	// Keep Tab inside the dialog; restore focus to the trigger on close.
+	useFocusTrap(dialogRef, isOpen && isHydrated);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -49,7 +57,7 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 	const isDirectVideo = trimmedUrl.endsWith(".mp4") || trimmedUrl.endsWith(".webm") || trimmedUrl.endsWith(".mov") || trimmedUrl.includes("blob:");
 
 	const modalContent = (
-		<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal,1000)] flex items-center justify-center p-4">
+		<div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal,1000)] flex items-center justify-center p-4">
 			<button type="button" aria-label="Close video modal" onClick={onClose} className="absolute inset-0 bg-black/85 transition-opacity animate-sheet-fade" />
 			<div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--color-ink-200)] bg-[var(--color-surface)] shadow-2xl animate-dialog-in transform-gpu">
 				{/* Header */}
@@ -61,7 +69,7 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 					<button
 						type="button"
 						onClick={onClose}
-						className="tap rounded-full p-1.5 text-[var(--color-ink-500)] transition-colors hover:bg-[var(--color-ink-100)] hover:text-[var(--color-ink-900)]"
+						className="tap -mr-2 grid size-11 place-items-center rounded-full text-[var(--color-ink-500)] transition-colors hover:bg-[var(--color-ink-100)] hover:text-[var(--color-ink-900)]"
 						aria-label="Close modal"
 					>
 						<X size={20} />
@@ -72,14 +80,7 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 				<div className="relative flex aspect-video w-full items-center justify-center bg-black">
 					{trimmedUrl ? (
 						isDirectVideo ? (
-							<video
-								src={trimmedUrl}
-								controls
-								autoPlay
-								playsInline
-								preload="auto"
-								className="h-full w-full object-contain transform-gpu"
-							/>
+							<video src={trimmedUrl} controls autoPlay playsInline preload="auto" className="h-full w-full object-contain transform-gpu" />
 						) : (
 							<iframe
 								src={trimmedUrl}

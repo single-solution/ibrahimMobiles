@@ -2,12 +2,7 @@
 
 import { Check } from "lucide-react";
 
-import {
-	DEAL_NOTICES_LAYOUT_CLASS,
-	DEAL_NOTICE_CHIP_APPLIED_CLASS,
-	DEAL_NOTICE_CHIP_CLASS,
-	DealNoticeChipContent,
-} from "@/app/_components/shop/dealOfferButtonStyles";
+import { DEAL_NOTICES_LAYOUT_CLASS, DEAL_NOTICE_CHIP_APPLIED_CLASS, DEAL_NOTICE_CHIP_CLASS, DealNoticeChipContent } from "@/app/_components/shop/dealOfferButtonStyles";
 import { classNames, formatOfferDiscountLabel, isCatalogDealOffer, type ActiveOffer } from "@store/shared";
 
 interface CheckoutOfferNoticesProps {

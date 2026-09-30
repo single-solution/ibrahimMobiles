@@ -19,6 +19,9 @@ export function dispatchRouteReveal(): void {
  */
 const REVEAL_CANDIDATE = ".reveal:not([data-reveal='visible']), .reveal-fade:not([data-reveal='visible'])";
 const REVEAL_WATCHDOG_MS = 4000;
+/** Added to <html> once the driver runs; globals.css only hides `.reveal`
+ *  elements under it, so no-JS / pre-hydration renders stay visible. */
+const REVEAL_ARMED_CLASS = "js-reveal";
 
 function isScrollRevealTarget(element: Element): boolean {
 	return element.classList.contains("reveal-scroll") || Boolean(element.closest(".reveal-scroll-list"));
@@ -104,6 +107,19 @@ function RevealRootDriver({ routeKey }: { routeKey: string }) {
 		};
 
 		const bootstrap = () => {
+			// Content is visible by default (SSR paints it, no JS gate on
+			// FCP/LCP). Before arming the hidden state, promote everything
+			// already on screen so above-the-fold blocks never blink out;
+			// only below-the-fold `.reveal` elements get the entrance.
+			const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+			document.querySelectorAll<HTMLElement>(REVEAL_CANDIDATE).forEach((element) => {
+				const rect = element.getBoundingClientRect();
+				if (rect.top < viewportHeight && rect.bottom > 0) {
+					reveal(element, true);
+				}
+			});
+			document.documentElement.classList.add(REVEAL_ARMED_CLASS);
+
 			if (supportsIO) {
 				observer = new IntersectionObserver(
 					(entries) => {
@@ -122,7 +138,6 @@ function RevealRootDriver({ routeKey }: { routeKey: string }) {
 			}
 
 			observeAll();
-			document.documentElement.classList.remove("no-js");
 
 			mutation = new MutationObserver((records) => {
 				for (const record of records) {

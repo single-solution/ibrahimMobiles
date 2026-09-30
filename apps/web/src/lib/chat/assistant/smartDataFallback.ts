@@ -95,11 +95,7 @@ async function searchProductsForMessage(queries: string[], maxBudget?: number, g
 		.slice(0, CATALOG_RESULT_LIMIT);
 }
 
-function buildCatalogListReply(
-	products: Product[],
-	language: CustomerMessageLanguage,
-	kind: "search" | "budget" | "popular",
-): string[] {
+function buildCatalogListReply(products: Product[], language: CustomerMessageLanguage, kind: "search" | "budget" | "popular"): string[] {
 	const isUrdu = isUrduLanguage(language);
 	const rows = products.map(productToCatalogTableRow);
 	const table = formatCatalogProductsMarkdownTable(rows);
@@ -122,11 +118,7 @@ function buildCatalogListReply(
 	return [intro, table, outro];
 }
 
-function buildSingleProductReply(
-	product: Product,
-	language: CustomerMessageLanguage,
-	fromSubject: boolean,
-): string[] {
+function buildSingleProductReply(product: Product, language: CustomerMessageLanguage, fromSubject: boolean): string[] {
 	const isUrdu = isUrduLanguage(language);
 	const table = formatCatalogProductsMarkdownTable([productToCatalogTableRow(product)]);
 	if (!table) {
@@ -148,15 +140,10 @@ function buildSingleProductReply(
 	return [intro, table, outro];
 }
 
-async function buildOrderFallback(
-	verifiedCustomerId: string | undefined,
-	language: CustomerMessageLanguage,
-): Promise<string[] | null> {
+async function buildOrderFallback(verifiedCustomerId: string | undefined, language: CustomerMessageLanguage): Promise<string[] | null> {
 	const isUrdu = isUrduLanguage(language);
 	if (!verifiedCustomerId) {
-		return isUrdu
-			? ["Apne orders dekhne ke liye pehle /account par sign in karein (WhatsApp OTP)."]
-			: ["Sign in at /account (WhatsApp OTP) to see your own orders."];
+		return isUrdu ? ["Apne orders dekhne ke liye pehle /account par sign in karein (WhatsApp OTP)."] : ["Sign in at /account (WhatsApp OTP) to see your own orders."];
 	}
 
 	const orders = await buildOrderContext(verifiedCustomerId);
@@ -171,15 +158,10 @@ async function buildOrderFallback(
 		: [`Your orders:\n${orders}`, "Need detail on one order? Share the order number or open /account."];
 }
 
-async function buildAccountFallback(
-	verifiedCustomerId: string | undefined,
-	language: CustomerMessageLanguage,
-): Promise<string[] | null> {
+async function buildAccountFallback(verifiedCustomerId: string | undefined, language: CustomerMessageLanguage): Promise<string[] | null> {
 	const isUrdu = isUrduLanguage(language);
 	if (!verifiedCustomerId) {
-		return isUrdu
-			? ["Account ya points ke liye pehle /account par sign in karein."]
-			: ["Sign in at /account to see your profile and loyalty points."];
+		return isUrdu ? ["Account ya points ke liye pehle /account par sign in karein."] : ["Sign in at /account to see your profile and loyalty points."];
 	}
 
 	const profile = await getAccountChatProfile(verifiedCustomerId);
@@ -191,9 +173,7 @@ async function buildAccountFallback(
 	if (profile.city) {
 		lines.push(`City: ${profile.city}`);
 	}
-	lines.push(
-		profile.loyaltyBalance !== null ? `Loyalty points: ${profile.loyaltyBalance}` : "Loyalty: not enrolled yet",
-	);
+	lines.push(profile.loyaltyBalance !== null ? `Loyalty points: ${profile.loyaltyBalance}` : "Loyalty: not enrolled yet");
 	const defaultAddress = profile.addresses.find((address) => address.isDefault) ?? profile.addresses[0];
 	if (defaultAddress) {
 		const area = [defaultAddress.area, defaultAddress.city].filter(Boolean).join(", ");

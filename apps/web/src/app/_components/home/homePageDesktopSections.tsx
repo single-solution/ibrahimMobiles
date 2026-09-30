@@ -58,7 +58,16 @@ export interface VisitStoreSectionProps {
 
 const DESKTOP_HERO_GRADIENT = "linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 60%, var(--color-canvas)) 0%, var(--color-canvas) 60%, var(--color-canvas) 100%)";
 
-export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreButton = true, showWeAreDifferentCue = true, showHowWeWorkButton = false, layout = "viewport", heroDeals = [] }: HeroProps) {
+export function DesktopHero({
+	heroProducts,
+	settings,
+	shopHref,
+	showVisitStoreButton = true,
+	showWeAreDifferentCue = true,
+	showHowWeWorkButton = false,
+	layout = "viewport",
+	heroDeals = [],
+}: HeroProps) {
 	const productNames = heroProducts.map((product) => product.name);
 	const isContentLayout = layout === "content";
 	const bgVideoUrl = settings?.heroBackgroundVideoUrl?.trim();
@@ -67,10 +76,7 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 	return (
 		<section
 			data-magnetic-field
-			className={classNames(
-				"relative flex w-full overflow-hidden",
-				isContentLayout ? "flex-col justify-end pb-8 pt-12 md:pb-10 md:pt-16" : "flex-col justify-end pb-10 md:pb-14",
-			)}
+			className={classNames("relative flex w-full overflow-hidden", isContentLayout ? "flex-col justify-end pb-8 pt-12 md:pb-10 md:pt-16" : "flex-col justify-end pb-10 md:pb-14")}
 			style={{
 				background: DESKTOP_HERO_GRADIENT,
 				minHeight: isContentLayout ? "clamp(250px, 52.5vw, 675px)" : "calc(100dvh - var(--desktop-header-h))",
@@ -87,30 +93,17 @@ export function DesktopHero({ heroProducts, settings, shopHref, showVisitStoreBu
 				style={isContentLayout ? undefined : { minHeight: "calc(100dvh - var(--desktop-header-h))" }}
 			>
 				<div className={classNames("w-full overflow-hidden px-0.5 py-1.5", !isContentLayout && "reveal")}>
-					<div className="md:hidden">
-						<HeroHeadlineWithTrendingProducts
-							productNames={productNames}
-							variant="mobile"
-							density={isContentLayout ? "compact" : "default"}
-							line1={settings?.heroHeadlineLine1}
-							line1Hidden={settings?.heroHeadlineLine1Hidden}
-							line2={settings?.heroHeadlineLine2}
-							line2Hidden={settings?.heroHeadlineLine2Hidden}
-							floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
-						/>
-					</div>
-					<div className="hidden md:block">
-						<HeroHeadlineWithTrendingProducts
-							productNames={productNames}
-							variant="desktop"
-							density={isContentLayout ? "compact" : "default"}
-							line1={settings?.heroHeadlineLine1}
-							line1Hidden={settings?.heroHeadlineLine1Hidden}
-							line2={settings?.heroHeadlineLine2}
-							line2Hidden={settings?.heroHeadlineLine2Hidden}
-							floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
-						/>
-					</div>
+					{/* One responsive tree (one <h1>) — sizes switch at `md` via CSS variables. */}
+					<HeroHeadlineWithTrendingProducts
+						productNames={productNames}
+						variant="responsive"
+						density={isContentLayout ? "compact" : "default"}
+						line1={settings?.heroHeadlineLine1}
+						line1Hidden={settings?.heroHeadlineLine1Hidden}
+						line2={settings?.heroHeadlineLine2}
+						line2Hidden={settings?.heroHeadlineLine2Hidden}
+						floatingProductsEnabled={settings?.heroFloatingProductsEnabled ?? true}
+					/>
 				</div>
 
 				{isContentLayout && heroDeals.length > 0 ? (

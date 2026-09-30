@@ -1,25 +1,71 @@
-import { badRequest, ok } from "@store/shared";
-import { connectDB, AnalyticsEvent, type DeviceType, type WebVitalMetric, type VitalRating, type AnalyticsEventType } from "@store/db";
+import { badRequest, ok, parseBody, PER_MINUTE_WINDOW_MS } from "@store/shared";
+import {
+	ANALYTICS_EVENT_TYPES,
+	AnalyticsEvent,
+	connectDB,
+	VITAL_RATINGS,
+	WEB_VITAL_METRICS,
+	type AnalyticsEventType,
+	type DeviceType,
+	type VitalRating,
+	type WebVitalMetric,
+} from "@store/db";
 import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
-import { PER_MINUTE_WINDOW_MS } from "@store/shared";
 
 export const dynamic = "force-dynamic";
 
 const TELEMETRY_PER_MINUTE = 180;
+/** Beacon batches are tiny; anything bigger is abuse. */
+const TELEMETRY_MAX_BODY_BYTES = 32_000;
+const TELEMETRY_MAX_EVENTS = 20;
+/** `eventData` is dropped (not truncated) when its JSON exceeds this. */
+const EVENT_DATA_MAX_JSON_CHARS = 2_000;
+const PATH_MAX_CHARS = 500;
+const TITLE_MAX_CHARS = 300;
+const REFERRER_MAX_CHARS = 500;
+const ID_MAX_CHARS = 64;
+const EVENT_NAME_MAX_CHARS = 64;
+const MAX_DURATION_MS = 86_400_000;
 
+/** Wire shape — every field is untrusted until coerced below. */
 interface TelemetryPayload {
-	eventType: AnalyticsEventType;
-	path: string;
-	title?: string;
-	referrer?: string;
-	sessionId: string;
-	visitorId?: string;
-	vitalMetric?: WebVitalMetric;
-	vitalValue?: number;
-	vitalRating?: VitalRating;
-	durationMs?: number;
-	eventName?: string;
-	eventData?: Record<string, unknown>;
+	eventType?: unknown;
+	path?: unknown;
+	title?: unknown;
+	referrer?: unknown;
+	sessionId?: unknown;
+	visitorId?: unknown;
+	vitalMetric?: unknown;
+	vitalValue?: unknown;
+	vitalRating?: unknown;
+	durationMs?: unknown;
+	eventName?: unknown;
+	eventData?: unknown;
+}
+
+function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
+	return typeof value === "string" && (allowed as readonly string[]).includes(value);
+}
+
+function boundedString(value: unknown, maxChars: number): string | undefined {
+	return typeof value === "string" ? value.slice(0, maxChars) : undefined;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Plain-object `eventData` whose JSON fits the cap; anything else is dropped. */
+function boundedEventData(value: unknown): Record<string, unknown> | undefined {
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return undefined;
+	}
+	try {
+		const json = JSON.stringify(value);
+		return json.length <= EVENT_DATA_MAX_JSON_CHARS ? (JSON.parse(json) as Record<string, unknown>) : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 function parseUserAgent(ua: string): { device: DeviceType; browser: string; os: string } {
@@ -53,7 +99,7 @@ function parseUserAgent(ua: string): { device: DeviceType; browser: string; os: 
 }
 
 export async function POST(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-telemetry",
 		max: TELEMETRY_PER_MINUTE,
 		windowMs: PER_MINUTE_WINDOW_MS,
@@ -62,14 +108,15 @@ export async function POST(request: Request) {
 		return limited;
 	}
 
-	let body: TelemetryPayload | { events: TelemetryPayload[] };
-	try {
-		body = (await request.json()) as TelemetryPayload | { events: TelemetryPayload[] };
-	} catch {
-		return badRequest("Invalid JSON body.");
+	const body = await parseBody<TelemetryPayload | { events?: unknown }>(request, { maxBytes: TELEMETRY_MAX_BODY_BYTES });
+	if (body instanceof Response) {
+		return body;
+	}
+	if (!body || typeof body !== "object") {
+		return badRequest("Invalid telemetry payload.");
 	}
 
-	const rawEvents = "events" in body && Array.isArray(body.events) ? body.events : [body as TelemetryPayload];
+	const rawEvents: unknown[] = "events" in body && Array.isArray(body.events) ? body.events : [body];
 	if (rawEvents.length === 0) {
 		return badRequest("No events provided.");
 	}
@@ -94,28 +141,35 @@ export async function POST(request: Request) {
 	await connectDB();
 
 	const validEvents = rawEvents
-		.filter((e) => e && typeof e.path === "string" && typeof e.sessionId === "string")
-		.slice(0, 50)
-		.map((e) => ({
-			eventType: e.eventType || "page_view",
-			path: e.path.slice(0, 500),
-			title: e.title?.slice(0, 300),
-			referrer: e.referrer?.slice(0, 500),
-			sessionId: e.sessionId.slice(0, 64),
-			visitorId: e.visitorId?.slice(0, 64),
-			device,
-			browser,
-			os,
-			country,
-			city,
-			region,
-			vitalMetric: e.vitalMetric,
-			vitalValue: typeof e.vitalValue === "number" && Number.isFinite(e.vitalValue) ? e.vitalValue : undefined,
-			vitalRating: e.vitalRating,
-			durationMs: typeof e.durationMs === "number" && Number.isFinite(e.durationMs) ? Math.min(e.durationMs, 86400000) : 0,
-			eventName: e.eventName?.slice(0, 64),
-			eventData: e.eventData && typeof e.eventData === "object" ? e.eventData : undefined,
-		}));
+		.slice(0, TELEMETRY_MAX_EVENTS)
+		.filter((e): e is TelemetryPayload => Boolean(e) && typeof e === "object")
+		.filter((e) => typeof e.path === "string" && e.path.length > 0 && typeof e.sessionId === "string" && e.sessionId.length > 0)
+		.map((e) => {
+			const eventType: AnalyticsEventType = isOneOf(ANALYTICS_EVENT_TYPES, e.eventType) ? e.eventType : "page_view";
+			const vitalMetric: WebVitalMetric | undefined = isOneOf(WEB_VITAL_METRICS, e.vitalMetric) ? e.vitalMetric : undefined;
+			const vitalRating: VitalRating | undefined = isOneOf(VITAL_RATINGS, e.vitalRating) ? e.vitalRating : undefined;
+			const durationMs = finiteNumber(e.durationMs);
+			return {
+				eventType,
+				path: String(e.path).slice(0, PATH_MAX_CHARS),
+				title: boundedString(e.title, TITLE_MAX_CHARS),
+				referrer: boundedString(e.referrer, REFERRER_MAX_CHARS),
+				sessionId: String(e.sessionId).slice(0, ID_MAX_CHARS),
+				visitorId: boundedString(e.visitorId, ID_MAX_CHARS),
+				device,
+				browser,
+				os,
+				country,
+				city,
+				region,
+				vitalMetric,
+				vitalValue: finiteNumber(e.vitalValue),
+				vitalRating,
+				durationMs: durationMs !== undefined ? Math.min(Math.max(durationMs, 0), MAX_DURATION_MS) : 0,
+				eventName: boundedString(e.eventName, EVENT_NAME_MAX_CHARS),
+				eventData: boundedEventData(e.eventData),
+			};
+		});
 
 	if (validEvents.length > 0) {
 		try {

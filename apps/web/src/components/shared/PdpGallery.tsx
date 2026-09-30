@@ -6,6 +6,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
@@ -15,7 +16,7 @@ import type { Product, StoredImage } from "@store/shared";
 import { ProductImage } from "@/components/shared/ProductImage";
 import { usePresence } from "@/components/shared/motion/usePresence";
 import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
+import { scheduleStateUpdate } from "@store/shared";
 
 /** Minimum horizontal distance for a touch gesture to register as a swipe. */
 const SWIPE_THRESHOLD_PX = 40;
@@ -75,9 +76,36 @@ interface PdpGalleryProps {
 	name: string;
 	brandName: string;
 	brandSlug: string;
-	/** "mobile" = full-bleed square, "desktop" = rounded with thumb grid. */
-	layout: "mobile" | "desktop";
+	/** "mobile" = full-bleed square, "desktop" = rounded with thumb grid,
+	 *  "responsive" = mobile below `md`, desktop from `md` up (one DOM tree). */
+	layout: GalleryLayout;
 }
+
+type GalleryLayout = "mobile" | "desktop" | "responsive";
+
+const GALLERY_LAYOUT_CLASSES: Record<GalleryLayout, { root: string; hero: string; zoom: string; thumbRow: string; thumb: string }> = {
+	mobile: {
+		root: "flex flex-col",
+		hero: "",
+		zoom: "right-3 top-3 size-9",
+		thumbRow: "px-4 py-2",
+		thumb: "rounded-md",
+	},
+	desktop: {
+		root: "flex flex-col gap-3",
+		hero: "rounded-[var(--radius-lg)] border border-[var(--color-ink-100)]",
+		zoom: "right-4 top-4 z-10 size-10",
+		thumbRow: "shrink-0",
+		thumb: "rounded-[var(--radius-sm)]",
+	},
+	responsive: {
+		root: "flex flex-col md:gap-3",
+		hero: "md:rounded-[var(--radius-lg)] md:border md:border-[var(--color-ink-100)]",
+		zoom: "right-3 top-3 size-9 md:right-4 md:top-4 md:z-10 md:size-10",
+		thumbRow: "shrink-0 px-4 py-2 md:p-0",
+		thumb: "rounded-md md:rounded-[var(--radius-sm)]",
+	},
+};
 
 function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layout }: PdpGalleryProps) {
 	const [activeIndex, setActiveIndex] = useState(0);
@@ -164,122 +192,64 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 		useCallback(() => go(-1), [go]),
 	);
 
-	const detailSizes = layout === "mobile" ? "(max-width: 768px) 92vw, 50vw" : "(max-width: 1024px) 50vw, 50vw";
-
-	const heroLayers = (
-		<>
-			{displayed && (
-				<div className="product-media-well absolute inset-0">
-					<ProductImage key={displayed.key} image={displayed.image} variant="detail" name={name} brandName={brandName} brandSlug={brandSlug} sizes={detailSizes} priority />
-				</div>
-			)}
-			{incoming && (
-				<div
-					className={"product-media-well absolute inset-0 transition-opacity duration-200 ease-out " + (incomingReady ? "opacity-100" : "opacity-0")}
-					onTransitionEnd={handleIncomingTransitionEnd}
-				>
-					<ProductImage
-						key={incoming.key}
-						image={incoming.image}
-						variant="detail"
-						name={name}
-						brandName={brandName}
-						brandSlug={brandSlug}
-						sizes={detailSizes}
-						priority
-						onLoadComplete={handleIncomingLoad}
-					/>
-				</div>
-			)}
-		</>
-	);
-
-	if (layout === "mobile") {
-		return (
-			<>
-				<button
-					type="button"
-					onClick={() => images.length > 0 && setLightboxOpen(true)}
-					aria-label={hero ? `Open zoomed view of ${name}` : `${name} image`}
-					className="product-media-well relative block aspect-square w-full touch-pan-y bg-[var(--color-canvas-deep)]"
-					{...(images.length > 1 ? heroSwipe : {})}
-				>
-					{heroLayers}
-					{hero && (
-						<span className="pointer-events-none absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-[var(--color-ink-900)]/65 text-[var(--color-on-dark)]">
-							<ZoomIn size={16} />
-						</span>
-					)}
-				</button>
-				{images.length > 1 && (
-					<div className="flex gap-2 overflow-x-auto px-4 py-2 no-scrollbar">
-						{images.slice(0, 8).map((image, index) => (
-							<button
-								key={`${image.variants.thumb}-${index}`}
-								type="button"
-								onClick={() => setActiveIndex(index)}
-								aria-label={`Show image ${index + 1}`}
-								aria-pressed={index === activeIndex}
-								className={
-									"tap group product-media-well overflow-hidden relative size-24 shrink-0 rounded-md border bg-[var(--color-canvas-deep)] transition-colors duration-300 " +
-									(index === activeIndex ? "border-[var(--color-ink-900)]" : "border-[var(--color-ink-100)] hover:border-[var(--color-ink-300)]")
-								}
-							>
-								<div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.05]">
-									<ProductImage image={image} variant="thumb" name={name} brandName={brandName} brandSlug={brandSlug} sizes="96px" />
-								</div>
-							</button>
-						))}
-					</div>
-				)}
-				{lightboxMounted && (
-					<Lightbox
-						images={images}
-						initialIndex={activeIndex}
-						name={name}
-						closing={lightboxClosing}
-						onClose={() => setLightboxOpen(false)}
-						onNavigate={(next) => setActiveIndex(next)}
-						showArrows
-						onNext={() => go(1)}
-						onPrev={() => go(-1)}
-					/>
-				)}
-			</>
-		);
-	}
+	const detailSizes = layout === "desktop" ? "(max-width: 1024px) 50vw, 50vw" : "(max-width: 768px) 92vw, 50vw";
+	const cls = GALLERY_LAYOUT_CLASSES[layout];
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className={cls.root}>
 			<button
 				type="button"
 				onClick={() => images.length > 0 && setLightboxOpen(true)}
 				aria-label={hero ? `Open zoomed view of ${name}` : `${name} image`}
-				className="product-media-well relative block aspect-square w-full touch-pan-y rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-canvas-deep)]"
+				className={"product-media-well relative block aspect-square w-full touch-pan-y bg-[var(--color-canvas-deep)] " + cls.hero}
 				{...(images.length > 1 ? heroSwipe : {})}
 			>
-				{heroLayers}
+				{displayed && (
+					<div className="product-media-well absolute inset-0">
+						<ProductImage key={displayed.key} image={displayed.image} variant="detail" name={name} brandName={brandName} brandSlug={brandSlug} sizes={detailSizes} priority />
+					</div>
+				)}
+				{incoming && (
+					<div
+						className={"product-media-well absolute inset-0 transition-opacity duration-200 ease-out " + (incomingReady ? "opacity-100" : "opacity-0")}
+						onTransitionEnd={handleIncomingTransitionEnd}
+					>
+						<ProductImage
+							key={incoming.key}
+							image={incoming.image}
+							variant="detail"
+							name={name}
+							brandName={brandName}
+							brandSlug={brandSlug}
+							sizes={detailSizes}
+							priority
+							onLoadComplete={handleIncomingLoad}
+						/>
+					</div>
+				)}
 				{hero && (
-					<span className="pointer-events-none absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-[var(--color-ink-900)]/65 text-[var(--color-on-dark)]">
+					<span className={"pointer-events-none absolute grid place-items-center rounded-full bg-[var(--color-ink-900)]/65 text-[var(--color-on-dark)] " + cls.zoom}>
 						<ZoomIn size={16} />
 					</span>
 				)}
 			</button>
 			{images.length > 1 && (
-				<div className="flex shrink-0 gap-2 overflow-x-auto no-scrollbar">
+				<div className={"flex gap-2 overflow-x-auto no-scrollbar " + cls.thumbRow}>
 					{images.slice(0, 8).map((image, index) => (
 						<button
 							key={`${image.variants.thumb}-${index}`}
 							type="button"
 							onClick={() => setActiveIndex(index)}
-							aria-label={`Photo ${index + 1}`}
+							aria-label={`Show image ${index + 1}`}
 							aria-pressed={index === activeIndex}
 							className={
-								"tap group product-media-well overflow-hidden relative size-24 shrink-0 rounded-[var(--radius-sm)] border bg-[var(--color-canvas-deep)] transition-colors duration-300 " +
+								"tap group product-media-well overflow-hidden relative size-24 shrink-0 border bg-[var(--color-canvas-deep)] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink-900)] focus-visible:ring-offset-2 " +
+								cls.thumb +
+								" " +
 								(index === activeIndex ? "border-[var(--color-ink-900)]" : "border-[var(--color-ink-100)] hover:border-[var(--color-ink-300)]")
 							}
 						>
-							<div className="absolute inset-0 transition-transform duration-500 ease-out will-change-transform [backface-visibility:hidden] group-hover:scale-[1.05]">
+							<div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.05]">
 								<ProductImage image={image} variant="thumb" name={name} brandName={brandName} brandSlug={brandSlug} sizes="96px" />
 							</div>
 						</button>
@@ -293,9 +263,7 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 					name={name}
 					closing={lightboxClosing}
 					onClose={() => setLightboxOpen(false)}
-					onNavigate={(next) => {
-						setActiveIndex(next);
-					}}
+					onNavigate={(next) => setActiveIndex(next)}
 					showArrows
 					onNext={() => go(1)}
 					onPrev={() => go(-1)}
@@ -336,12 +304,7 @@ function Lightbox({ images, initialIndex, name, closing = false, onClose, onNavi
 
 	const lightboxSwipe = useHorizontalSwipe(goNext, goPrev);
 	const dialogRef = useRef<HTMLDivElement>(null);
-	const [isHydrated, setIsHydrated] = useState(false);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- required for safe hydration
-		setIsHydrated(true);
-	}, []);
+	const isHydrated = useIsHydrated();
 
 	useFocusTrap(dialogRef, !closing);
 
@@ -379,7 +342,10 @@ function Lightbox({ images, initialIndex, name, closing = false, onClose, onNavi
 			}
 		>
 			<button type="button" aria-label="Close zoom" onClick={onClose} className="absolute inset-0" />
-			<div className={"relative max-h-[calc(100dvh-4rem)] max-w-[92vw] touch-pan-y " + (closing ? "animate-lightbox-out" : "animate-lightbox-in")} {...(images.length > 1 ? lightboxSwipe : {})}>
+			<div
+				className={"relative max-h-[calc(100dvh-4rem)] max-w-[92vw] touch-pan-y " + (closing ? "animate-lightbox-out" : "animate-lightbox-in")}
+				{...(images.length > 1 ? lightboxSwipe : {})}
+			>
 				<Image
 					src={image.variants.full || image.variants.detail || image.variants.card}
 					alt={image.alt || name}
@@ -449,7 +415,7 @@ export const PdpGallery = memo(
 interface VariantAwareGalleryProps {
 	product: Product;
 	brandName: string;
-	layout: "mobile" | "desktop";
+	layout: GalleryLayout;
 }
 
 /**

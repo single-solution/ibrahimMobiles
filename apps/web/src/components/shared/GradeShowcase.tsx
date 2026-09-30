@@ -1,8 +1,9 @@
 "use client";
 
+import { useState, type CSSProperties } from "react";
 import { Camera, PlayCircle, ShieldCheck } from "lucide-react";
 
-import { formatWarrantyPeriod, resolveWarrantyDays, toYouTubeEmbedUrl, type Product } from "@store/shared";
+import { formatWarrantyPeriod, parseYouTubeId, resolveWarrantyDays, toYouTubeEmbedUrl, type Product } from "@store/shared";
 
 import { GradeBadge } from "@/components/shared/GradeBadge";
 import { StructuredContentFull } from "@/components/shared/StructuredContent";
@@ -14,10 +15,13 @@ import { useGrade } from "@/lib/core/storefrontReferenceContext";
  */
 interface GradeShowcaseProps {
 	product: Product;
-	variant?: "mobile" | "desktop";
+	/** `responsive` renders one DOM tree that switches from the compact
+	 *  (mobile) card to the two-column desktop panel at `md`. */
+	variant?: "mobile" | "desktop" | "responsive";
+	className?: string;
 }
 
-export function GradeShowcase({ product, variant = "desktop" }: GradeShowcaseProps) {
+export function GradeShowcase({ product, variant = "desktop", className = "" }: GradeShowcaseProps) {
 	const selectedVariantId = useSelectedVariantId();
 	const variants = product.variants;
 	const selected = variants.find((candidate) => candidate.id === selectedVariantId) ?? null;
@@ -31,17 +35,60 @@ export function GradeShowcase({ product, variant = "desktop" }: GradeShowcasePro
      inside the palette. */
 	const accentColor = descriptor.color || "#1a3f44";
 	const accentSoftBackground = `${hexToRgba(accentColor, 0.1)}`;
+	const warrantyBody = `${formatWarrantyPeriod(resolveWarrantyDays(selected))} warranty · 15-day moneyback guarantee.`;
+
+	if (variant === "responsive") {
+		return (
+			// No `.app-section` here: its unlayered margin rules would beat the
+			// `md:` utilities. Wrapper divs carry `md:hidden` for the same reason
+			// (`.app-section-eyebrow` sets `display` unlayered).
+			<section className={`cv-auto md:mt-16 ${className}`}>
+				<div className="md:hidden">
+					<div className="app-section-eyebrow flex items-center justify-between gap-2">
+						<span>Grade · {descriptor.label}</span>
+					</div>
+				</div>
+				<div
+					className="overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-8 md:rounded-[var(--radius-xl)] md:p-8"
+					style={{ "--grade-soft-bg": accentSoftBackground } as CSSProperties}
+				>
+					<VideoFrame label={descriptor.label} accentColor={accentColor} videoUrl={descriptor.video} layout="responsive" />
+					<div className="space-y-3 bg-[var(--grade-soft-bg)] p-3.5 md:space-y-0 md:bg-transparent md:p-0">
+						<div className="hidden items-center gap-3 md:flex">
+							<GradeBadge categorySlug={product.categorySlug} gradeSlug={selected.gradeSlug} size="md" />
+							<div>
+								<p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-ink-500)]">Selected grade</p>
+								<p className="text-2xl font-semibold leading-tight tracking-tight text-[var(--color-ink-900)]">{descriptor.label}</p>
+							</div>
+						</div>
+						<StructuredContentFull
+							content={descriptor.content}
+							fallback={descriptor.notes}
+							iconColor={accentColor}
+							iconSize={14}
+							iconSizeClass="size-[13px] md:size-[14px]"
+							className="max-w-prose text-[13px] leading-snug text-[var(--color-ink-700)] md:mt-4 md:text-base md:leading-relaxed"
+							bulletItemClassName="max-w-prose text-[12.5px] text-[var(--color-ink-700)] md:text-[13.5px]"
+						/>
+						<div className="md:mt-5 md:grid md:grid-cols-1 md:gap-2.5">
+							<GradeBullet icon={<ShieldCheck size={14} />} title="Warranty on this unit" body={warrantyBody} />
+						</div>
+					</div>
+				</div>
+			</section>
+		);
+	}
 
 	if (variant === "mobile") {
 		return (
-			<section className="app-section cv-auto">
+			<section className={`app-section cv-auto ${className}`}>
 				<div className="app-section-eyebrow flex items-center justify-between gap-2">
 					<span>Grade · {descriptor.label}</span>
 				</div>
 				{/* Concentric: inner GradeBullet --radius-md (8) + p-3.5 (14)
             content gutter → outer 22 ≈ --radius-2xl (24, within 2px). */}
 				<div className="overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)]">
-					<VideoFrame label={descriptor.label} accentColor={accentColor} videoUrl={descriptor.video} isCompact />
+					<VideoFrame label={descriptor.label} accentColor={accentColor} videoUrl={descriptor.video} layout="compact" />
 					<div className="space-y-3 p-3.5" style={{ backgroundColor: accentSoftBackground }}>
 						<StructuredContentFull
 							content={descriptor.content}
@@ -52,11 +99,7 @@ export function GradeShowcase({ product, variant = "desktop" }: GradeShowcasePro
 							className="max-w-prose text-[13px] leading-snug text-[var(--color-ink-700)]"
 							bulletItemClassName="max-w-prose text-[12.5px] text-[var(--color-ink-700)]"
 						/>
-						<GradeBullet
-							icon={<ShieldCheck size={13} />}
-							title="Warranty on this unit"
-							body={`${formatWarrantyPeriod(resolveWarrantyDays(selected))} warranty · 15-day moneyback guarantee.`}
-						/>
+						<GradeBullet icon={<ShieldCheck size={13} />} title="Warranty on this unit" body={warrantyBody} />
 					</div>
 				</div>
 			</section>
@@ -64,8 +107,10 @@ export function GradeShowcase({ product, variant = "desktop" }: GradeShowcasePro
 	}
 
 	return (
-		<section className="cv-auto mt-16 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-8 rounded-[var(--radius-xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-8">
-			<VideoFrame label={descriptor.label} accentColor={accentColor} videoUrl={descriptor.video} />
+		<section
+			className={`cv-auto mt-16 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-8 rounded-[var(--radius-xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-8 ${className}`}
+		>
+			<VideoFrame label={descriptor.label} accentColor={accentColor} videoUrl={descriptor.video} layout="full" />
 			<div>
 				<div className="flex items-center gap-3">
 					<GradeBadge categorySlug={product.categorySlug} gradeSlug={selected.gradeSlug} size="md" />
@@ -84,38 +129,36 @@ export function GradeShowcase({ product, variant = "desktop" }: GradeShowcasePro
 					bulletItemClassName="max-w-prose text-[13.5px] text-[var(--color-ink-700)]"
 				/>
 				<div className="mt-5 grid grid-cols-1 gap-2.5">
-					<GradeBullet
-						icon={<ShieldCheck size={14} />}
-						title="Warranty on this unit"
-						body={`${formatWarrantyPeriod(resolveWarrantyDays(selected))} warranty · 15-day moneyback guarantee.`}
-					/>
+					<GradeBullet icon={<ShieldCheck size={14} />} title="Warranty on this unit" body={warrantyBody} />
 				</div>
 			</div>
 		</section>
 	);
 }
 
+type VideoFrameLayout = "compact" | "full" | "responsive";
+
+const VIDEO_FRAME_CLASS: Record<VideoFrameLayout, string> = {
+	compact: "aspect-video w-full",
+	full: "aspect-[4/3] rounded-[var(--radius-lg)]",
+	responsive: "aspect-video w-full md:aspect-[4/3] md:rounded-[var(--radius-lg)]",
+};
+
 interface VideoFrameProps {
 	label: string;
 	accentColor: string;
 	videoUrl?: string;
-	isCompact?: boolean;
+	layout: VideoFrameLayout;
 }
 
-function VideoFrame({ label, accentColor, videoUrl, isCompact }: VideoFrameProps) {
-	const embedUrl = toYouTubeEmbedUrl(videoUrl);
+function VideoFrame({ label, accentColor, videoUrl, layout }: VideoFrameProps) {
+	const youTubeId = parseYouTubeId(videoUrl);
+	const embedUrl = youTubeId ? toYouTubeEmbedUrl(videoUrl) : null;
+	const isCompact = layout === "compact";
 	return (
-		<div className={`relative overflow-hidden bg-[var(--color-ink-900)] ${isCompact ? "aspect-video w-full" : "aspect-[4/3] rounded-[var(--radius-lg)]"}`}>
-			{embedUrl ? (
-				<iframe
-					src={embedUrl}
-					title={`${label} inspection video`}
-					loading="lazy"
-					referrerPolicy="strict-origin-when-cross-origin"
-					allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-					allowFullScreen
-					className="absolute inset-0 size-full"
-				/>
+		<div className={`relative overflow-hidden bg-[var(--color-ink-900)] ${VIDEO_FRAME_CLASS[layout]}`}>
+			{embedUrl && youTubeId ? (
+				<YouTubeFacade videoId={youTubeId} embedUrl={embedUrl} title={`${label} inspection video`} />
 			) : videoUrl ? (
 				<video src={videoUrl} controls preload="none" className="absolute inset-0 size-full object-cover" />
 			) : (
@@ -157,18 +200,66 @@ function VideoFrame({ label, accentColor, videoUrl, isCompact }: VideoFrameProps
 							<span className="text-[10px] uppercase tracking-[0.2em] text-[var(--color-on-dark-muted)]">In-store · Inspection</span>
 						</div>
 					</div>
-					<div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-						<button
-							type="button"
-							aria-label="Play sample inspection video"
-							className="grid place-items-center rounded-full bg-[var(--color-on-dark-15)] p-3 text-[var(--color-on-dark)] transition hover:bg-[var(--color-on-dark-25)]"
-						>
-							<PlayCircle size={isCompact ? 32 : 44} strokeWidth={1.6} />
-						</button>
+					{/* Decorative: there is no video to play for this grade, so this
+					    is not a button (a focusable control that does nothing). */}
+					<div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+						<span className="grid place-items-center rounded-full bg-[var(--color-on-dark-15)] p-3 text-[var(--color-on-dark)]">
+							<PlayCircle className={layout === "responsive" ? "size-8 md:size-11" : isCompact ? "size-8" : "size-11"} strokeWidth={1.6} />
+						</span>
 					</div>
 				</>
 			)}
 		</div>
+	);
+}
+
+/**
+ * Click-to-load YouTube facade. The real player (~500 KB of JS + an extra
+ * origin) only mounts once the visitor asks for it; until then we paint the
+ * static `hqdefault` thumbnail and a play button.
+ */
+function YouTubeFacade({ videoId, embedUrl, title }: { videoId: string; embedUrl: string; title: string }) {
+	const [isActive, setIsActive] = useState(false);
+
+	if (isActive) {
+		const src = `${embedUrl}${embedUrl.includes("?") ? "&" : "?"}autoplay=1`;
+		return (
+			<iframe
+				src={src}
+				title={title}
+				referrerPolicy="strict-origin-when-cross-origin"
+				allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+				allowFullScreen
+				className="absolute inset-0 size-full"
+			/>
+		);
+	}
+
+	return (
+		<button
+			type="button"
+			onClick={() => setIsActive(true)}
+			aria-label={`Play ${title}`}
+			className="group absolute inset-0 size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-on-dark)]"
+		>
+			{/* eslint-disable-next-line @next/next/no-img-element -- tiny third-party thumbnail, no optimizer (images.unoptimized) */}
+			<img
+				src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				width={480}
+				height={360}
+				className="absolute inset-0 size-full object-cover"
+			/>
+			<span aria-hidden className="absolute inset-0 bg-[var(--color-ink-900)]/25 transition-colors group-hover:bg-[var(--color-ink-900)]/10" />
+			<span
+				aria-hidden
+				className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[var(--color-ink-900)]/75 text-[var(--color-on-dark)] transition-transform group-hover:scale-105"
+			>
+				<PlayCircle size={36} strokeWidth={1.6} />
+			</span>
+		</button>
 	);
 }
 

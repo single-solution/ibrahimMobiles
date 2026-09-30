@@ -15,6 +15,8 @@ import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 
 export const metadata: Metadata = {
 	title: "Your account",
+	// Private / per-session page — keep out of search results.
+	robots: { index: false, follow: false },
 	description: "View orders, manage addresses and pick up where you left off.",
 };
 

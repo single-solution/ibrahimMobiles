@@ -13,7 +13,12 @@
  * Output is shuffled and truncated to `targetCount`. There's no special
  * tagging — every label is just a search term the customer can land on
  * via `/?q=<label>`.
+ *
+ * The expensive part (an aggregate over every order + two `$sample`s) is
+ * computed once per hour into a cached pool; each request only shuffles it.
  */
+
+import { unstable_cache } from "next/cache";
 
 import { Category as CategoryModel, Order as OrderModel, Product as ProductModel, connectDB } from "@store/db";
 
@@ -39,13 +44,10 @@ interface OrderSalesAgg {
 	count: number;
 }
 
-/**
- * Returns up to `targetCount` shuffled hint labels suitable for the
- * search empty-state chip row. Resilient to early-store conditions — an
- * empty product or order catalogue just yields a shorter list (possibly
- * empty) rather than throwing.
- */
-export async function getSearchHints(targetCount = DEFAULT_HINT_COUNT): Promise<string[]> {
+/** Seconds the hint pool is cached (tags mirror `CACHE_TAGS` in `cached.ts`). */
+const HINT_POOL_TTL_SECONDS = process.env.NODE_ENV === "production" ? 3600 : 1;
+
+async function loadSearchHintPool(): Promise<string[]> {
 	await connectDB();
 
 	const topAgg = await OrderModel.aggregate<OrderSalesAgg>([
@@ -85,7 +87,22 @@ export async function getSearchHints(targetCount = DEFAULT_HINT_COUNT): Promise<
 		.filter((name) => name.length > 0);
 
 	// Dedupe — a category name could collide with a product name in some shops.
-	const unique = Array.from(new Set(pool));
+	return Array.from(new Set(pool));
+}
+
+const loadSearchHintPoolCached = unstable_cache(loadSearchHintPool, ["storefront-search-hint-pool-v1"], {
+	revalidate: HINT_POOL_TTL_SECONDS,
+	tags: ["storefront", "catalog"],
+});
+
+/**
+ * Returns up to `targetCount` shuffled hint labels suitable for the
+ * search empty-state chip row. Resilient to early-store conditions — an
+ * empty product or order catalogue just yields a shorter list (possibly
+ * empty) rather than throwing.
+ */
+export async function getSearchHints(targetCount = DEFAULT_HINT_COUNT): Promise<string[]> {
+	const unique = (await loadSearchHintPoolCached()).slice();
 
 	// Fisher–Yates shuffle so the mix is uniform across the three kinds.
 	for (let index = unique.length - 1; index > 0; index--) {

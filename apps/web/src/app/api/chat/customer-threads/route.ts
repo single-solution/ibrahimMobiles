@@ -12,6 +12,7 @@ import { Types } from "mongoose";
 import { Customer, Inquiry as InquiryModel, connectDB, isMongoDuplicateKeyError } from "@store/db";
 import { badRequest, created, logger, resolveChatWelcomeMessage, serverError } from "@store/shared";
 
+import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
 import { enforceSameOrigin } from "@/lib/api/sameOrigin";
 import { getChatSettings } from "@/lib/chat/chatSettings";
 import { getVerifiedCustomer } from "@/lib/server/customerSession";
@@ -37,6 +38,11 @@ export async function POST(request: Request) {
 	const actor = await getVerifiedCustomer();
 	if (!actor) {
 		return badRequest("Sign in to start a conversation.");
+	}
+
+	const limited = await enforcePublicRateLimit(request, { scope: "chat-customer-threads", identifier: actor.id, max: 10 });
+	if (limited) {
+		return limited;
 	}
 
 	let subjectProductId: string | undefined;

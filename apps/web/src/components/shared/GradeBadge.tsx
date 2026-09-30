@@ -1,7 +1,7 @@
 "use client";
 
 import { useGrade } from "@/lib/core/storefrontReferenceContext";
-import { ColoredPill, type ColoredPillTone } from "@/components/shared/ColoredPill";
+import { ColoredPill, type ColoredPillTone } from "@store/ui";
 
 interface GradeBadgeProps {
 	/** Owning category slug — `Variant.gradeSlug` is unique only within this scope. */

@@ -20,14 +20,30 @@ import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } f
  * the same handler, outside any transition, so it commits as an urgent
  * update and paints before the transition starts.
  */
-let pendingCount = 0;
-const listeners = new Set<() => void>();
+interface ProgressStore {
+	pendingCount: number;
+	listeners: Set<() => void>;
+}
+
+/**
+ * On `globalThis` (registered symbol): Turbopack may inline this module into
+ * several chunks, and per-chunk counters would desync the progress bar from
+ * the skeleton overlays.
+ */
+const STORE_KEY = Symbol.for("storefront.navigationProgress.v1");
+
+function getStore(): ProgressStore {
+	const holder = globalThis as typeof globalThis & { [STORE_KEY]?: ProgressStore };
+	holder[STORE_KEY] ??= { pendingCount: 0, listeners: new Set() };
+	return holder[STORE_KEY];
+}
 
 function notify() {
-	for (const listener of listeners) listener();
+	for (const listener of getStore().listeners) listener();
 }
 
 function subscribe(listener: () => void): () => void {
+	const { listeners } = getStore();
 	listeners.add(listener);
 	return () => {
 		listeners.delete(listener);
@@ -35,7 +51,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function getSnapshot(): number {
-	return pendingCount;
+	return getStore().pendingCount;
 }
 
 function getServerSnapshot(): number {
@@ -43,12 +59,13 @@ function getServerSnapshot(): number {
 }
 
 function beginPing(): void {
-	pendingCount += 1;
+	getStore().pendingCount += 1;
 	notify();
 }
 
 function endPing(): void {
-	pendingCount = Math.max(0, pendingCount - 1);
+	const store = getStore();
+	store.pendingCount = Math.max(0, store.pendingCount - 1);
 	notify();
 }
 

@@ -2,8 +2,12 @@
  * GET /api/feeds/merchant?format=xml|csv
  *
  * One row per in-stock variant for Google Merchant Center and Meta catalog import.
- * Optional `MERCHANT_FEED_TOKEN` env — when set, pass `?token=` or `Authorization: Bearer`.
+ * Optional `MERCHANT_FEED_TOKEN` env — when set, pass `Authorization: Bearer`
+ * (preferred) or `?token=` (kept for Google Merchant scheduled fetches, which
+ * can't send headers).
  */
+
+import { createHash, timingSafeEqual } from "node:crypto";
 
 import { logger, serializeMerchantFeedCsv, serializeMerchantFeedXml } from "@store/shared";
 
@@ -15,6 +19,19 @@ export const dynamic = "force-dynamic";
 
 const FEED_REQUESTS_PER_MINUTE = 30;
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=600";
+/** Token-gated feeds must not be stored by the CDN: a response fetched with
+ *  an `Authorization` header would otherwise be served to anyone hitting the
+ *  same URL without it. */
+const PRIVATE_CACHE_CONTROL = "private, max-age=3600";
+
+/** Constant-time string compare via fixed-length digests (no length leak). */
+function tokensMatch(provided: string | undefined, expected: string): boolean {
+	if (!provided) {
+		return false;
+	}
+	const digest = (value: string) => createHash("sha256").update(value).digest();
+	return timingSafeEqual(digest(provided), digest(expected));
+}
 
 function enforceMerchantFeedToken(request: Request): Response | null {
 	const expected = process.env.MERCHANT_FEED_TOKEN?.trim();
@@ -27,7 +44,10 @@ function enforceMerchantFeedToken(request: Request): Response | null {
 	const authHeader = request.headers.get("authorization")?.trim() ?? "";
 	const bearerToken = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
 
-	if (queryToken === expected || bearerToken === expected) {
+	// Evaluate both so timing doesn't reveal which channel carried the token.
+	const queryMatches = tokensMatch(queryToken, expected);
+	const bearerMatches = tokensMatch(bearerToken, expected);
+	if (queryMatches || bearerMatches) {
 		return null;
 	}
 
@@ -40,7 +60,7 @@ export async function GET(request: Request) {
 		return unauthorized;
 	}
 
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-merchant-feed",
 		max: FEED_REQUESTS_PER_MINUTE,
 		windowMs: 60_000,
@@ -50,6 +70,7 @@ export async function GET(request: Request) {
 	}
 
 	const url = new URL(request.url);
+	const cacheControl = process.env.MERCHANT_FEED_TOKEN?.trim() ? PRIVATE_CACHE_CONTROL : CACHE_CONTROL;
 	const format = (url.searchParams.get("format") ?? "xml").toLowerCase();
 
 	try {
@@ -65,7 +86,7 @@ export async function GET(request: Request) {
 				status: 200,
 				headers: {
 					"Content-Type": "text/csv; charset=utf-8",
-					"Cache-Control": CACHE_CONTROL,
+					"Cache-Control": cacheControl,
 					"Content-Disposition": 'attachment; filename="merchant-feed.csv"',
 				},
 			});
@@ -79,7 +100,7 @@ export async function GET(request: Request) {
 			status: 200,
 			headers: {
 				"Content-Type": "application/xml; charset=utf-8",
-				"Cache-Control": CACHE_CONTROL,
+				"Cache-Control": cacheControl,
 			},
 		});
 	} catch (error) {

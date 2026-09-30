@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 		return csrf;
 	}
 
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "chat-start-anonymous",
 		max: MAX_ANON_STARTS_PER_WINDOW,
 	});

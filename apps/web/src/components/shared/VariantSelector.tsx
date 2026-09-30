@@ -17,7 +17,7 @@ import {
 
 import { toAttributeLabelSource } from "@/lib/catalog/attributeLabels";
 
-import { Button } from "@store/ui";
+import { Button, useStoreSettings } from "@store/ui";
 import { QuantityStepper } from "@store/ui";
 import { useToast } from "@/components/ui/Toast";
 import { useVariantSelection } from "@/components/shared/VariantContext";
@@ -29,7 +29,6 @@ import { attributeValuesOnVariant, findVariantBySelection, getRequiredAttributeS
 import { CART_MAX_LINES } from "@/lib/cart/store";
 import { useCart } from "@/lib/cart/useCart";
 import type { CartItem } from "@/lib/cart/types";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { useProductAttributeScope } from "@/lib/catalog/productAttributeScope";
 import { useGradesForCategory, useCategories } from "@/lib/core/storefrontReferenceContext";
 
@@ -54,9 +53,7 @@ function cartLineMatchesSelection(line: CartItem, selection: Record<string, stri
 }
 
 function quantityInCartForSelection(items: CartItem[], productId: string, selection: Record<string, string>): number {
-	return items
-		.filter((line) => line.productId === productId && cartLineMatchesSelection(line, selection))
-		.reduce((sum, line) => sum + line.quantity, 0);
+	return items.filter((line) => line.productId === productId && cartLineMatchesSelection(line, selection)).reduce((sum, line) => sum + line.quantity, 0);
 }
 
 interface VariantSelectorProps {
@@ -82,10 +79,7 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
 	const { config: productAttributeConfig, attributes: categoryAttributes } = useProductAttributeScope(product);
 	const grades = useGradesForCategory(product.categorySlug);
 	const categories = useCategories();
-	const categoryLabelsBySlug = useMemo(
-		() => Object.fromEntries(categories.map((category) => [category.slug, category.label])),
-		[categories],
-	);
+	const categoryLabelsBySlug = useMemo(() => Object.fromEntries(categories.map((category) => [category.slug, category.label])), [categories]);
 	const attributeSlugs = useMemo(() => categoryAttributes.map((row) => row.slug), [categoryAttributes]);
 	const requiredAttributeSlugs = useMemo(() => getRequiredAttributeSlugsForProduct(product, attributeSlugs), [product, attributeSlugs]);
 	const requiredAttributeLabels = useMemo(

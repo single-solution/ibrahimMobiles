@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
-
 import { type AttributeChipGroup, type AttributeChipModel, type ChipRowLayout } from "./productCardChipModel";
+import { scheduleStateUpdate } from "@store/shared";
 
 interface AttributeGroupSegment {
 	attributeSlug: string;

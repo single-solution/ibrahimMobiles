@@ -2,8 +2,8 @@
  * OTP service.
  *
  * Rules:
- * - 1 attempt per minute cooldown (`OTP_RESEND_THROTTLE_MS` = 60s).
- * - Maximum 5 attempts total within a 1-hour rolling window (`MAX_OTP_ISSUES_PER_HOUR` = 5).
+ * - 1 code sent per minute per phone (`OTP_RESEND_THROTTLE_MS` = 60s).
+ * - Maximum 5 codes sent per phone within a 1-hour rolling window (`MAX_OTP_ISSUES_PER_HOUR` = 5).
  * - Resets after an hour.
  * - 5 maximum wrong verification tries before invalidation.
  *
@@ -13,7 +13,7 @@
  */
 
 import { OtpCode, connectDB, getStoreSettings } from "@store/db";
-import { hashOtpCode, logger, OTP_CODE_LENGTH, PHONE_TAIL_LENGTH, phoneFingerprint, verifyOtpCode } from "@store/shared";
+import { checkRateLimit, hashOtpCode, isPakistanMobileNumber, logger, maskPhone, OTP_CODE_LENGTH, PHONE_TAIL_LENGTH, phoneFingerprint, verifyOtpCode } from "@store/shared";
 
 import { getOtpProvider } from "@/lib/otp/provider";
 
@@ -32,6 +32,20 @@ const OTP_MAX_VERIFY_ATTEMPTS = 5;
 const DECIMAL_RADIX = 10;
 /** Defensive cap so a hostile caller can't blow the column with a 1MB phone. */
 const PHONE_RAW_MAX_CHARS = 64;
+
+/**
+ * Store-wide ceiling on OTP deliveries per hour, across every phone and IP.
+ * Caps the damage of SMS/WhatsApp pumping against the gateway balance even
+ * when an attacker rotates IPs and numbers. Override with
+ * `OTP_GLOBAL_HOURLY_CAP` for launch spikes.
+ */
+const DEFAULT_OTP_GLOBAL_HOURLY_CAP = 300;
+const OTP_GLOBAL_RATE_LIMIT_SCOPE = "otp:send-global";
+
+function otpGlobalHourlyCap(): number {
+	const configured = Number.parseInt(process.env.OTP_GLOBAL_HOURLY_CAP ?? "", DECIMAL_RADIX);
+	return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_OTP_GLOBAL_HOURLY_CAP;
+}
 
 interface IssueResult {
 	ok: true;
@@ -64,7 +78,13 @@ interface IssueErrorDelivery {
 	error: "delivery-failed";
 }
 
-type IssueResponse = IssueResult | IssueErrorTooSoon | IssueErrorHourlyLimit | IssueErrorBadInput | IssueErrorDelivery;
+interface IssueErrorGlobalLimit {
+	ok: false;
+	error: "global-limit-reached";
+	retryAfterMs: number;
+}
+
+type IssueResponse = IssueResult | IssueErrorTooSoon | IssueErrorHourlyLimit | IssueErrorBadInput | IssueErrorDelivery | IssueErrorGlobalLimit;
 
 /** Generate `OTP_CODE_LENGTH` decimal digits using crypto-strong PRNG. */
 function generateOtp(): string {
@@ -79,7 +99,7 @@ function generateOtp(): string {
 
 export async function issueCode(input: { phoneRaw: string; purpose: "customer-signin" }): Promise<IssueResponse> {
 	const fingerprint = phoneFingerprint(input.phoneRaw);
-	if (!fingerprint) {
+	if (!fingerprint || !isPakistanMobileNumber(input.phoneRaw)) {
 		return { ok: false, error: "invalid-phone" };
 	}
 
@@ -98,7 +118,7 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 		.lean<Array<{ createdAt: Date }>>();
 
 	if (hourCodes.length >= MAX_OTP_ISSUES_PER_HOUR) {
-		const oldestInWindow = hourCodes[0]?.createdAt.getTime() ?? (now - OTP_HOUR_WINDOW_MS);
+		const oldestInWindow = hourCodes[0]?.createdAt.getTime() ?? now - OTP_HOUR_WINDOW_MS;
 		const retryAfterMs = Math.max(1_000, OTP_HOUR_WINDOW_MS - (now - oldestInWindow));
 		return {
 			ok: false,
@@ -115,6 +135,19 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 			error: "too-soon",
 			retryAfterMs: OTP_RESEND_THROTTLE_MS - (now - latest.createdAt.getTime()),
 		};
+	}
+
+	// 3. Store-wide hourly cap — only counted once the per-phone checks pass,
+	// i.e. right before we'd actually spend gateway credit.
+	const globalLimit = await checkRateLimit({
+		scope: OTP_GLOBAL_RATE_LIMIT_SCOPE,
+		key: "all",
+		max: otpGlobalHourlyCap(),
+		windowMs: OTP_HOUR_WINDOW_MS,
+	});
+	if (!globalLimit.isAllowed) {
+		logger.error({ retryAfterMs: globalLimit.retryAfterMs }, "Global OTP hourly cap reached");
+		return { ok: false, error: "global-limit-reached", retryAfterMs: globalLimit.retryAfterMs };
 	}
 
 	const code = generateOtp();
@@ -140,7 +173,7 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 			brand: siteName || "Ibrahim Mobiles",
 		});
 	} catch (error) {
-		logger.error({ error, phoneFingerprint: fingerprint }, "OTP delivery failed");
+		logger.error({ error, phoneMasked: maskPhone(fingerprint) }, "OTP delivery failed");
 		await OtpCode.deleteOne({ _id: otpDoc._id });
 		return { ok: false, error: "delivery-failed" };
 	}
@@ -153,15 +186,9 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 	};
 }
 
-type VerifyResult =
-	| { ok: true; phoneFingerprint: string; phoneRaw: string }
-	| { ok: false; error: "invalid-phone" | "expired" | "exhausted" | "wrong-code" };
+type VerifyResult = { ok: true; phoneFingerprint: string; phoneRaw: string } | { ok: false; error: "invalid-phone" | "expired" | "exhausted" | "wrong-code" };
 
-export async function verifyCode(input: {
-	phoneRaw: string;
-	code: string;
-	purpose: "customer-signin";
-}): Promise<VerifyResult> {
+export async function verifyCode(input: { phoneRaw: string; code: string; purpose: "customer-signin" }): Promise<VerifyResult> {
 	const fingerprint = phoneFingerprint(input.phoneRaw);
 	if (!fingerprint) {
 		return { ok: false, error: "invalid-phone" };
@@ -179,7 +206,8 @@ export async function verifyCode(input: {
 		consumedAt: { $exists: false },
 	})
 		.sort({ createdAt: -1 })
-		.select("+codeHash");
+		.select("_id expiresAt attempts")
+		.lean<{ _id: unknown; expiresAt: Date; attempts: number }>();
 
 	if (!candidate) {
 		return { ok: false, error: "wrong-code" };
@@ -189,27 +217,42 @@ export async function verifyCode(input: {
 		return { ok: false, error: "expired" };
 	}
 
-	if (candidate.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+	// Reserve an attempt atomically BEFORE comparing the hash. The
+	// `attempts < max` guard means parallel guesses can never exceed the
+	// budget — each one has to win its own increment first.
+	const reserved = await OtpCode.findOneAndUpdate(
+		{
+			_id: candidate._id,
+			consumedAt: { $exists: false },
+			attempts: { $lt: OTP_MAX_VERIFY_ATTEMPTS },
+			expiresAt: { $gt: new Date() },
+		},
+		{ $inc: { attempts: 1 } },
+		{ new: true },
+	)
+		.select("+codeHash")
+		.lean<{ _id: unknown; codeHash: string; attempts: number; phoneRaw: string }>();
+
+	if (!reserved) {
 		return { ok: false, error: "exhausted" };
 	}
 
-	const matches = await verifyOtpCode(trimmed, candidate.codeHash);
+	const matches = await verifyOtpCode(trimmed, reserved.codeHash);
 
 	if (!matches) {
-		candidate.attempts += 1;
-		if (candidate.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
-			candidate.consumedAt = new Date();
-			logger.warn({ phoneFingerprint: fingerprint }, "OTP exhausted after 5 wrong attempts");
+		if (reserved.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+			await OtpCode.updateOne({ _id: reserved._id, consumedAt: { $exists: false } }, { $set: { consumedAt: new Date() } });
+			logger.warn({ phoneMasked: maskPhone(fingerprint) }, "OTP exhausted after 5 wrong attempts");
+			return { ok: false, error: "exhausted" };
 		}
-		await candidate.save();
-		return {
-			ok: false,
-			error: candidate.consumedAt ? "exhausted" : "wrong-code",
-		};
+		return { ok: false, error: "wrong-code" };
 	}
 
-	candidate.consumedAt = new Date();
-	await candidate.save();
+	// Atomic consume — only one of several parallel correct submissions wins.
+	const consumed = await OtpCode.updateOne({ _id: reserved._id, consumedAt: { $exists: false } }, { $set: { consumedAt: new Date() } });
+	if (consumed.modifiedCount !== 1) {
+		return { ok: false, error: "wrong-code" };
+	}
 
-	return { ok: true, phoneFingerprint: fingerprint, phoneRaw: candidate.phoneRaw };
+	return { ok: true, phoneFingerprint: fingerprint, phoneRaw: reserved.phoneRaw };
 }

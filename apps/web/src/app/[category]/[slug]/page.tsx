@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { cache, Suspense } from "react";
+import { Suspense } from "react";
 import { ChevronRight } from "lucide-react";
 
 import type { Product } from "@store/shared";
@@ -20,7 +20,15 @@ import { VariantSelector } from "@/components/shared/VariantSelector";
 import { hasPdpConfigurationInSearch, resolveExactVariantFromSearch } from "@/lib/catalog/pdpSelection";
 import { getDefaultVariant } from "@/lib/productSummary";
 import { productAbsoluteUrl, productHref, categoryHref } from "@/lib/catalog/productPaths";
-import { getAttributesCached, getBrandBySlugCached, getCategoryBySlugCached, getGradesCached, getProductBySlugCached, getProductsPageCached } from "@/lib/core/cached";
+import {
+	getAttributesCached,
+	getBrandBySlugCached,
+	getCategoryBySlugCached,
+	getGradesCached,
+	getProductBySlugCached,
+	getProductsPageCached,
+	getStoreSettingsCached,
+} from "@/lib/core/cached";
 import { getProductLiveCommerce, mergeProductWithLiveCommerce } from "@/lib/core/liveCommerce";
 import { composeProductPageSeo } from "@/lib/seo/composeSeoMeta";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
@@ -33,10 +41,11 @@ import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 
 /**
  * Partial dynamism: the static shell (gallery, breadcrumbs, name,
- * description, grade copy, related rail) is ISR-cached with admin-tag
- * busting; live per-variant pricing + stock streams in through a
- * `<Suspense>` boundary via `getProductLiveCommerce`, so the
- * shell never blocks on the freshness-critical commerce query.
+ * description, grade copy, related rail, JSON-LD) is ISR-cached with
+ * admin-tag busting; live per-variant pricing + stock streams in through
+ * the `<LiveVariantSelector>` Suspense boundary via
+ * `getProductLiveCommerce`, so the shell never blocks on the
+ * freshness-critical commerce query.
  *
  * Result: `<Link>` prefetch can warm the page chrome, the click renders
  * the shell instantly, and the variant card streams in within the same
@@ -70,11 +79,7 @@ function gradeLabelsForCategory(grades: GradeDescriptor[], categorySlug: string)
 	return labels;
 }
 
-function seoFactsContext(
-	product: Product,
-	allAttributes: Awaited<ReturnType<typeof getAttributesCached>>,
-	gradeLabels: Record<string, string>,
-) {
+function seoFactsContext(product: Product, allAttributes: Awaited<ReturnType<typeof getAttributesCached>>, gradeLabels: Record<string, string>) {
 	const categoryAttributes = allAttributes.filter((row) => row.categorySlug === product.categorySlug);
 	return {
 		gradeLabels,
@@ -146,13 +151,20 @@ export async function generateMetadata({ params, searchParams }: ProductDetailPa
 export default async function ProductDetailPage({ params, searchParams }: ProductDetailPageProps) {
 	const [{ category, slug }, search] = await Promise.all([params, searchParams]);
 
-	const [categoryMeta, product, allAttributes, liveVariants, allGrades, seoSettings] = await Promise.all([
+	// Live per-variant commerce (`getProductLiveCommerce`) is deliberately NOT
+	// awaited here — it is uncached, so awaiting it at the top level would
+	// block TTFB for the whole page. It streams in inside
+	// `<LiveVariantSelector>` behind a Suspense boundary instead; everything
+	// else on the page renders from the ISR-cached product shell. Kick the
+	// query off now (React `cache()` dedupes) so it overlaps the shell reads.
+	getProductLiveCommerce(slug).catch(() => undefined);
+	const [categoryMeta, product, allAttributes, allGrades, seoSettings, storeSettings] = await Promise.all([
 		getCategoryBySlugCached(category),
 		getProductBySlugCached(slug),
 		getAttributesCached(),
-		getProductLiveCommerce(slug),
 		getGradesCached(),
 		getSeoSettings(),
+		getStoreSettingsCached(),
 	]);
 
 	if (!categoryMeta) {
@@ -163,7 +175,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 		notFound();
 	}
 
-	const storefrontProduct = mergeProductWithLiveCommerce(product, liveVariants);
+	const storefrontProduct = product;
 
 	const attributeSlugs = attributeSlugsForProduct(storefrontProduct, allAttributes);
 	const exactFromUrl = resolveExactVariantFromSearch(storefrontProduct, search, attributeSlugs);
@@ -179,12 +191,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 	const gradeLabels = gradeLabelsForCategory(allGrades, storefrontProduct.categorySlug);
 	const factsContext = seoFactsContext(storefrontProduct, allAttributes, gradeLabels);
 	const categoryGrades = allGrades.filter((grade) => grade.categorySlug === storefrontProduct.categorySlug);
-	const productFacts = buildProductSeoFacts(
-		storefrontProduct,
-		seoSettings.seoStoreName.trim() || seoSettings.siteName,
-		factsContext,
-		categoryMeta.label,
-	);
+	const productFacts = buildProductSeoFacts(storefrontProduct, seoSettings.seoStoreName.trim() || seoSettings.siteName, factsContext, categoryMeta.label);
 
 	const productLd = productJsonLd({
 		product: storefrontProduct,
@@ -194,6 +201,12 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 		gradeLabels,
 		attributes: factsContext.attributes,
 		facts: productFacts,
+		merchant: {
+			courierFlatFeeRupees: storeSettings.courierFlatFeeRupees,
+			freeDeliveryThresholdRupees: storeSettings.freeDeliveryThresholdRupees,
+			moneybackDays: storeSettings.moneybackDays,
+			deliveryNote: storeSettings.globalDeliveryNote,
+		},
 	});
 	const faqLd =
 		storefrontProduct.seo?.faqs && storefrontProduct.seo.faqs.length > 0
@@ -229,71 +242,47 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptContent(productLd) }} />
 			{faqLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptContent(faqLd) }} /> : null}
 			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptContent(breadcrumbLd) }} />
-			{/* Mobile */}
-			<div className="pdp-shell reveal-stagger pb-[calc(80px+env(safe-area-inset-bottom,0px))] pt-2 md:hidden">
-				<div className={`reveal space-y-3 ${STOREFRONT_SHELL_CLASS}`}>
-					<Breadcrumbs categorySlug={categoryMeta.slug} categoryLabel={categoryMeta.label} brandName={brandName} brandFilterHref={brandFilterHref} modelName={storefrontProduct.name} />
-					<div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)]">
-						<VariantAwareGallery product={storefrontProduct} brandName={brandName} layout="mobile" />
-						<PdpOfferBadgeOverlay product={storefrontProduct} />
-					</div>
-				</div>
+			{/* One responsive tree: mobile stacks gallery → selector → grade →
+			    related; from `md` the gallery and selector sit side by side.
+			    Above-the-fold blocks (breadcrumbs, gallery, selector) never use
+			    `.reveal` so the LCP image paints straight from SSR HTML. */}
+			<div className={`pdp-shell pb-[calc(80px+env(safe-area-inset-bottom,0px))] pt-2 md:pb-12 md:pt-8 ${STOREFRONT_SHELL_CLASS}`}>
+				<Breadcrumbs
+					categorySlug={categoryMeta.slug}
+					categoryLabel={categoryMeta.label}
+					brandName={brandName}
+					brandFilterHref={brandFilterHref}
+					modelName={storefrontProduct.name}
+				/>
 
-				<div className={`pdp-content ${STOREFRONT_SHELL_CLASS} space-y-5 pt-4`}>
-					<div className="reveal">
-						<Suspense fallback={<VariantSelectorSkeleton layout="mobile" product={storefrontProduct} brandName={brandName} />}>
-							<VariantSelector product={storefrontProduct} brandName={brandName} />
-						</Suspense>
-					</div>
-
-					<div className="reveal">
-						<GradeShowcase product={storefrontProduct} variant="mobile" />
-					</div>
-
-					<section className="reveal pdp-related-panel cv-auto">
-						<div className="app-section-eyebrow mb-3">
-							<span className="text-[var(--color-accent-800)]">More from {brandName}</span>
-							<Link href={brandFilterHref}>See all</Link>
-						</div>
-						<Suspense fallback={<MobileRelatedRailSkeleton />}>
-							<MobileRelatedRail product={storefrontProduct} brandName={brandName} />
-						</Suspense>
-					</section>
-				</div>
-			</div>
-
-			{/* Desktop */}
-			<div className={`pdp-shell reveal-stagger hidden pb-12 pt-8 md:block ${STOREFRONT_SHELL_CLASS}`}>
-				<div className="reveal">
-					<Breadcrumbs categorySlug={categoryMeta.slug} categoryLabel={categoryMeta.label} brandName={brandName} brandFilterHref={brandFilterHref} modelName={storefrontProduct.name} />
-				</div>
-
-				<div className="mt-6 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-10">
-					<div className="reveal relative min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-2 shadow-[var(--shadow-sm)]">
-						<VariantAwareGallery product={storefrontProduct} brandName={brandName} layout="desktop" />
+				<div className="mt-3 md:mt-6 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:items-start md:gap-10">
+					<div className="relative min-w-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)] md:rounded-[var(--radius-xl)] md:p-2">
+						<VariantAwareGallery product={storefrontProduct} brandName={brandName} layout="responsive" />
 						<PdpOfferBadgeOverlay product={storefrontProduct} />
 					</div>
 
-					<div className="reveal flex min-h-0 min-w-0 flex-col space-y-5">
-						<Suspense fallback={<VariantSelectorSkeleton layout="desktop" product={storefrontProduct} brandName={brandName} />}>
-							<VariantSelector product={storefrontProduct} brandName={brandName} />
+					<div className="mt-4 min-w-0 md:mt-0 md:flex md:min-h-0 md:flex-col md:space-y-5">
+						<Suspense fallback={<VariantSelectorSkeleton product={storefrontProduct} brandName={brandName} />}>
+							<LiveVariantSelector product={storefrontProduct} slug={slug} brandName={brandName} />
 						</Suspense>
 					</div>
 				</div>
 
-				<div className="reveal">
-					<GradeShowcase product={storefrontProduct} />
+				<div className="reveal mt-5 md:mt-0">
+					<GradeShowcase product={storefrontProduct} variant="responsive" />
 				</div>
 
-				<section className="reveal pdp-related-panel cv-auto mt-16">
-					<div className="flex items-end justify-between gap-3">
-						<h2 className="text-3xl font-semibold tracking-tight text-[var(--color-ink-900)]">More from {brandName}</h2>
-						<Link href={brandFilterHref} className="text-sm font-medium text-[var(--color-accent-700)] hover:underline">
-							See all {brandName} →
+				<section className="reveal pdp-related-panel cv-auto mt-5 md:mt-16">
+					<div className="mb-3 flex items-center justify-between gap-3 px-1 md:mb-0 md:items-end md:px-0">
+						<h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-accent-800)] md:text-3xl md:normal-case md:tracking-tight md:text-[var(--color-ink-900)]">
+							More from {brandName}
+						</h2>
+						<Link href={brandFilterHref} prefetch={false} className="text-[13px] text-[var(--color-accent-700)] hover:underline md:text-sm md:font-medium">
+							See all<span className="hidden md:inline"> {brandName} →</span>
 						</Link>
 					</div>
-					<Suspense fallback={<DesktopRelatedRailSkeleton />}>
-						<DesktopRelatedRail product={storefrontProduct} brandName={brandName} />
+					<Suspense fallback={<RelatedRailSkeleton />}>
+						<RelatedRail product={storefrontProduct} brandName={brandName} />
 					</Suspense>
 				</section>
 			</div>
@@ -304,7 +293,6 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 /* ─────────────────────── Variant selector skeleton ─────────────────────── */
 
 interface VariantSelectorSkeletonProps {
-	layout: "mobile" | "desktop";
 	product: Product;
 	brandName: string;
 }
@@ -314,69 +302,72 @@ interface VariantSelectorSkeletonProps {
  * already know the product name, brand, and which variants exist (from
  * the cached shell), so we paint everything except the parts that
  * depend on live commerce — price, stock count, "in stock" pill, and
- * the CTA. Those are the only blocks that shimmer.
+ * the CTA. Those are the only blocks that shimmer. The heading matches
+ * `VariantSelector`'s own `<h1>` so the swap does not shift layout.
  */
-function VariantSelectorSkeleton({ layout, product, brandName }: VariantSelectorSkeletonProps) {
+function VariantSelectorSkeleton({ product, brandName }: VariantSelectorSkeletonProps) {
 	const variantCount = Math.max(1, Math.min(product.variants.length, 6));
-	if (layout === "mobile") {
-		return (
-			<div className="space-y-3">
-				<div className="space-y-1.5">
-					<h1 className="font-headline text-[24px] font-semibold leading-tight tracking-tight text-[var(--color-ink-900)]">{`${brandName} ${product.name}`}</h1>
-				</div>
-				<Skeleton shape="text" className="h-8 w-36" />
-				<Skeleton shape="text" className="h-3 w-32" />
-				<div className="flex flex-wrap gap-1.5">
-					{Array.from({ length: variantCount }).map((_, index) => (
-						<Skeleton key={index} className="h-9 w-24" />
-					))}
-				</div>
-			</div>
-		);
-	}
 	return (
-		<div className="space-y-5">
+		<div className="space-y-3 md:space-y-5">
+			<header className="rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] px-3 py-2.5 shadow-[var(--shadow-sm)] md:px-4 md:py-3">
+				<h1 className="text-lg font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] sm:text-xl md:text-4xl md:leading-[1.08] md:tracking-[-0.02em]">{`${brandName} ${product.name}`}</h1>
+			</header>
 			<div className="space-y-1.5">
-				<h1 className="font-headline text-[34px] font-semibold leading-[1.05] tracking-tight text-[var(--color-ink-900)]">{`${brandName} ${product.name}`}</h1>
-			</div>
-			<div className="space-y-1.5">
-				<Skeleton shape="text" className="h-9 w-44" />
-				<Skeleton shape="text" className="h-3 w-40" />
+				<Skeleton shape="text" className="h-8 w-36 md:h-9 md:w-44" />
+				<Skeleton shape="text" className="h-3 w-32 md:w-40" />
 			</div>
 			<div className="flex flex-wrap gap-1.5">
 				{Array.from({ length: variantCount }).map((_, index) => (
-					<Skeleton key={index} className="h-10 w-28" />
+					<Skeleton key={index} className="h-9 w-24 md:h-10 md:w-28" />
 				))}
 			</div>
-			<Skeleton shape="pill" className="h-12 w-full" />
+			<Skeleton shape="pill" className="hidden h-12 w-full md:block" />
 		</div>
+	);
+}
+
+/**
+ * Streams the uncached live price / stock rows and hands the merged
+ * product to the selector. A nested `VariantProvider` keeps the selector's
+ * variant ids consistent with the live rows (admin may have recreated
+ * variants since the shell was cached); the outer provider drives the
+ * cached-shell consumers (grade showcase).
+ */
+async function LiveVariantSelector({ product, slug, brandName }: { product: Product; slug: string; brandName: string }) {
+	const liveVariants = await getProductLiveCommerce(slug);
+	const liveProduct = mergeProductWithLiveCommerce(product, liveVariants);
+	return (
+		<VariantProvider product={liveProduct}>
+			<VariantSelector product={liveProduct} brandName={brandName} />
+		</VariantProvider>
 	);
 }
 
 /* ─────────────────────── Related-products slots ─────────────────────── */
 
-// `cache()` collapses the mobile + desktop rails into one call per render;
 // `getProductsPageCached` shares results cross-request (30s) and dedupes in-flight.
-const loadRelatedProducts = cache(async (product: Product): Promise<Product[]> => {
+async function loadRelatedProducts(product: Product): Promise<Product[]> {
 	const { products: relatedRaw } = await getProductsPageCached({
 		categorySlug: product.categorySlug,
 		brandSlugs: [product.brandSlug],
 		limit: RELATED_PRODUCTS_POOL,
 	});
 	return relatedRaw.filter((candidate) => candidate.id !== product.id).slice(0, RELATED_PRODUCTS_DISPLAY_COUNT);
-});
+}
 
-async function MobileRelatedRail({ product, brandName }: { product: Product; brandName: string }) {
+const RELATED_GRID_CLASS = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:mt-6 md:grid-cols-4 md:gap-5";
+
+async function RelatedRail({ product, brandName }: { product: Product; brandName: string }) {
 	const related = await loadRelatedProducts(product);
 	if (related.length === 0) {
 		return (
-			<p className="rounded-[var(--radius-lg)] border border-dashed border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)]/40 px-4 py-8 text-center text-[13px] text-[var(--color-ink-500)]">
+			<p className="rounded-[var(--radius-lg)] border border-dashed border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)]/40 px-4 py-8 text-center text-[13px] text-[var(--color-ink-500)] md:mt-6 md:px-6 md:py-10 md:text-[14px]">
 				No more products from {brandName} right now.
 			</p>
 		);
 	}
 	return (
-		<div className="reveal-scroll-list grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
+		<div className={`reveal-scroll-list ${RELATED_GRID_CLASS}`}>
 			{related.map((relatedProduct) => (
 				<div key={relatedProduct.id} className="reveal reveal-scroll reveal-rise h-full">
 					<ProductCard product={relatedProduct} />
@@ -386,39 +377,9 @@ async function MobileRelatedRail({ product, brandName }: { product: Product; bra
 	);
 }
 
-async function DesktopRelatedRail({ product, brandName }: { product: Product; brandName: string }) {
-	const related = await loadRelatedProducts(product);
-	if (related.length === 0) {
-		return (
-			<p className="mt-6 rounded-[var(--radius-lg)] border border-dashed border-[var(--color-ink-200)] bg-[var(--color-canvas-deep)]/40 px-6 py-10 text-center text-[14px] text-[var(--color-ink-500)]">
-				No more products from {brandName} right now.
-			</p>
-		);
-	}
+function RelatedRailSkeleton() {
 	return (
-		<div className="reveal-scroll-list mt-6 grid grid-cols-4 gap-5">
-			{related.map((relatedProduct) => (
-				<div key={relatedProduct.id} className="reveal reveal-scroll reveal-rise h-full">
-					<ProductCard product={relatedProduct} />
-				</div>
-			))}
-		</div>
-	);
-}
-
-function MobileRelatedRailSkeleton() {
-	return (
-		<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
-			{Array.from({ length: RELATED_PRODUCTS_DISPLAY_COUNT }).map((_, index) => (
-				<ProductCardSkeleton key={index} />
-			))}
-		</div>
-	);
-}
-
-function DesktopRelatedRailSkeleton() {
-	return (
-		<div className="mt-6 grid grid-cols-4 gap-5">
+		<div className={RELATED_GRID_CLASS}>
 			{Array.from({ length: RELATED_PRODUCTS_DISPLAY_COUNT }).map((_, index) => (
 				<ProductCardSkeleton key={index} />
 			))}

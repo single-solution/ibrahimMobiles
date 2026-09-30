@@ -7,6 +7,8 @@ import { signOut } from "next-auth/react";
 import { setSignedIn } from "@/lib/auth/useIsSignedIn";
 import { clearCart } from "@/lib/cart/store";
 
+const SIGN_OUT_URL = () => new URL("/account/sign-out?to=/", window.location.origin).href;
+
 export function SignOutButton() {
 	const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -20,10 +22,12 @@ export function SignOutButton() {
 			// 2. Perform NextAuth client-side sign out
 			await signOut({ redirect: false });
 
-			// 3. Clear server cookies and redirect to home
-			window.location.href = "/account/sign-out?to=/";
+			// 3. Clear server cookies and redirect to home. A full document load (not
+			// router.push) is intentional: it hits the sign-out route handler and
+			// drops every client-side cache from the signed-in session.
+			window.location.assign(SIGN_OUT_URL());
 		} catch {
-			window.location.href = "/account/sign-out?to=/";
+			window.location.assign(SIGN_OUT_URL());
 		}
 	};
 

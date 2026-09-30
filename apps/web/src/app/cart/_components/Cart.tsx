@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ShoppingBag, Trash2 } from "lucide-react";
-import { QuantityStepper } from "@store/ui";
+import { QuantityStepper, useIsHydrated } from "@store/ui";
 import { CheckoutOfferNotices } from "@/components/shared/CheckoutOfferNotices";
 import { CartLinePrice } from "@/components/shared/CartLinePrice";
 import { CartPageSkeletonBody } from "@/components/shared/CartPageSkeleton";
@@ -29,15 +29,10 @@ export function Cart() {
 		const checkoutDiscountTotal = pricing.cartDiscounts.reduce((sum, discount) => sum + discount.discountAmount, 0);
 		return Math.max(0, pricing.totalDiscount - checkoutDiscountTotal);
 	}, [pricing.cartDiscounts, pricing.totalDiscount]);
-	const [isHydrated, setIsHydrated] = useState(false);
-
-	// The cart store hydrates from localStorage only after mount, so the SSR /
-	// first-paint snapshot is always empty. Without this gate a populated cart
-	// flashes the "empty" state for one frame before the items appear.
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration detection
-		setIsHydrated(true);
-	}, []);
+	// The SSR / hydration snapshot of the localStorage-backed cart is always
+	// empty. Without this gate a populated cart flashes the "empty" state for
+	// one frame before the items appear.
+	const isHydrated = useIsHydrated();
 
 	if (!isHydrated) {
 		return <CartPageSkeletonBody />;
@@ -94,41 +89,41 @@ export function Cart() {
 
 					<aside className="reveal mt-3 shrink-0 border-t border-[var(--color-ink-100)] bg-[var(--color-surface)] pt-3 md:mt-0 md:space-y-3 md:border-t-0 md:bg-transparent md:pt-0">
 						<div className="rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4 md:p-5">
-						<p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]">Order summary</p>
-						<div className="mt-3 flex items-baseline justify-between">
-							<span className="text-[13px] text-[var(--color-ink-600)]">Subtotal</span>
-							<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(cart.subtotalRupees)}</span>
-						</div>
-						{catalogDiscountTotal > 0 && (
-							<div className="mt-2 flex items-baseline justify-between">
-								<span className="text-[13px] text-[var(--color-accent-700)]">Product deals</span>
-								<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-accent-700)]">-{formatPrice(catalogDiscountTotal)}</span>
+							<p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-ink-500)]">Order summary</p>
+							<div className="mt-3 flex items-baseline justify-between">
+								<span className="text-[13px] text-[var(--color-ink-600)]">Subtotal</span>
+								<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(cart.subtotalRupees)}</span>
 							</div>
-						)}
-						{pricing.cartDiscounts.length > 0 && (
-							<div className="mt-2 space-y-1">
-								{pricing.cartDiscounts.map((discount) => (
-									<div key={discount.offerId} className="flex items-baseline justify-between">
-										<span className="text-[13px] text-[var(--color-accent-700)]">{discount.offerTitle}</span>
-										<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-accent-700)]">-{formatPrice(discount.discountAmount)}</span>
-									</div>
-								))}
+							{catalogDiscountTotal > 0 && (
+								<div className="mt-2 flex items-baseline justify-between">
+									<span className="text-[13px] text-[var(--color-accent-700)]">Product deals</span>
+									<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-accent-700)]">-{formatPrice(catalogDiscountTotal)}</span>
+								</div>
+							)}
+							{pricing.cartDiscounts.length > 0 && (
+								<div className="mt-2 space-y-1">
+									{pricing.cartDiscounts.map((discount) => (
+										<div key={discount.offerId} className="flex items-baseline justify-between">
+											<span className="text-[13px] text-[var(--color-accent-700)]">{discount.offerTitle}</span>
+											<span className="text-[15px] font-semibold tabular-nums tracking-tight text-[var(--color-accent-700)]">-{formatPrice(discount.discountAmount)}</span>
+										</div>
+									))}
+								</div>
+							)}
+							<div className="mt-2 flex items-baseline justify-between border-t border-[var(--color-ink-100)] pt-2">
+								<span className="text-[14px] font-semibold text-[var(--color-ink-900)]">Total</span>
+								<span className="text-[16px] font-bold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(pricing.finalTotal)}</span>
 							</div>
-						)}
-						<div className="mt-2 flex items-baseline justify-between border-t border-[var(--color-ink-100)] pt-2">
-							<span className="text-[14px] font-semibold text-[var(--color-ink-900)]">Total</span>
-							<span className="text-[16px] font-bold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(pricing.finalTotal)}</span>
-						</div>
-						<p className="mt-2 max-w-prose text-[12px] text-[var(--color-ink-500)]">
-							Delivery, payment discount, and {pricing.isLoyaltyPointsAllowed ? "loyalty points" : "loyalty points (disabled for these offers)"} are applied at the next step.
-						</p>
-						<Link
-							href="/checkout"
-							className="cta-arrow mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-500)] text-[14px] font-semibold text-[var(--color-ink-900)] hover:bg-[var(--color-accent-600)]"
-						>
-							Proceed to checkout
-							<ArrowUpRight size={15} strokeWidth={2.4} />
-						</Link>
+							<p className="mt-2 max-w-prose text-[12px] text-[var(--color-ink-500)]">
+								Delivery, payment discount, and {pricing.isLoyaltyPointsAllowed ? "loyalty points" : "loyalty points (disabled for these offers)"} are applied at the next step.
+							</p>
+							<Link
+								href="/checkout"
+								className="cta-arrow mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-500)] text-[14px] font-semibold text-[var(--color-ink-900)] hover:bg-[var(--color-accent-600)]"
+							>
+								Proceed to checkout
+								<ArrowUpRight size={15} strokeWidth={2.4} />
+							</Link>
 						</div>
 					</aside>
 				</div>

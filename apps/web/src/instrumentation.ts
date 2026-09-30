@@ -13,6 +13,7 @@
  * Anything heavier (OpenTelemetry, etc.) should also live here so it never
  * blocks the request hot path.
  */
+import type { Instrumentation } from "next";
 
 export async function register(): Promise<void> {
 	// Edge runtime doesn't expose `process.env` the same way and doesn't need
@@ -28,15 +29,42 @@ export async function register(): Promise<void> {
 
 	// Kick off the Mongo connection in the background — don't await; we don't
 	// want a slow DB to block server boot. The first query that lands will
-	// hit the already-warm pool and skip the TLS handshake cost.
-	void db
-		.connectDB()
-		.then(async () => {
-			const { warmStorefrontReadCaches } = await import("@/lib/core/cached");
-			await warmStorefrontReadCaches();
-		})
-		.catch(() => {
-			// The connection helper logs its own errors; swallow here so an
-			// intermittent boot-time blip doesn't unhandled-reject the worker.
-		});
+	// hit the already-warm pool and skip the TLS handshake cost. No query
+	// warming: raw reads at boot can't fill `unstable_cache` and only burn CPU.
+	void db.connectDB().catch(() => {
+		// The connection helper logs its own errors; swallow here so an
+		// intermittent boot-time blip doesn't unhandled-reject the worker.
+	});
 }
+
+/**
+ * Error-monitoring hook: every uncaught server error (RSC render, route
+ * handler, server action, proxy) lands here once, as structured pino JSON
+ * that Vercel log drains / the runtime log search can filter on.
+ */
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
+	if (process.env.NEXT_RUNTIME !== "nodejs") {
+		return;
+	}
+	try {
+		const { logger, requestIdFrom } = await import("@store/shared");
+		const err = error instanceof Error ? error : new Error(String(error));
+		const digest = typeof (error as { digest?: unknown })?.digest === "string" ? (error as { digest: string }).digest : undefined;
+		logger.error(
+			{
+				requestId: requestIdFrom(request.headers),
+				path: request.path,
+				method: request.method,
+				digest,
+				routePath: context.routePath,
+				routeType: context.routeType,
+				renderSource: context.renderSource,
+				revalidateReason: context.revalidateReason,
+				error: { name: err.name, message: err.message, stack: err.stack },
+			},
+			"Unhandled request error",
+		);
+	} catch {
+		// Never let the error hook itself throw.
+	}
+};

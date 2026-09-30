@@ -6,8 +6,9 @@ import { SHOP_CATEGORY_GRID_CLASS, SHOP_CATEGORY_PAGE_CLASS, SHOP_CATEGORY_SKELE
 const SHOP_INTRO_DESKTOP_GRADIENT =
 	"linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 60%, var(--color-canvas)) 0%, var(--color-canvas) 60%, var(--color-canvas) 100%)";
 
-const SHOP_INTRO_MOBILE_GRADIENT =
-	"linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 55%, var(--color-canvas)) 0%, var(--color-canvas) 55%, var(--color-canvas) 100%)";
+/** Must match `DesktopHero`'s `minHeight` for `layout="content"`
+ *  (app/_components/home/homePageDesktopSections.tsx). */
+const SHOP_INTRO_MIN_HEIGHT = "clamp(250px, 52.5vw, 675px)";
 
 const DESKTOP_FLANK_SLOTS = {
 	left: [
@@ -96,47 +97,29 @@ function ShopIntroHeroHeadlineGrid({ variant }: { variant: "mobile" | "desktop" 
 	);
 }
 
-function ShopIntroHeroDesktopFallback() {
-	return (
-		<section
-			aria-hidden
-			className="relative -mt-[var(--desktop-header-h)] flex flex-col overflow-hidden pb-8 pt-[calc(var(--desktop-header-h)+2rem)] md:pb-10 md:pt-[calc(var(--desktop-header-h)+2.5rem)]"
-			style={{ background: SHOP_INTRO_DESKTOP_GRADIENT }}
-		>
-			<div className={`relative z-10 flex w-full flex-col items-center text-center ${SHOP_CATEGORY_PAGE_CLASS}`}>
-				<ShopIntroHeroHeadlineGrid variant="desktop" />
-				<ShopIntroHeroDealsFallback />
-			</div>
-		</section>
-	);
-}
-
-function ShopIntroHeroMobileFallback() {
-	return (
-		<section
-			aria-hidden
-			className="relative -mt-[var(--mobile-header-h)] flex flex-col items-center overflow-hidden pb-8 pt-[calc(var(--mobile-header-h)+1.75rem)] text-center md:pb-10 md:pt-[calc(var(--mobile-header-h)+2.25rem)]"
-			style={{ background: SHOP_INTRO_MOBILE_GRADIENT }}
-		>
-			<div className={`relative z-10 flex w-full flex-col items-center text-center ${SHOP_CATEGORY_PAGE_CLASS}`}>
-				<ShopIntroHeroHeadlineGrid variant="mobile" />
-				<ShopIntroHeroDealsFallback />
-			</div>
-		</section>
-	);
-}
-
-/** Shape-matched fallback for `ShopIntroHero` (compact content layout). */
+/**
+ * Shape-matched fallback for `ShopIntroHero` (compact content layout).
+ * The outer box mirrors `DesktopHero layout="content"` exactly — same
+ * `minHeight` clamp, bottom-anchored content, paddings and gradient — so the
+ * streamed-in hero replaces it without shifting the listing below (CLS).
+ */
 export function ShopIntroHeroFallback() {
 	return (
-		<>
-			<div className="md:hidden">
-				<ShopIntroHeroMobileFallback />
+		<section
+			aria-hidden
+			className="relative flex w-full flex-col justify-end overflow-hidden pb-8 pt-12 md:pb-10 md:pt-16"
+			style={{ background: SHOP_INTRO_DESKTOP_GRADIENT, minHeight: SHOP_INTRO_MIN_HEIGHT }}
+		>
+			<div className={`relative z-10 flex w-full flex-col items-center justify-end text-center ${SHOP_CATEGORY_PAGE_CLASS}`}>
+				<div className="w-full md:hidden">
+					<ShopIntroHeroHeadlineGrid variant="mobile" />
+				</div>
+				<div className="hidden w-full md:block">
+					<ShopIntroHeroHeadlineGrid variant="desktop" />
+				</div>
+				<ShopIntroHeroDealsFallback />
 			</div>
-			<div className="hidden md:block">
-				<ShopIntroHeroDesktopFallback />
-			</div>
-		</>
+		</section>
 	);
 }
 

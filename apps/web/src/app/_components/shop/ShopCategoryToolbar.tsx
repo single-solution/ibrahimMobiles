@@ -3,28 +3,34 @@ import { MobileCategoryPicker } from "@/app/_components/shop/MobileCategoryPicke
 import { ShopCategoryRail } from "@/app/_components/shop/ShopCategoryRail";
 import { ShopFilterRow } from "@/app/_components/shop/ShopFilterRow";
 import { FilterSidebar } from "@/components/shared/FilterSidebar";
-import { getFacets } from "@/lib/core/facets";
-import { getBrandsCached, getGradeCountsCached, getCategoriesCached } from "@/lib/core/cached";
+import { getBrandsCached, getFacetsCached, getGradeCountsCached, getCategoriesCached } from "@/lib/core/cached";
+import { facetsFilterKey } from "@/lib/core/listingFilterKey";
 import type { ProductFilters } from "@/lib/core";
 
 interface ShopCategoryToolbarProps {
 	activeSlug: string;
 	filters: ProductFilters;
+	/** Listing params `filters` were parsed from (`""` on the static page). */
+	initialQuery: string;
 }
 
-export async function ShopCategoryToolbar({ activeSlug, filters }: ShopCategoryToolbarProps) {
-	const [categories, brands, gradeCounts, initialFacets] = await Promise.all([
+export async function ShopCategoryToolbar({ activeSlug, filters, initialQuery }: ShopCategoryToolbarProps) {
+	const [categories, brands, gradeCounts, serverFacets] = await Promise.all([
 		getCategoriesCached(),
 		getBrandsCached(activeSlug),
 		getGradeCountsCached(activeSlug),
-		getFacets(filters),
+		// A failed facet read must not bake "no facets" into the ISR page —
+		// leave them unseeded so the client fetches `/api/facets` instead.
+		getFacetsCached(filters).catch(() => null),
 	]);
 
 	const filterProps = {
 		categorySlug: activeSlug,
 		brands,
 		gradeCounts,
-		initialFacets,
+		initialFacets: serverFacets ?? [],
+		// Client skips `/api/facets` while the URL still matches this key.
+		initialFacetsQuery: serverFacets ? facetsFilterKey(activeSlug, new URLSearchParams(initialQuery)) : undefined,
 	};
 
 	return (

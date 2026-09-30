@@ -82,7 +82,16 @@ export function MobileShopTypesSection({ categories }: ShopTypesSectionProps) {
 
 const MOBILE_HERO_GRADIENT = "linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 55%, var(--color-canvas)) 0%, var(--color-canvas) 55%, var(--color-canvas) 100%)";
 
-export function MobileHero({ heroProducts, settings, shopHref, showVisitStoreButton = true, showWeAreDifferentCue = true, showHowWeWorkButton = false, layout = "viewport", heroDeals = [] }: HeroProps) {
+export function MobileHero({
+	heroProducts,
+	settings,
+	shopHref,
+	showVisitStoreButton = true,
+	showWeAreDifferentCue = true,
+	showHowWeWorkButton = false,
+	layout = "viewport",
+	heroDeals = [],
+}: HeroProps) {
 	const productNames = heroProducts.map((product) => product.name);
 	const isContentLayout = layout === "content";
 	const bgVideoUrl = settings?.heroBackgroundVideoUrl?.trim();

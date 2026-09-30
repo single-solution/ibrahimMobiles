@@ -39,12 +39,20 @@ export const OtpInput = forwardRef<HTMLInputElement, OtpInputProps>(function Otp
 	}
 
 	function handleChange(index: number, raw: string) {
-		const digits = raw.replace(NON_DIGIT_REGEX, "");
+		let digits = raw.replace(NON_DIGIT_REGEX, "");
 		if (!digits) {
 			setDigit(index, "");
 			return;
 		}
-		// Typing into a box with multiple chars (e.g. autofill) spreads forward.
+		// Caret was after an existing digit and one more was typed ("4" → "47"):
+		// that's an overwrite of this box, not a multi-digit entry.
+		const existing = value[index]?.trim() ?? "";
+		if (existing && digits.length === 2 && (digits.startsWith(existing) || digits.endsWith(existing))) {
+			digits = digits.startsWith(existing) ? digits.slice(1) : digits.slice(0, 1);
+		}
+		// Multi-char input (SMS autofill of the whole code into the
+		// `one-time-code` box, keyboard suggestion strip, paste without a
+		// paste event) is distributed across the boxes from here forward.
 		const chars = value.padEnd(length, " ").split("");
 		let cursor = index;
 		for (const digit of digits) {
@@ -122,9 +130,13 @@ export const OtpInput = forwardRef<HTMLInputElement, OtpInputProps>(function Otp
 							type="text"
 							inputMode="numeric"
 							autoComplete={index === 0 ? "one-time-code" : "off"}
-							aria-label={`Digit ${index + 1}`}
+							// No `maxLength`: Android/iOS SMS autofill writes the whole
+							// code into the first box, and `maxLength={1}` truncated it
+							// to one digit before `onChange` could distribute it.
+							enterKeyHint={index === length - 1 ? "done" : "next"}
+							pattern="[0-9]*"
+							aria-label={`Digit ${index + 1} of ${length}`}
 							aria-invalid={Boolean(error)}
-							maxLength={1}
 							value={digit}
 							disabled={disabled}
 							autoFocus={autoFocus && index === 0}

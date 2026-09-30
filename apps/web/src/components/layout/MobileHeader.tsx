@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { BrandLockup } from "@/components/layout/BrandLockup";
 import { classNames } from "@store/shared";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { useShopHref } from "@/lib/core/storefrontReferenceContext";
+import { MOBILE_MEDIA_QUERY, useBreakpointActive } from "@/components/layout/useBreakpointActive";
+import { useStoreSettings } from "@store/ui";
 
 interface MobileHeaderProps {
 	onOpenSearch: () => void;
@@ -20,14 +21,19 @@ export function MobileHeader({ onOpenSearch }: MobileHeaderProps) {
 	// mobile header dissolves into the hero gradient at the top of the
 	// page and only firms up once content scrolls underneath it. Passive
 	// listener so the scroll thread stays cheap.
+	// `md:hidden`: skip the scroll listener entirely on desktop viewports.
+	const isActive = useBreakpointActive(MOBILE_MEDIA_QUERY);
 	useEffect(() => {
+		if (!isActive) {
+			return;
+		}
 		const handleScroll = () => {
 			setIsScrolled(window.scrollY > 4);
 		};
 		handleScroll();
 		window.addEventListener("scroll", handleScroll, { passive: true });
 		return () => window.removeEventListener("scroll", handleScroll);
-	}, []);
+	}, [isActive]);
 
 	return (
 		<header
@@ -48,9 +54,9 @@ export function MobileHeader({ onOpenSearch }: MobileHeaderProps) {
 					type="button"
 					onClick={onOpenSearch}
 					aria-label="Search products"
-					className="tap focus-ring ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-[var(--color-ink-800)]"
+					className="tap focus-ring ml-auto inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-[var(--color-ink-800)]"
 				>
-					<Search size={14} />
+					<Search size={14} aria-hidden />
 					<span>Search</span>
 				</button>
 			</div>

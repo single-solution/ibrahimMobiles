@@ -4,11 +4,13 @@ import { redirect } from "next/navigation";
 import { orderPaymentToCheckoutId } from "@store/shared";
 
 import { CheckoutSuccess } from "@/app/checkout/_components/CheckoutSuccess";
-import { auth } from "@/lib/auth";
+import { getVerifiedCustomer } from "@/lib/server/customerSession";
 import { getAccountOrder } from "@/lib/core/account";
 
 export const metadata: Metadata = {
 	title: "Order placed",
+	// Private / per-session page — keep out of search results.
+	robots: { index: false, follow: false },
 	description: "Your order details and next steps.",
 };
 
@@ -24,8 +26,8 @@ export default async function CheckoutSuccessPage({ searchParams }: CheckoutSucc
 	const params = await searchParams;
 	const orderNumber = typeof params.order === "string" ? params.order.trim() : "";
 
-	const session = await auth();
-	if (!session?.user || session.user.role !== "customer" || !session.user.customerId) {
+	const customer = await getVerifiedCustomer();
+	if (!customer) {
 		if (orderNumber) {
 			redirect(`/account/sign-in?next=${encodeURIComponent(`/checkout/success?order=${encodeURIComponent(orderNumber)}`)}`);
 		}
@@ -36,7 +38,7 @@ export default async function CheckoutSuccessPage({ searchParams }: CheckoutSucc
 		redirect("/account#orders");
 	}
 
-	const order = await getAccountOrder(session.user.customerId, orderNumber);
+	const order = await getAccountOrder(customer.id, orderNumber);
 	if (!order) {
 		redirect("/account#orders");
 	}

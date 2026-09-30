@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import { classNames } from "@store/shared";
 
 import { HeroMaskSweepHeadline } from "@/app/_components/home/HeroMaskSweepHeadline";
 
-type BandVariant = "mobile" | "desktop";
+/** `responsive` = one tree that adapts at the `md` breakpoint (mobile below, desktop above). */
+type BandVariant = "mobile" | "desktop" | "responsive";
 type FlankSide = "left" | "right";
 type HeadlineDensity = "default" | "compact";
 
@@ -45,31 +46,41 @@ const MOBILE_SIZE_CLASS_COMPACT: Record<FlankSlot["size"], string> = {
 const DESKTOP_COLUMN_HEIGHT = "self-stretch";
 const MOBILE_COLUMN_HEIGHT = "self-stretch";
 
+/** Deterministic 0..1 value per seed (integer hash) — identical on server and client, so no hydration drift. */
+function seededUnit(seed: number): number {
+	return (Math.imul(seed + 1, 2654435761) >>> 0) / 4294967296;
+}
+
+/**
+ * Stable flank layout: names interleave left/right in catalog order, with a
+ * seeded (not random) vertical jitter. Rendered from the first paint — no
+ * post-mount shuffle, so no layout shift and no hydration mismatch.
+ */
 function generateFlankSlots(count: number, products: string[], side: FlankSide, wideSpread = false): FlankSlot[] {
 	if (products.length === 0) {
 		return [];
 	}
 
 	const sizes: FlankSlot["size"][] = ["sm", "md", "lg", "md", "sm"];
-	const shuffledProducts = [...products].sort(() => Math.random() - 0.5);
 	const sideOffset = side === "left" ? 0 : 1;
 	const slots: FlankSlot[] = [];
 
 	for (let index = 0; index < count; index += 1) {
-		const productIndex = (index * 2 + sideOffset) % shuffledProducts.length;
-		const top = 12 + ((index + 1) / (count + 1)) * 76 + (Math.random() - 0.5) * 8;
+		const productIndex = (index * 2 + sideOffset) % products.length;
+		const seed = index * 2 + sideOffset + count * 10;
+		const top = Math.round((12 + ((index + 1) / (count + 1)) * 76 + (seededUnit(seed) - 0.5) * 8) * 100) / 100;
 		// Keep anchors off the outer column edge so long names keep side-bearing room.
-		const offset = wideSpread ? 32 + Math.round(Math.random() * 28) : 0;
+		const offset = wideSpread ? 32 + Math.round(seededUnit(seed + 97) * 28) : 0;
 
 		slots.push({
 			size: sizes[index % sizes.length] ?? "md",
 			top,
 			offset,
-			name: shuffledProducts[productIndex] ?? "",
+			name: products[productIndex] ?? "",
 		});
 	}
 
-	return slots.sort(() => Math.random() - 0.5);
+	return slots;
 }
 
 interface HeroTrendingProductBandProps {
@@ -79,22 +90,54 @@ interface HeroTrendingProductBandProps {
 	density?: HeadlineDensity;
 }
 
-export function HeroTrendingProductBand({ productNames, variant, side, density = "default" }: HeroTrendingProductBandProps) {
-	const [labels, setLabels] = useState<FlankSlot[]>([]);
+interface FlankLabelsProps {
+	labels: FlankSlot[];
+	side: FlankSide;
+	sizeClass: Record<FlankSlot["size"], string>;
+	anchorClass: string;
+	wideSpread: boolean;
+	popCycle: number;
+	/** Breakpoint visibility for the responsive variant (`md:hidden` / `hidden md:inline`). */
+	visibilityClass?: string;
+}
 
+function FlankLabels({ labels, side, sizeClass, anchorClass, wideSpread, popCycle, visibilityClass }: FlankLabelsProps) {
+	return labels.map((item, index) => {
+		const delay = (popCycle / Math.max(labels.length, 1)) * index;
+		return (
+			<span
+				key={`${side}-${item.name}-${index}`}
+				className={classNames(
+					"hero-product-pop-flank pointer-events-none absolute whitespace-nowrap font-medium tracking-tight",
+					sizeClass[item.size],
+					anchorClass,
+					visibilityClass,
+				)}
+				style={{
+					top: `${item.top}%`,
+					...(wideSpread ? (side === "left" ? { right: `${item.offset}%` } : { left: `${item.offset}%` }) : {}),
+					animationDuration: `${popCycle}s`,
+					animationDelay: `${delay}s`,
+					animationIterationCount: "infinite",
+				}}
+			>
+				{item.name}
+			</span>
+		);
+	});
+}
+
+const RESPONSIVE_COLUMN_WIDTH = "min-w-[44px] max-w-[96px] flex-1 sm:max-w-[120px] md:min-w-[96px] md:max-w-none";
+
+export function HeroTrendingProductBand({ productNames, variant, side, density = "default" }: HeroTrendingProductBandProps) {
 	const isCompact = density === "compact";
 	const wideSpread = isCompact;
-	const popCycle = variant === "desktop" ? 8 : 6;
-	const count = variant === "desktop" ? 3 : 2;
 
-	useEffect(() => {
-		const timer = window.setTimeout(() => {
-			setLabels(generateFlankSlots(count, productNames, side, wideSpread));
-		}, 600);
+	const mobileLabels = useMemo(() => (variant === "desktop" ? [] : generateFlankSlots(2, productNames, side, wideSpread)), [variant, productNames, side, wideSpread]);
+	const desktopLabels = useMemo(() => (variant === "mobile" ? [] : generateFlankSlots(3, productNames, side, wideSpread)), [variant, productNames, side, wideSpread]);
 
-		return () => window.clearTimeout(timer);
-	}, [productNames, count, side, wideSpread]);
-	const sizeClass = variant === "desktop" ? (isCompact ? DESKTOP_SIZE_CLASS_COMPACT : DESKTOP_SIZE_CLASS) : isCompact ? MOBILE_SIZE_CLASS_COMPACT : MOBILE_SIZE_CLASS;
+	const desktopSizeClass = isCompact ? DESKTOP_SIZE_CLASS_COMPACT : DESKTOP_SIZE_CLASS;
+	const mobileSizeClass = isCompact ? MOBILE_SIZE_CLASS_COMPACT : MOBILE_SIZE_CLASS;
 	const columnHeight = variant === "desktop" ? DESKTOP_COLUMN_HEIGHT : MOBILE_COLUMN_HEIGHT;
 	const columnWidth = wideSpread
 		? side === "left"
@@ -102,7 +145,9 @@ export function HeroTrendingProductBand({ productNames, variant, side, density =
 			: "min-w-0 w-full py-1 pr-2.5 sm:pr-3 md:pr-4"
 		: variant === "desktop"
 			? "min-w-[96px] flex-1"
-			: "min-w-[44px] max-w-[96px] flex-1 sm:max-w-[120px]";
+			: variant === "responsive"
+				? RESPONSIVE_COLUMN_WIDTH
+				: "min-w-[44px] max-w-[96px] flex-1 sm:max-w-[120px]";
 	const anchorClass = wideSpread ? (side === "left" ? "text-right" : "text-left") : side === "left" ? "right-0 text-right" : "left-0 text-left";
 
 	if (productNames.length === 0) {
@@ -111,24 +156,28 @@ export function HeroTrendingProductBand({ productNames, variant, side, density =
 
 	return (
 		<div className={classNames("relative", columnWidth, columnHeight)} aria-hidden>
-			{labels.map((item, index) => {
-				const delay = (popCycle / Math.max(labels.length, 1)) * index;
-				return (
-					<span
-						key={`${side}-${item.name}-${index}`}
-						className={classNames("hero-product-pop-flank pointer-events-none absolute whitespace-nowrap font-medium tracking-tight", sizeClass[item.size], anchorClass)}
-						style={{
-							top: `${item.top}%`,
-							...(wideSpread ? (side === "left" ? { right: `${item.offset}%` } : { left: `${item.offset}%` }) : {}),
-							animationDuration: `${popCycle}s`,
-							animationDelay: `${delay}s`,
-							animationIterationCount: "infinite",
-						}}
-					>
-						{item.name}
-					</span>
-				);
-			})}
+			{variant !== "desktop" ? (
+				<FlankLabels
+					labels={mobileLabels}
+					side={side}
+					sizeClass={mobileSizeClass}
+					anchorClass={anchorClass}
+					wideSpread={wideSpread}
+					popCycle={6}
+					visibilityClass={variant === "responsive" ? "md:hidden" : undefined}
+				/>
+			) : null}
+			{variant !== "mobile" ? (
+				<FlankLabels
+					labels={desktopLabels}
+					side={side}
+					sizeClass={desktopSizeClass}
+					anchorClass={anchorClass}
+					wideSpread={wideSpread}
+					popCycle={8}
+					visibilityClass={variant === "responsive" ? "hidden md:inline" : undefined}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -179,14 +228,7 @@ export function HeroHeadlineWithTrendingProducts({
 			{showFlanks ? <HeroTrendingProductBand productNames={productNames} variant={variant} side="left" density={density} /> : null}
 			{hasHeadline ? (
 				<div className={classNames("shrink-0 self-center justify-self-center px-0.5", density === "compact" ? "py-1.5 md:py-2" : "py-1")}>
-					<HeroMaskSweepHeadline
-						variant={variant}
-						density={density}
-						line1={line1}
-						line1Hidden={line1Hidden}
-						line2={line2}
-						line2Hidden={line2Hidden}
-					/>
+					<HeroMaskSweepHeadline variant={variant} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />
 				</div>
 			) : null}
 			{showFlanks ? <HeroTrendingProductBand productNames={productNames} variant={variant} side="right" density={density} /> : null}

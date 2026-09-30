@@ -3,7 +3,7 @@
  */
 
 import { getIntegrationSettings } from "@store/db";
-import { logger } from "@store/shared";
+import { logger, maskPhone } from "@store/shared";
 
 import { createConnectivityPkOtpProvider } from "@/lib/otp/connectivityPkProvider";
 
@@ -20,18 +20,20 @@ export interface OtpProvider {
 	send(request: OtpDeliveryRequest): Promise<void>;
 }
 
+/**
+ * Development-only delivery: prints the code to the server console. Hard
+ * refuses in production so a misconfiguration can never leak codes into
+ * production logs, even if some path below hands this provider out.
+ */
 const consoleProvider: OtpProvider = {
 	id: "console",
 	async send({ phoneRaw, code, expiresInMinutes, brand }) {
-		logger.info(
-			{
-				phone: phoneRaw,
-				code,
-				expiresInMinutes,
-				brand,
-			},
-			`[OTP] ${brand} WhatsApp verification code: ${code} (Console fallback — would deliver to ${phoneRaw})`,
-		);
+		if (process.env.NODE_ENV === "production") {
+			throw new Error("Console OTP provider is disabled in production.");
+		}
+		// Plain console (not the pino logger) so redaction rules for `code`
+		// don't hide it from the developer, and it never reaches log shipping.
+		console.info(`[OTP] ${brand} verification code for ${maskPhone(phoneRaw)}: ${code} (valid ${expiresInMinutes} min, console fallback)`);
 	},
 };
 

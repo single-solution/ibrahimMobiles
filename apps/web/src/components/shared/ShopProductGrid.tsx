@@ -31,6 +31,10 @@ interface ShopProductGridProps {
 }
 
 const DEFAULT_PRIORITY_COUNT = 2;
+/** Leading cards that are above the fold on common phones/desktops (first
+ *  two mobile rows / first desktop row). They skip the `.reveal` entrance so
+ *  they paint straight from SSR HTML instead of waiting for hydration. */
+const ABOVE_FOLD_COUNT = 4;
 const DEFAULT_GRID_CLASS = "grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 md:gap-6 xl:grid-cols-4 xl:gap-7";
 
 export function ShopProductGrid({ products, categoryLabel, priorityCount = DEFAULT_PRIORITY_COUNT, gridClassName = DEFAULT_GRID_CLASS }: ShopProductGridProps) {
@@ -46,7 +50,10 @@ export function ShopProductGrid({ products, categoryLabel, priorityCount = DEFAU
 	return (
 		<div className={`reveal-scroll-list ${gridClassName}${isListingSwap ? " listing-swap" : ""}`}>
 			{products.map((product, index) => (
-				<div key={product.id} className={`reveal reveal-rise reveal-scroll h-full ${index >= priorityCount ? "cv-auto-sm" : ""}`}>
+				<div
+					key={product.id}
+					className={`h-full ${index >= ABOVE_FOLD_COUNT ? "reveal reveal-rise reveal-scroll" : ""} ${index >= Math.max(priorityCount, ABOVE_FOLD_COUNT) ? "cv-auto-sm" : ""}`}
+				>
 					<ProductCard product={product} catalogProduct={product} priority={index < priorityCount} />
 				</div>
 			))}
@@ -68,7 +75,7 @@ function ShopListingEmptyState({
 	return (
 		<div
 			role="status"
-			className={`reveal rounded-[var(--radius-lg)] border border-dashed border-[var(--color-accent-200)]/60 bg-gradient-to-b from-[var(--color-accent-50)]/40 to-[var(--color-canvas-deep)]/30 px-6 py-14 text-center${isListingSwap ? " listing-swap" : ""}`}
+			className={`rounded-[var(--radius-lg)] border border-dashed border-[var(--color-accent-200)]/60 bg-gradient-to-b from-[var(--color-accent-50)]/40 to-[var(--color-canvas-deep)]/30 px-6 py-14 text-center${isListingSwap ? " listing-swap" : ""}`}
 		>
 			<p className="text-sm font-semibold text-[var(--color-ink-900)]">
 				{filtersActive ? "No more products match your selection" : `No ${categoryLabel.toLowerCase()} in stock right now`}

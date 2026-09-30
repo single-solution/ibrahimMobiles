@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -47,12 +48,7 @@ export function BottomSheet({
 	const { isMounted, status } = usePresence(isOpen, SHEET_EXIT_MS);
 	const isClosing = status === "closing";
 	const dialogRef = useRef<HTMLDivElement>(null);
-	const [isHydrated, setIsHydrated] = useState(false);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- required for safe hydration
-		setIsHydrated(true);
-	}, []);
+	const isHydrated = useIsHydrated();
 
 	useFocusTrap(dialogRef, isOpen);
 

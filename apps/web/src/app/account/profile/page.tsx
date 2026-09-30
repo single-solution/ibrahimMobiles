@@ -6,6 +6,8 @@ import { getAccountCustomer } from "@/lib/core/account";
 
 export const metadata: Metadata = {
 	title: "Profile",
+	// Private / per-session page — keep out of search results.
+	robots: { index: false, follow: false },
 	description: "Manage your name, contact details and saved addresses.",
 };
 

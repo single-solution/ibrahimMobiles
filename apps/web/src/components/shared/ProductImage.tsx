@@ -6,7 +6,7 @@ import Image from "next/image";
 import type { StoredImage, StoredImageVariantKey } from "@store/shared";
 
 import { ProductVisual } from "@/components/shared/ProductVisual";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
+import { scheduleStateUpdate } from "@store/shared";
 
 interface ProductImageProps {
 	/** Multi-resolution image record. Optional so we can fall back to ProductVisual. */
@@ -54,7 +54,12 @@ export function ProductImage({
 	onLoadComplete,
 }: ProductImageProps) {
 	const [hasFailed, setHasFailed] = useState(false);
-	const [hasLoaded, setHasLoaded] = useState(false);
+	// `fadeArmed` is only ever set on the client, after hydration, for a lazy
+	// image that has not finished loading yet. SSR HTML therefore always
+	// paints images at full opacity (no JS gate on first paint / LCP), and
+	// images that were already decoded by the time React hydrated never fade.
+	const [fadeArmed, setFadeArmed] = useState(false);
+	const imgRef = useRef<HTMLImageElement | null>(null);
 	const hasLoadedRef = useRef(false);
 	// Logical OR (not `??`) so an empty-string variant (legacy seed data that
 	// wrote `""` instead of dropping the key) still falls through to the next
@@ -63,16 +68,17 @@ export function ProductImage({
 	// variant directly) renders fine.
 	const src = image?.variants[variant] || image?.variants.card || image?.variants.full || "";
 	// Skip opacity-0 fade when a blur placeholder is already painted — fading the
-	// whole <Image> hides the blur and reads as a flicker.
+	// whole <Image> hides the blur and reads as a flicker. Priority (above-the-
+	// fold / LCP) images never fade.
 	const showLoadFade = !priority && !image?.blurDataURL;
 
 	useEffect(() => {
 		scheduleStateUpdate(() => {
 			setHasFailed(false);
-			hasLoadedRef.current = false;
-			if (showLoadFade) {
-				setHasLoaded(false);
-			}
+			const element = imgRef.current;
+			const alreadyLoaded = Boolean(element?.complete && element.naturalWidth > 0);
+			hasLoadedRef.current = alreadyLoaded;
+			setFadeArmed(showLoadFade && !alreadyLoaded);
 		});
 	}, [src, showLoadFade]);
 
@@ -95,11 +101,12 @@ export function ProductImage({
 				quality={quality}
 				placeholder={image.blurDataURL ? "blur" : undefined}
 				blurDataURL={image.blurDataURL || undefined}
-				data-img-fade={showLoadFade && !hasLoaded ? "false" : "true"}
+				ref={imgRef}
+				data-img-fade={fadeArmed ? "false" : "true"}
 				className="object-cover object-center"
 				onLoad={() => {
 					hasLoadedRef.current = true;
-					setHasLoaded(true);
+					setFadeArmed(false);
 					onLoadComplete?.();
 				}}
 				onError={() => {

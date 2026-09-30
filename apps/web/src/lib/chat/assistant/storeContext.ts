@@ -153,11 +153,9 @@ export async function buildAssistantStoreContext(input: {
 		}
 	}
 
-	const paymentMethods = [
-		settings.paymentBankTransferEnabled ? "bank transfer (screenshot on WhatsApp)" : "",
-		settings.paymentCodEnabled ? "cash on delivery" : "",
-		settings.paymentCardEnabled ? "card payment" : "",
-	].filter(Boolean);
+	const paymentMethods = [settings.paymentBankTransferEnabled ? "bank transfer (screenshot on WhatsApp)" : "", settings.paymentCodEnabled ? "cash on delivery" : ""].filter(
+		Boolean,
+	);
 
 	const policies = [
 		`Warranty: ${settings.defaultWarrantyMonths} months on eligible items.`,

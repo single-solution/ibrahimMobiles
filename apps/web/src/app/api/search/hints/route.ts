@@ -26,8 +26,11 @@ export const dynamic = "force-dynamic";
 
 const HINTS_PER_MINUTE = 60;
 
+/** Anonymous, non-personalised → CDN-cacheable. Pool itself is cached 1h. */
+const PUBLIC_CACHE_HEADERS = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" };
+
 export async function GET(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-search-hints",
 		max: HINTS_PER_MINUTE,
 		windowMs: PER_MINUTE_WINDOW_MS,
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
 
 	try {
 		const hints = await getSearchHints();
-		return ok({ hints });
+		return ok({ hints }, { headers: PUBLIC_CACHE_HEADERS });
 	} catch (error) {
 		logger.error({ error }, "storefront search hints failed");
 		return serverError("Failed to load search hints.");

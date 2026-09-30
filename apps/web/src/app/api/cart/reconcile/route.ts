@@ -12,7 +12,7 @@ interface ReconcileBody {
 }
 
 export async function POST(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-cart-reconcile",
 		max: RECONCILE_PER_MINUTE,
 		windowMs: 60_000,

@@ -11,6 +11,15 @@ import type { ProductFilters, SortOption } from "@/lib/core/queries";
 import { DECIMAL_RADIX } from "@store/shared";
 
 const SEARCH_QUERY_MAX_CHARS = 100;
+/**
+ * Attribute slugs become Mongo field paths and cache-key segments, so only
+ * accept the exact shape `slugify()` produces (lowercase alnum + `-`, ≤ 64
+ * chars) — `$`, `.` or unbounded junk would otherwise 500 the query or bloat
+ * the cache.
+ */
+const ATTRIBUTE_SLUG_PATTERN = /^[a-z0-9-]{1,64}$/;
+/** Max distinct `attr.*` params honoured per request; the rest are ignored. */
+const MAX_ATTRIBUTE_PARAMS = 20;
 /** Prefix on URL keys that carry an admin-defined attribute filter. */
 export const ATTRIBUTE_PARAM_PREFIX = "attr.";
 
@@ -129,8 +138,11 @@ export function parseFiltersFromSearchParams(source: URLSearchParams | Record<st
 			continue;
 		}
 		const slug = key.slice(ATTRIBUTE_PARAM_PREFIX.length);
-		if (!slug) {
+		if (!ATTRIBUTE_SLUG_PATTERN.test(slug)) {
 			continue;
+		}
+		if (Object.keys(attributes).length >= MAX_ATTRIBUTE_PARAMS) {
+			break;
 		}
 		const values = readMulti(source, key);
 		if (values.length > 0) {

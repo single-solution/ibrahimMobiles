@@ -29,6 +29,7 @@ async function fetchLockedOffers(ids: string[]): Promise<ActiveOffer[]> {
 	}
 	const response = await fetch(`/api/offers/resolve?ids=${encodeURIComponent(ids.join(","))}`);
 	if (!response.ok) {
+		// Intentionally best-effort: locked-deal display only; checkout re-validates server-side.
 		return [];
 	}
 	return (await response.json()) as ActiveOffer[];
@@ -46,10 +47,7 @@ export function useCartOfferPricing(paymentMethod?: OfferPaymentMethod) {
 		return lockedIds.filter((offerId) => !offers.some((offer) => offer.id === offerId));
 	}, [cart.items, offers]);
 
-	const lockedCatalogOffers = useMemo(
-		() => (missingLockedOfferIds.length === 0 ? [] : resolvedLockedOffers),
-		[missingLockedOfferIds.length, resolvedLockedOffers],
-	);
+	const lockedCatalogOffers = useMemo(() => (missingLockedOfferIds.length === 0 ? [] : resolvedLockedOffers), [missingLockedOfferIds.length, resolvedLockedOffers]);
 	const missingLockedOfferKey = missingLockedOfferIds.join(",");
 
 	useEffect(() => {
@@ -91,9 +89,7 @@ export function useCartOfferPricing(paymentMethod?: OfferPaymentMethod) {
 				offerCatalog.set(offer.id, offer);
 			}
 		}
-		return pricing.appliedOfferIds
-			.map((offerId) => offerCatalog.get(offerId))
-			.filter((offer): offer is ActiveOffer => offer !== undefined);
+		return pricing.appliedOfferIds.map((offerId) => offerCatalog.get(offerId)).filter((offer): offer is ActiveOffer => offer !== undefined);
 	}, [offers, lockedCatalogOffers, pricing.appliedOfferIds]);
 
 	return { offers, pricing, appliedOffers, isOffersLoading };

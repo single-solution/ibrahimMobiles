@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DealsOffersPanel } from "@/app/deals/_components/DealsOffersPanel";
 import { ShopProductFeed } from "@/components/shared/ShopProductFeed";
@@ -57,46 +57,41 @@ function resolveInitialDealSlug(catalogDeals: Offer[]): string | null {
 
 export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 	const { offers: activeOffers } = useActiveOffers();
-	const [activeSlug, setActiveSlug] = useState<string | null>(() => resolveInitialDealSlug(catalogDeals));
-	const [feedInitial, setFeedInitial] = useState(productPage);
-	const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+	const [selectedSlug, setSelectedSlug] = useState<string | null>(() => resolveInitialDealSlug(catalogDeals));
+	/** Last successful `/api/products?offer=…` page, tagged with the slug it belongs to. */
+	const [fetched, setFetched] = useState<{ slug: string; page: ProductPage } | null>(null);
+	/** Slug whose offer-products fetch failed (cleared on retry). */
+	const [failedSlug, setFailedSlug] = useState<string | null>(null);
+	const [retryToken, setRetryToken] = useState(0);
 
+	// Fall back to the first deal when the seeded list no longer has the selection.
+	const activeSlug = selectedSlug && catalogDeals.some((offer) => offer.slug === selectedSlug) ? selectedSlug : (catalogDeals[0]?.slug ?? null);
 	const activeOffer = catalogDeals.find((offer) => offer.slug === activeSlug) ?? null;
 
-	const handleActiveSlugChange = useCallback(
-		(slug: string) => {
-			setActiveSlug(slug);
-			syncOfferHash(slug);
+	// Instant preview from the SSR seed while the offer's own page loads.
+	const previewPage = useMemo<ProductPage>(() => {
+		const rules = activeOffers.find((offer) => offer.id === activeOffer?.id);
+		if (!rules) {
+			return productPage;
+		}
+		const previewProducts = filterProductsForOffer(productPage.products, rules, productPage.products.length);
+		return { ...productPage, products: previewProducts, total: previewProducts.length, page: 1, pageCount: 1 };
+	}, [activeOffers, activeOffer?.id, productPage]);
 
-			const storefrontOffer = catalogDeals.find((offer) => offer.slug === slug);
-			const rules = activeOffers.find((offer) => offer.id === storefrontOffer?.id);
-			if (!rules) {
-				return;
-			}
+	const displayInitial = activeSlug && fetched?.slug === activeSlug ? fetched.page : previewPage;
+	const hasLoadError = activeSlug !== null && failedSlug === activeSlug;
+	const isLoadingProducts = activeSlug !== null && fetched?.slug !== activeSlug && !hasLoadError;
 
-			const previewProducts = filterProductsForOffer(productPage.products, rules, productPage.products.length);
-			setFeedInitial({
-				...productPage,
-				products: previewProducts,
-				total: previewProducts.length,
-				page: 1,
-				pageCount: 1,
-			});
-		},
-		[activeOffers, catalogDeals, productPage],
-	);
+	const handleActiveSlugChange = useCallback((slug: string) => {
+		setSelectedSlug(slug);
+	}, []);
 
+	// Mirror the selected deal into `#slug` (shareable, survives reloads).
 	useEffect(() => {
-		if (catalogDeals.length === 0) {
-			return;
+		if (activeSlug) {
+			syncOfferHash(activeSlug);
 		}
-		const slug = resolveInitialDealSlug(catalogDeals);
-		if (!slug) {
-			return;
-		}
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- sync hash + offer preview when catalog seeds load
-		handleActiveSlugChange(slug);
-	}, [catalogDeals, handleActiveSlugChange]);
+	}, [activeSlug]);
 
 	useEffect(() => {
 		if (!activeSlug) {
@@ -104,9 +99,6 @@ export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 		}
 
 		let cancelled = false;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag before async offer product fetch
-		setIsLoadingProducts(true);
-
 		void (async () => {
 			try {
 				const response = await fetch(buildOfferProductsUrl(activeSlug, productPage.pageSize));
@@ -115,13 +107,12 @@ export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 				}
 				const nextPage = (await response.json()) as ProductPage;
 				if (!cancelled) {
-					setFeedInitial(nextPage);
+					setFetched({ slug: activeSlug, page: nextPage });
 				}
 			} catch {
-				// Preview from SSR seed stays visible on fetch failure.
-			} finally {
+				// The SSR-seeded preview stays visible; surface a retry below it.
 				if (!cancelled) {
-					setIsLoadingProducts(false);
+					setFailedSlug(activeSlug);
 				}
 			}
 		})();
@@ -129,9 +120,13 @@ export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 		return () => {
 			cancelled = true;
 		};
-	}, [activeSlug, productPage.pageSize]);
+	}, [activeSlug, productPage.pageSize, retryToken]);
 
-	const displayInitial = feedInitial;
+	const retryOfferProducts = useCallback(() => {
+		setFailedSlug(null);
+		setRetryToken((token) => token + 1);
+	}, []);
+
 	const productApiParams = activeSlug ? { ...DEALS_PRODUCT_API_PARAMS, offer: activeSlug } : DEALS_PRODUCT_API_PARAMS;
 
 	return (
@@ -141,9 +136,20 @@ export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 					<DealsOffersPanel catalogDeals={catalogDeals} activeSlug={activeSlug} onActiveSlugChange={handleActiveSlugChange} />
 
 					{activeOffer ? (
-						<h2 className="mb-4 mt-6 text-[15px] font-semibold tracking-tight text-[var(--color-ink-900)] md:mb-5 md:mt-8 md:text-2xl">
-							{activeOffer.title} products
-						</h2>
+						<h2 className="mb-4 mt-6 text-[15px] font-semibold tracking-tight text-[var(--color-ink-900)] md:mb-5 md:mt-8 md:text-2xl">{activeOffer.title} products</h2>
+					) : null}
+
+					{hasLoadError ? (
+						<p role="status" className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--color-ink-500)]">
+							Couldn&rsquo;t load every product in this deal.
+							<button
+								type="button"
+								onClick={retryOfferProducts}
+								className="tap focus-ring rounded-[var(--radius-sm)] font-semibold text-[var(--color-accent-800)] underline underline-offset-2"
+							>
+								Try again
+							</button>
+						</p>
 					) : null}
 
 					{isLoadingProducts && displayInitial.products.length === 0 ? (
@@ -160,12 +166,7 @@ export function DealsCatalog({ catalogDeals, productPage }: DealsCatalogProps) {
 				</section>
 			) : (
 				<section className="pt-2 pb-6 md:pt-4 md:pb-8">
-					<ShopProductFeed
-						initialPage={displayInitial}
-						categoryLabel="products"
-						apiParams={DEALS_PRODUCT_API_PARAMS}
-						gridClassName={SHOP_CATEGORY_GRID_CLASS}
-					/>
+					<ShopProductFeed initialPage={displayInitial} categoryLabel="products" apiParams={DEALS_PRODUCT_API_PARAMS} gridClassName={SHOP_CATEGORY_GRID_CLASS} />
 				</section>
 			)}
 		</>

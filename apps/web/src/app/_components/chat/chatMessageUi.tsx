@@ -345,7 +345,12 @@ export function ChatMessageBubble({ message, variant = "widget" }: ChatMessageBu
 				)}
 			>
 				{teamLabel && !isCustomer && (
-					<p className={classNames("mb-1 text-[length:var(--chat-font-caption)] font-semibold uppercase tracking-wide", isAssistant ? "text-[var(--color-ink-700)]" : "text-[var(--color-ink-500)]")}>
+					<p
+						className={classNames(
+							"mb-1 text-[length:var(--chat-font-caption)] font-semibold uppercase tracking-wide",
+							isAssistant ? "text-[var(--color-ink-700)]" : "text-[var(--color-ink-500)]",
+						)}
+					>
 						{teamLabel}
 					</p>
 				)}

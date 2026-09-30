@@ -248,6 +248,31 @@ export function remapCartLine(lineId: string, patch: CartLineRemapPatch) {
 	setState({ items: nextItems });
 }
 
+/**
+ * Drop catalog-deal locks whose offer is no longer valid. Returns the product
+ * names of the lines that changed so the caller can tell the shopper.
+ */
+export function dropCartOfferLocks(offerIds: ReadonlySet<string>): string[] {
+	hydrateOnce();
+	if (offerIds.size === 0) {
+		return [];
+	}
+	const changed: string[] = [];
+	const nextItems = cachedState.items.map((line) => {
+		const lockedId = line.appliedOffer?.id ?? line.appliedOfferId;
+		if (!lockedId || !offerIds.has(lockedId)) {
+			return line;
+		}
+		changed.push(line.productName);
+		const { appliedOffer: _appliedOffer, appliedOfferId: _appliedOfferId, ...rest } = line;
+		return rest;
+	});
+	if (changed.length > 0) {
+		setState({ items: nextItems });
+	}
+	return changed;
+}
+
 /** Set a line's quantity; passing `0` (or any non-finite value) removes the line. */
 export function updateCartItemQuantity(id: string, quantity: number) {
 	hydrateOnce();
@@ -271,6 +296,7 @@ function clampLineQuantity(quantity: number, maxQuantity?: number): number {
 	if (!Number.isFinite(quantity) || quantity < 0) {
 		return 0;
 	}
-	const cap = typeof maxQuantity === "number" && maxQuantity > 0 ? maxQuantity : MAX_QUANTITY;
+	// The per-line order limit (10) always applies; stock can only lower it.
+	const cap = typeof maxQuantity === "number" && maxQuantity > 0 ? Math.min(MAX_QUANTITY, maxQuantity) : MAX_QUANTITY;
 	return Math.min(cap, Math.floor(quantity));
 }

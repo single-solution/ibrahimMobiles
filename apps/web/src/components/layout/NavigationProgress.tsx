@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { dispatchRouteReveal } from "@/components/shared/motion/RevealRoot";
 import { useNavigationProgressCount } from "@/lib/navigation/navigationProgress";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
+import { scheduleStateUpdate } from "@store/shared";
 
 /**
  * Thin progress bar that gives instant tap feedback on navigation.

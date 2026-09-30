@@ -27,7 +27,7 @@ interface RouteContext {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, { params }: RouteContext) {
-	const rateLimited = enforceChatPollRateLimit(request);
+	const rateLimited = await enforceChatPollRateLimit(request);
 	if (rateLimited) {
 		return rateLimited;
 	}

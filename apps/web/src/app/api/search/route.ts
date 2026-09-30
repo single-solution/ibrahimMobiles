@@ -32,6 +32,12 @@ const MIN_LIMIT = 1;
 /** Search requests allowed per IP per minute. */
 const SEARCHES_PER_MINUTE = 60;
 
+/**
+ * Anonymous, non-personalised results → cache at the CDN keyed by URL
+ * (`query` + `limit`). Repeat type-ahead prefixes never reach the function.
+ */
+const PUBLIC_CACHE_HEADERS = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" };
+
 interface SearchResult {
 	id: string;
 	slug: string;
@@ -45,7 +51,7 @@ interface SearchResult {
 }
 
 export async function GET(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-search",
 		max: SEARCHES_PER_MINUTE,
 		windowMs: PER_MINUTE_WINDOW_MS,
@@ -60,7 +66,7 @@ export async function GET(request: Request) {
 	const limit = Number.isFinite(limitRaw) ? Math.min(MAX_LIMIT, Math.max(MIN_LIMIT, limitRaw)) : DEFAULT_LIMIT;
 
 	if (query.length < MIN_QUERY_LENGTH) {
-		return ok({ query, results: [] satisfies SearchResult[], total: 0 });
+		return ok({ query, results: [] satisfies SearchResult[], total: 0 }, { headers: PUBLIC_CACHE_HEADERS });
 	}
 
 	try {
@@ -86,7 +92,7 @@ export async function GET(request: Request) {
 			};
 		});
 
-		return ok({ query, results, total: page.total });
+		return ok({ query, results, total: page.total }, { headers: PUBLIC_CACHE_HEADERS });
 	} catch (error) {
 		logger.error({ error, query }, "storefront search failed");
 		return serverError("Search failed. Please try again.");

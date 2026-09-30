@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 		return csrf;
 	}
 
-	const rateLimited = enforceChatPollRateLimit(request);
+	const rateLimited = await enforceChatPollRateLimit(request);
 	if (rateLimited) {
 		return rateLimited;
 	}

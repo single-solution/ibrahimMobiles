@@ -18,10 +18,7 @@ export const SECONDARY_DEAL_BUTTON_CLASS = classNames(
 );
 
 /** PDP offer info — home pill shape, deals-page notice colors (not CTA fill). */
-export const PDP_INFO_OFFER_PILL_CLASS = classNames(
-	DEAL_BUTTON_CLASS,
-	"border-[var(--color-accent-200)] bg-[var(--color-accent-50)] focus-visible:ring-[var(--color-accent-300)]",
-);
+export const PDP_INFO_OFFER_PILL_CLASS = classNames(DEAL_BUTTON_CLASS, "border-[var(--color-accent-200)] bg-[var(--color-accent-50)] focus-visible:ring-[var(--color-accent-300)]");
 
 export const PDP_INFO_OFFER_PILL_APPLIED_CLASS =
 	"border-[var(--color-accent-300)] bg-[var(--color-accent-100)]/80 ring-2 ring-[var(--color-accent-400)] ring-offset-2 ring-offset-[var(--color-canvas)]";
@@ -36,22 +33,12 @@ export const DEAL_NOTICE_CHIP_CLASS =
 export const DEAL_NOTICE_CHIP_APPLIED_CLASS =
 	"border-[var(--color-accent-300)] bg-[var(--color-accent-100)]/80 ring-2 ring-[var(--color-accent-400)] ring-offset-2 ring-offset-[var(--color-canvas)]";
 
-export function DealNoticeChipContent({
-	badgeLabel,
-	discountLabel,
-	title,
-}: {
-	badgeLabel: string;
-	discountLabel: string;
-	title: string;
-}) {
+export function DealNoticeChipContent({ badgeLabel, discountLabel, title }: { badgeLabel: string; discountLabel: string; title: string }) {
 	return (
 		<>
 			<NoticeDealBadge label={badgeLabel} />
 			<span className="shrink-0 text-[12px] font-bold leading-none text-[var(--color-accent-800)] md:text-[13px]">{discountLabel}</span>
-			<span className="min-w-0 flex-1 truncate text-[11px] font-medium leading-snug text-[var(--color-ink-700)] md:max-w-[14rem] md:text-[13px] lg:max-w-[18rem]">
-				{title}
-			</span>
+			<span className="min-w-0 flex-1 truncate text-[11px] font-medium leading-snug text-[var(--color-ink-700)] md:max-w-[14rem] md:text-[13px] lg:max-w-[18rem]">{title}</span>
 		</>
 	);
 }

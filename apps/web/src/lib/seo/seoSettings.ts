@@ -10,26 +10,18 @@
  *     org block) that we don't want to leak into every storefront
  *     component prop tree.
  *
- * Reads go through `unstable_cache` keyed on a constant so a 30s window
- * collapses the per-request Mongo round-trip; admin SEO saves bust the
- * `STOREFRONT_CACHE_TAG` to surface immediately.
+ * Reads come from the shared cached settings entries in `cached.ts`
+ * (1h, `settings` tag — admin SEO saves bust it via `/api/revalidate`).
  */
 
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { connectDB, getStoreSettings, Setting } from "@store/db";
 import { logger, resolvePublicSiteUrl, type StoredImage, type StoreSettings } from "@store/shared";
 
-import { STOREFRONT_CACHE_TAG } from "@/lib/core/cached";
+import { getStoreSettingsCached, getStorefrontSettingDocsCached } from "@/lib/core/cached";
 import type { SeoSettings } from "./composeSeoMeta";
 
 const SEO_KEY_PREFIXES = ["seo.", "store.logo", "store.favicon"] as const;
-
-interface RawSettingDoc {
-	key: string;
-	value: unknown;
-}
 
 function asString(value: unknown, fallback = ""): string {
 	if (typeof value === "string") return value;
@@ -51,7 +43,9 @@ function seoSettingsFromStore(store: StoreSettings, map: Map<string, unknown>): 
 	const ogImageDefault = map.get("seo.ogImageDefault");
 	const storeLogo = map.get("store.logo");
 	const fallbackOgUrl =
-		(store.brandLogoLight.trim() || store.brandLogoDark.trim() || "") ||
+		store.brandLogoLight.trim() ||
+		store.brandLogoDark.trim() ||
+		"" ||
 		(isStoredImage(ogImageDefault) ? ogImageDefault.variants.detail : isStoredImage(storeLogo) ? storeLogo.variants.detail : "") ||
 		"";
 
@@ -66,39 +60,17 @@ function seoSettingsFromStore(store: StoreSettings, map: Map<string, unknown>): 
 	};
 }
 
-async function seoSettingsFallback(): Promise<SeoSettings> {
-	const store = await getStoreSettings();
-	return seoSettingsFromStore(store, new Map());
-}
-
-const TIMEZONE_INVARIANT_TTL_SECONDS = 30;
-
-const loadSeoSettings = unstable_cache(
-	async (): Promise<SeoSettings> => {
-		try {
-			await connectDB();
-			const [store, docs] = await Promise.all([
-				getStoreSettings(),
-				Setting.find({
-					key: {
-						$in: ["seo.storeName", "seo.titleTemplate", "seo.defaultDescription", "seo.ogImageDefault", "store.logo"],
-					},
-				})
-					.select({ key: 1, value: 1 })
-					.lean<RawSettingDoc[]>(),
-			]);
-			const map = new Map(docs.map((doc) => [doc.key, doc.value]));
-			return seoSettingsFromStore(store, map);
-		} catch (error) {
-			logger.error({ error }, "seo-settings: load failed, using store fallbacks");
-			return seoSettingsFallback();
-		}
-	},
-	["seo-settings"],
-	{ revalidate: TIMEZONE_INVARIANT_TTL_SECONDS, tags: [STOREFRONT_CACHE_TAG] },
-);
-
-export const getSeoSettings = cache(() => loadSeoSettings());
+export const getSeoSettings = cache(async (): Promise<SeoSettings> => {
+	const store = await getStoreSettingsCached();
+	try {
+		const docs = await getStorefrontSettingDocsCached();
+		const map = new Map(docs.map((doc) => [doc.key, doc.value]));
+		return seoSettingsFromStore(store, map);
+	} catch (error) {
+		logger.error({ error }, "seo-settings: load failed, using store fallbacks");
+		return seoSettingsFromStore(store, new Map());
+	}
+});
 
 // The set of Setting keys this helper reads — exported so admin write
 // paths can include them in cache-bust decisions.

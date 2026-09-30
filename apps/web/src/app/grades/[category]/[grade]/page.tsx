@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 import { categoryHref } from "@/lib/catalog/productPaths";
 import { FILTER_PARAM_KEYS } from "@/lib/core/filterParams";
@@ -13,5 +13,5 @@ interface GradeGlossaryPageProps {
  */
 export default async function GradeGlossaryPage({ params }: GradeGlossaryPageProps) {
 	const { category, grade } = await params;
-	redirect(`${categoryHref(category)}?${FILTER_PARAM_KEYS.grades}=${encodeURIComponent(grade)}`);
+	permanentRedirect(`${categoryHref(category)}?${FILTER_PARAM_KEYS.grades}=${encodeURIComponent(grade)}`);
 }

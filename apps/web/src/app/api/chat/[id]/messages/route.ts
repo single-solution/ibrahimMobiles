@@ -13,6 +13,12 @@
  *   - `unreadByCustomer` reset to 0 (we just round-tripped).
  *   - `status` flipped to `open` when it was `resolved` so the team
  *     sees it back in the active queue.
+ *
+ * The AI assistant reply is generated **after** the response is sent
+ * (`after()`), so the customer's POST returns in ~100ms instead of waiting on
+ * up to four LLM round-trips. The response carries `assistantPending: true`
+ * and the widget polls quickly (`transport.expectReply()`) until the reply
+ * lands. LLM usage is capped per IP / customer / day (see `replyBudget.ts`).
  */
 
 import { after } from "next/server";
@@ -40,7 +46,8 @@ import { getChatSettings } from "@/lib/chat/chatSettings";
 
 import { resolveChatAccess } from "@/lib/chat/access";
 import { claimAnonymousThreadIfNeeded } from "@/lib/chat/claimAnonymousThread";
-import { maybeReplyWithAssistant, reloadInquiry } from "@/lib/chat/assistant/maybeReply";
+import { assistantWouldReply, maybeReplyWithAssistant } from "@/lib/chat/assistant/maybeReply";
+import { assistantBudgetIp, consumeAssistantReplyBudget } from "@/lib/chat/assistant/replyBudget";
 import { toThreadLatestPage } from "@/lib/chat/serializer";
 import type { InquiryLean } from "@/lib/chat/serializer";
 
@@ -57,6 +64,8 @@ interface PostBody {
 const MAX_PER_WINDOW = 30;
 
 export const dynamic = "force-dynamic";
+/** Headroom for the background assistant reply (`after()` shares the invocation). */
+export const maxDuration = 60;
 
 export async function POST(request: Request, { params }: RouteContext) {
 	const csrf = enforceSameOrigin(request);
@@ -68,7 +77,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 	const access = await resolveChatAccess(id);
 	if (access instanceof Response) return access;
 
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "chat-message",
 		identifier: access.inquiry.phoneNumber,
 		max: MAX_PER_WINDOW,
@@ -160,31 +169,39 @@ export async function POST(request: Request, { params }: RouteContext) {
 		}
 
 		const [settings, integration] = await Promise.all([getStoreSettings(), getIntegrationSettings()]);
-		const { notifyEmails, notifyWhatsAppPhones } = await resolveInquiryStaffNotifyTargets(refreshed, integration, settings);
-		if (notifyEmails.length || notifyWhatsAppPhones.length) {
-			after(() => notifyStaffOnCustomerMessage({
-				inquiryId: inquiryId.toString(),
-				customerName: refreshed.customerName ?? "Guest",
-				phoneNumber: refreshed.phoneNumber,
-				messagePreview: bodyResult,
-				notifyEmails,
-				notifyWhatsAppPhones,
-				siteName: settings.siteName,
-				adminSiteUrl: integration.adminSiteUrl.trim() || undefined,
-			}));
+		const { notifyEmails } = await resolveInquiryStaffNotifyTargets(refreshed, integration, settings);
+		if (notifyEmails.length) {
+			after(() =>
+				notifyStaffOnCustomerMessage({
+					inquiryId: inquiryId.toString(),
+					customerName: refreshed.customerName ?? "Guest",
+					phoneNumber: refreshed.phoneNumber,
+					messagePreview: bodyResult,
+					notifyEmails,
+					siteName: settings.siteName,
+					adminSiteUrl: integration.adminSiteUrl.trim() || undefined,
+				}),
+			);
 		}
 
 		const verifiedCustomerId =
 			session?.user?.role === "customer" && session.user.customerId && refreshed.customerId?.toString() === session.user.customerId ? session.user.customerId : undefined;
 
-		try {
-			await maybeReplyWithAssistant(refreshed, { verifiedCustomerId });
-		} catch (assistantError) {
-			logger.error({ assistantError, inquiryId: id }, "chat-assistant: auto-reply failed");
+		const assistantPending = await assistantWouldReply(refreshed).catch(() => false);
+		if (assistantPending) {
+			const budgetIp = assistantBudgetIp(request);
+			const customerKey = verifiedCustomerId ?? refreshed.customerId?.toString() ?? refreshed.phoneNumber ?? inquiryId.toString();
+			after(async () => {
+				try {
+					const llmAllowed = await consumeAssistantReplyBudget({ ip: budgetIp, customerKey });
+					await maybeReplyWithAssistant(refreshed, { verifiedCustomerId, llmAllowed });
+				} catch (assistantError) {
+					logger.error({ assistantError, inquiryId: id }, "chat-assistant: auto-reply failed");
+				}
+			});
 		}
 
-		const withAssistant = (await reloadInquiry(inquiryId)) ?? refreshed;
-		return created(toThreadLatestPage(withAssistant));
+		return created({ ...toThreadLatestPage(refreshed), assistantPending });
 	} catch (error) {
 		logger.error({ error, inquiryId: id }, "Failed to post chat message");
 		return serverError("Could not send your message. Please try again.");

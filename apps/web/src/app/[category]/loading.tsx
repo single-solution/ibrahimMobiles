@@ -1,6 +1,6 @@
 import { ShopCategoryPageLoading } from "@/components/shared/ShopListingSkeleton";
 
-/** Listing shell only — banner lives in the category layout Suspense fallback. */
+/** Listing shell incl. the intro banner (the banner now lives in the page, not the layout). */
 export default function ShopCategoryLoading() {
-	return <ShopCategoryPageLoading />;
+	return <ShopCategoryPageLoading includeHero />;
 }

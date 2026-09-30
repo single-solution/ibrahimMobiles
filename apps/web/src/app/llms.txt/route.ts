@@ -16,9 +16,7 @@ export async function GET() {
 	const supportPhone = store.supportPhone?.trim() || "+92 311 4512735";
 	const whatsapp = store.whatsappNumber?.trim() || supportPhone;
 	const supportEmail = store.supportEmail?.trim() || "info@ibrahim-mobiles.com";
-	const storeAddress =
-		store.storeAddressLine1?.trim() ||
-		"Shop no LG 42 Lower Ground, Hall Road, Garhi Shahu, Lahore, 54000, Pakistan";
+	const storeAddress = store.storeAddressLine1?.trim() || "Shop no LG 42 Lower Ground, Hall Road, Garhi Shahu, Lahore, 54000, Pakistan";
 	const hours = store.storeHours?.trim() || "Mon-Sat • 11:00 AM - 10:00 PM (PKT)";
 
 	const activeCategories = categories.filter((c) => c.isActive);
@@ -43,20 +41,10 @@ ${siteName} is a trusted retail and online store based on Hall Road, Lahore, Pak
 - **Warranty & Inspection**: Hardware warranty and battery health checks on graded devices.
 
 ## Device Condition Grades
-${grades
-	.map(
-		(g) =>
-			`- **${g.label}**: ${g.notes || "Thoroughly tested and certified for hardware, network, and battery health."}`,
-	)
-	.join("\n")}
+${grades.map((g) => `- **${g.label}**: ${g.notes || "Thoroughly tested and certified for hardware, network, and battery health."}`).join("\n")}
 
 ## Primary Catalog Categories
-${activeCategories
-	.map(
-		(c) =>
-			`- [${c.label}](${baseUrl}/${c.slug}): ${c.description || `Browse quality ${c.label.toLowerCase()} available at ${siteName}.`}`,
-	)
-	.join("\n")}
+${activeCategories.map((c) => `- [${c.label}](${baseUrl}/${c.slug}): ${c.description || `Browse quality ${c.label.toLowerCase()} available at ${siteName}.`}`).join("\n")}
 - [Deals & Special Offers](${baseUrl}/deals): Limited-time bundle deals and bank transfer discounts.
 
 ## Full LLM & Agent Catalog Index

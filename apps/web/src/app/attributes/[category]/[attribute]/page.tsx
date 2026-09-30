@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 import { categoryHref } from "@/lib/catalog/productPaths";
 
@@ -12,5 +12,5 @@ interface AttributeGlossaryPageProps {
  */
 export default async function AttributeGlossaryPage({ params }: AttributeGlossaryPageProps) {
 	const { category } = await params;
-	redirect(categoryHref(category));
+	permanentRedirect(categoryHref(category));
 }

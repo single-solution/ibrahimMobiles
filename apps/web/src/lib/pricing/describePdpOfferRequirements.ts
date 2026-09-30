@@ -53,9 +53,7 @@ function resolveCategoryLabels(categorySlugs: string[], categoryLabelsBySlug: Re
 }
 
 function resolveBrandLabels(brandSlugs: string[], context: PdpOfferRequirementsContext): string {
-	return brandSlugs
-		.map((slug) => (slug === context.product.brandSlug ? context.brandName : humanizeSlug(slug)))
-		.join(" or ");
+	return brandSlugs.map((slug) => (slug === context.product.brandSlug ? context.brandName : humanizeSlug(slug))).join(" or ");
 }
 
 function formatPriceRangeCondition(condition: OfferCondition): string | null {
@@ -240,9 +238,7 @@ function rowsFromConditions(conditions: OfferCondition[], context: PdpOfferRequi
 /** Labeled requirement blocks — one block per OR scenario on the offer. */
 export function describePdpOfferRequirementBlocks(offer: ActiveOffer, context: PdpOfferRequirementsContext): PdpOfferRequirementBlock[] {
 	const bundles = extractRequirementConditionBundles(offer.conditions);
-	const blocks = bundles
-		.map((bundle) => ({ rows: rowsFromConditions(bundle, context) }))
-		.filter((block) => block.rows.length > 0);
+	const blocks = bundles.map((bundle) => ({ rows: rowsFromConditions(bundle, context) })).filter((block) => block.rows.length > 0);
 
 	const minQuantity = resolveOfferMinQuantity(offer);
 	const quantityOnly = minQuantity > 1 && blocks.length === 0;

@@ -35,9 +35,7 @@ function SingleDealLink({ offer }: { offer: Offer }) {
 			</span>
 			<HeroDealBadge label={offer.badgeLabel} />
 			<span className="text-[13px] font-extrabold leading-none text-[var(--color-accent-700)] md:text-sm">{offer.discountLabel}</span>
-			<span className="line-clamp-2 text-[11px] font-medium leading-snug text-[var(--color-ink-800)] md:line-clamp-none md:text-[13px] md:text-center">
-				{offer.title}
-			</span>
+			<span className="line-clamp-2 text-[11px] font-medium leading-snug text-[var(--color-ink-800)] md:line-clamp-none md:text-[13px] md:text-center">{offer.title}</span>
 		</Link>
 	);
 }

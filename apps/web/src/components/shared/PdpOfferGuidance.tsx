@@ -4,15 +4,8 @@ import { Check } from "lucide-react";
 
 import { classNames, formatOfferDiscountLabel, type ActiveOffer, type AttributeDescriptor, type GradeDescriptor, type Product } from "@store/shared";
 
-import {
-	PDP_INFO_OFFER_PILL_APPLIED_CLASS,
-	PDP_INFO_OFFER_PILL_CLASS,
-	HeroDealBadge,
-} from "@/app/_components/shop/dealOfferButtonStyles";
-import {
-	summarizePdpOfferRequirementsInline,
-	type PdpOfferRequirementsContext,
-} from "@/lib/pricing/describePdpOfferRequirements";
+import { PDP_INFO_OFFER_PILL_APPLIED_CLASS, PDP_INFO_OFFER_PILL_CLASS, HeroDealBadge } from "@/app/_components/shop/dealOfferButtonStyles";
+import { summarizePdpOfferRequirementsInline, type PdpOfferRequirementsContext } from "@/lib/pricing/describePdpOfferRequirements";
 
 interface PdpOfferGuidanceProps {
 	offers: ActiveOffer[];
@@ -24,15 +17,7 @@ interface PdpOfferGuidanceProps {
 	categoryLabelsBySlug: Record<string, string>;
 }
 
-export function PdpOfferGuidance({
-	offers,
-	appliedOfferId,
-	product,
-	brandName,
-	grades,
-	categoryAttributes,
-	categoryLabelsBySlug,
-}: PdpOfferGuidanceProps) {
+export function PdpOfferGuidance({ offers, appliedOfferId, product, brandName, grades, categoryAttributes, categoryLabelsBySlug }: PdpOfferGuidanceProps) {
 	if (offers.length === 0) {
 		return null;
 	}
@@ -54,10 +39,7 @@ export function PdpOfferGuidance({
 				const badgeLabel = offer.badgeLabel?.trim() || "Deal";
 
 				return (
-					<article
-						key={offer.id}
-						className={classNames(PDP_INFO_OFFER_PILL_CLASS, isApplied && PDP_INFO_OFFER_PILL_APPLIED_CLASS)}
-					>
+					<article key={offer.id} className={classNames(PDP_INFO_OFFER_PILL_CLASS, isApplied && PDP_INFO_OFFER_PILL_APPLIED_CLASS)}>
 						<span className="flex min-w-0 items-center justify-between gap-1 md:contents">
 							<HeroDealBadge label={badgeLabel} />
 							{isApplied ? (

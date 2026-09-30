@@ -11,10 +11,7 @@ async function resolveTopProduct(query: string): Promise<Product | null> {
 	return matches[0] ?? null;
 }
 
-export async function buildCatalogComparisonFallback(input: {
-	customerMessage: string;
-	requiredLanguage: CustomerMessageLanguage;
-}): Promise<string[] | null> {
+export async function buildCatalogComparisonFallback(input: { customerMessage: string; requiredLanguage: CustomerMessageLanguage }): Promise<string[] | null> {
 	const queries = extractComparisonQueries(input.customerMessage);
 	if (queries.length < 2) {
 		return null;
@@ -52,18 +49,14 @@ export async function buildCatalogComparisonFallback(input: {
 
 	if (isUrdu) {
 		return [
-			allFound
-				? "Dono models ki live comparison — jo abhi catalog mein hai:"
-				: "Jo match mila us hisaab se live comparison:",
+			allFound ? "Dono models ki live comparison — jo abhi catalog mein hai:" : "Jo match mila us hisaab se live comparison:",
 			table,
 			"Camera, battery, ya iOS vs Android pe focus karna hai? Bata dein, main ek clear recommend kar dun ga.",
 		];
 	}
 
 	return [
-		allFound
-			? "Great question — here's a live side-by-side from our catalog:"
-			: "Here's what we have in stock for that comparison (some models may need sourcing):",
+		allFound ? "Great question — here's a live side-by-side from our catalog:" : "Here's what we have in stock for that comparison (some models may need sourcing):",
 		table,
 		"Tell me your priority — camera, battery, or iOS vs Android — and I'll recommend one.",
 	];

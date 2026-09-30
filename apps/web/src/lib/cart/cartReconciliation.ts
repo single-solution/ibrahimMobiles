@@ -1,6 +1,6 @@
 import { formatPrice } from "@store/shared";
 
-import { getCartSnapshot, remapCartLine, removeCartItem } from "@/lib/cart/store";
+import { dropCartOfferLocks, getCartSnapshot, remapCartLine, removeCartItem } from "@/lib/cart/store";
 import type { CartItem } from "@/lib/cart/types";
 
 export interface CartReconcileResponseLine {
@@ -47,10 +47,7 @@ function toReconcilePayload(items: CartItem[]) {
 	}));
 }
 
-function applyReconcileResults(
-	lines: CartReconcileResponseLine[],
-	toast?: (message: string, options?: { tone?: "info" | "success" }) => void,
-) {
+function applyReconcileResults(lines: CartReconcileResponseLine[], toast?: (message: string, options?: { tone?: "info" | "success" }) => void) {
 	for (const result of lines) {
 		if (result.status === "unavailable") {
 			removeCartItem(result.id);
@@ -90,10 +87,7 @@ function applyReconcileResults(
 				maxQuantity: result.maxQuantity,
 			});
 			if (priceChanged) {
-				toast?.(
-					`${result.productName ?? currentLine.productName} is now ${formatPrice(result.unitPriceRupees)} in your cart.`,
-					{ tone: "info" },
-				);
+				toast?.(`${result.productName ?? currentLine.productName} is now ${formatPrice(result.unitPriceRupees)} in your cart.`, { tone: "info" });
 			}
 		}
 	}
@@ -118,13 +112,48 @@ async function fetchReconcile(items: CartItem[]): Promise<CartReconcileResponseL
 	return data.lines ?? [];
 }
 
+/** Max ids `/api/offers/resolve` accepts per request (matches the cart line cap). */
+const MAX_RESOLVE_OFFER_IDS = 20;
+
+/**
+ * Drop catalog-deal locks whose offer has ended, been disabled or hit its
+ * usage limit — otherwise the cart keeps showing a price checkout won't honor.
+ * A failed lookup leaves locks untouched (the server ignores stale ones anyway).
+ */
+async function dropStaleOfferLocks(toast?: (message: string, options?: { tone?: "info" | "success" }) => void) {
+	const lockedIds = [
+		...new Set(
+			getCartSnapshot()
+				.items.map((line) => line.appliedOffer?.id ?? line.appliedOfferId)
+				.filter((offerId): offerId is string => typeof offerId === "string" && offerId.length > 0),
+		),
+	].slice(0, MAX_RESOLVE_OFFER_IDS);
+	if (lockedIds.length === 0) {
+		return;
+	}
+
+	try {
+		const response = await fetch(`/api/offers/resolve?ids=${encodeURIComponent(lockedIds.join(","))}`);
+		if (!response.ok) {
+			return;
+		}
+		const offers = (await response.json()) as Array<{ id?: string }>;
+		const liveIds = new Set(offers.map((offer) => offer.id).filter((offerId): offerId is string => typeof offerId === "string"));
+		const staleIds = new Set(lockedIds.filter((offerId) => !liveIds.has(offerId)));
+		const changedLines = dropCartOfferLocks(staleIds);
+		for (const productName of changedLines) {
+			toast?.(`The deal on ${productName} has ended — it's now at the regular price.`, { tone: "info" });
+		}
+	} catch {
+		// Non-fatal — checkout re-validates offers server-side.
+	}
+}
+
 /**
  * Sync cart lines with live catalog (deduped — concurrent callers share one request).
  * @returns `true` when reconciliation succeeded; `false` on network/API failure.
  */
-export async function reconcileCartWithCatalog(
-	toast?: (message: string, options?: { tone?: "info" | "success" }) => void,
-): Promise<boolean> {
+export async function reconcileCartWithCatalog(toast?: (message: string, options?: { tone?: "info" | "success" }) => void): Promise<boolean> {
 	if (activeReconcile) {
 		return activeReconcile;
 	}
@@ -139,6 +168,7 @@ export async function reconcileCartWithCatalog(
 		try {
 			const lines = await fetchReconcile(items);
 			applyReconcileResults(lines, toast);
+			await dropStaleOfferLocks(toast);
 			return true;
 		} catch {
 			toast?.("Could not refresh your cart. Try again before checkout.", { tone: "info" });

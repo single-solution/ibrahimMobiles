@@ -16,12 +16,7 @@ interface CheckoutSuccessProps {
 }
 
 export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarned, pointsRedeemed, orderStatus }: CheckoutSuccessProps) {
-	const orderPayment =
-		payment === "bank-transfer" || payment === "card" || payment === "cod"
-			? CHECKOUT_TO_ORDER_PAYMENT[payment]
-			: payment;
-	const isCardConfirmed = orderPayment === "card" && orderStatus === "confirmed";
-	const isCardPending = orderPayment === "card" && orderStatus === "pending-payment";
+	const orderPayment = payment === "bank-transfer" || payment === "card" || payment === "cod" ? CHECKOUT_TO_ORDER_PAYMENT[payment] : payment;
 	const isBankTransferPending = orderPayment === "bank-transfer" && orderStatus === "pending-payment";
 	const isCod = orderPayment === "cod";
 	const isEarnCredited = isLoyaltyEarnCredited(orderStatus);
@@ -55,13 +50,7 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 							<span className="mt-1 size-1.5 rounded-full bg-[var(--color-accent-600)]" />
 							<p>
 								<strong className="text-[var(--color-ink-900)]">Within 2 hours</strong> —{" "}
-								{isCardConfirmed || isCod
-									? "we prep your order for final QC."
-									: isBankTransferPending
-										? "send your bank transfer screenshot on WhatsApp so we can confirm payment."
-										: isCardPending
-											? "complete card payment online to confirm your order."
-											: "we prep your order for final QC."}
+								{isBankTransferPending ? "send your bank transfer screenshot on WhatsApp so we can confirm payment." : "we prep your order for final QC."}
 							</p>
 						</li>
 						<li className="flex items-start gap-3">
@@ -79,31 +68,9 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 					</ul>
 				</Card>
 
-				{isCardConfirmed ? (
-					<div className="reveal mx-auto mt-4 max-w-xl rounded-[var(--radius-lg)] border border-[var(--color-success-200)] bg-[var(--color-success-50)] p-4 text-[13px] text-[var(--color-success-900)] md:mt-6">
-						Card payment received — your order is confirmed and moving to packing.
-					</div>
-				) : null}
-
 				{isBankTransferPending ? (
 					<div className="reveal mx-auto mt-4 max-w-xl md:mt-6" style={{ ["--reveal-delay" as string]: "280ms" }}>
-						<PaymentInstructionsCard
-							payment="bank-transfer"
-							orderNumber={orderNumber}
-							totalRupees={totalRupees}
-							isPaymentComplete={false}
-						/>
-					</div>
-				) : null}
-
-				{isCardPending ? (
-					<div className="reveal mx-auto mt-4 max-w-xl md:mt-6" style={{ ["--reveal-delay" as string]: "280ms" }}>
-						<PaymentInstructionsCard
-							payment="card"
-							orderNumber={orderNumber}
-							totalRupees={totalRupees}
-							isPaymentComplete={false}
-						/>
+						<PaymentInstructionsCard payment="bank-transfer" orderNumber={orderNumber} totalRupees={totalRupees} isPaymentComplete={false} />
 					</div>
 				) : null}
 
@@ -123,8 +90,7 @@ export function CheckoutSuccess({ orderNumber, payment, totalRupees, pointsEarne
 								<p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[var(--color-accent-700)]">{LOYALTY_PROGRAM_NAME}</p>
 								{pointsEarned > 0 && (
 									<p className="text-[14px] font-semibold text-[var(--color-ink-900)] md:text-[15px]">
-										{isEarnCredited ? "You earned" : "You&rsquo;ll earn"}{" "}
-										<span className="text-[var(--color-accent-800)]">{formatPoints(pointsEarned)}</span>
+										{isEarnCredited ? "You earned" : "You&rsquo;ll earn"} <span className="text-[var(--color-accent-800)]">{formatPoints(pointsEarned)}</span>
 										{!isEarnCredited ? " when delivered" : null}
 										{pointsRedeemed > 0 ? (
 											<>

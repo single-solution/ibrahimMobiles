@@ -12,13 +12,7 @@ interface DealOfferButtonLinkProps {
 	className?: string;
 }
 
-function DealOfferButtonContent({
-	offer,
-	trailing,
-}: {
-	offer: Offer;
-	trailing: ReactNode;
-}) {
+function DealOfferButtonContent({ offer, trailing }: { offer: Offer; trailing: ReactNode }) {
 	return (
 		<>
 			<span className="flex min-w-0 items-center justify-between gap-1 md:contents">
@@ -27,9 +21,7 @@ function DealOfferButtonContent({
 			</span>
 			<span className="flex min-w-0 flex-1 flex-col gap-0.5 md:contents">
 				<span className="text-[13px] font-extrabold leading-none text-[var(--color-accent-700)] md:text-sm">{offer.discountLabel}</span>
-				<span className="line-clamp-2 text-[11px] font-medium leading-snug text-[var(--color-ink-800)] md:line-clamp-none md:text-[13px] md:text-center">
-					{offer.title}
-				</span>
+				<span className="line-clamp-2 text-[11px] font-medium leading-snug text-[var(--color-ink-800)] md:line-clamp-none md:text-[13px] md:text-center">{offer.title}</span>
 			</span>
 		</>
 	);
@@ -66,8 +58,7 @@ export function DealOfferToggleButton({ offer, isActive, onToggle }: DealOfferTo
 			onClick={onToggle}
 			className={classNames(
 				PRIMARY_DEAL_BUTTON_CLASS,
-				isActive &&
-					"ring-2 ring-[var(--color-accent-700)] ring-offset-2 ring-offset-[var(--color-canvas)] max-md:ring-inset max-md:ring-offset-0",
+				isActive && "ring-2 ring-[var(--color-accent-700)] ring-offset-2 ring-offset-[var(--color-canvas)] max-md:ring-inset max-md:ring-offset-0",
 			)}
 		>
 			<DealOfferButtonContent

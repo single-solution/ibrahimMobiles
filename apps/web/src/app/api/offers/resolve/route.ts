@@ -9,7 +9,7 @@ const MAX_RESOLVE_IDS = 20;
 const OFFERS_RESOLVE_PER_MINUTE = 60;
 
 export async function GET(request: Request) {
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: "storefront-offers-resolve",
 		max: OFFERS_RESOLVE_PER_MINUTE,
 		windowMs: 60_000,

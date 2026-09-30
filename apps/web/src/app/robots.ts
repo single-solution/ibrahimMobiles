@@ -6,6 +6,9 @@
  *
  * `/api/` is always disallowed regardless of admin config — there's no
  * legitimate reason to expose route handlers to crawlers.
+ *
+ * A single `*` group: a named-bot group with identical rules was redundant
+ * (bots fall back to `*`) and risked drifting out of sync with it.
  */
 import type { MetadataRoute } from "next";
 
@@ -42,50 +45,6 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 		rules: [
 			{
 				userAgent: "*",
-				allow: "/",
-				disallow,
-			},
-			{
-				userAgent: [
-					// Google & Google AI (Gemini)
-					"Googlebot",
-					"Googlebot-Image",
-					"Google-Extended",
-					// OpenAI (ChatGPT & ChatGPT Search)
-					"GPTBot",
-					"OAI-SearchBot",
-					"ChatGPT-User",
-					// Anthropic (Claude)
-					"ClaudeBot",
-					"anthropic-ai",
-					"Claude-Web",
-					// Perplexity AI
-					"PerplexityBot",
-					// Microsoft Bing & Copilot / Yahoo / DuckDuckGo
-					"Bingbot",
-					"msnbot",
-					"DuckDuckBot",
-					// Apple & Apple Intelligence (Siri / Spotlight)
-					"Applebot",
-					"Applebot-Extended",
-					// Meta AI & Social
-					"Meta-ExternalAgent",
-					"FacebookBot",
-					// ByteDance / TikTok AI
-					"Bytespider",
-					// Other AI & International Search Engines
-					"cohere-ai",
-					"Diffbot",
-					"YouBot",
-					"YandexBot",
-					"Baiduspider",
-					"Sogou",
-					"NaverBot",
-					"Yeti",
-					"Qwantify",
-					"SeznamBot",
-					"PetalBot",
-				],
 				allow: "/",
 				disallow,
 			},

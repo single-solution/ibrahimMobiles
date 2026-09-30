@@ -16,8 +16,18 @@ import {
 import { buildAssistantStoreContext } from "@/lib/chat/assistant/storeContext";
 import { ASSISTANT_TOOL_SCHEMAS, executeAssistantTool, type AssistantToolContext } from "@/lib/chat/assistant/tools";
 
-/** Max rounds where the model may request tools before it must answer in text. */
-const MAX_TOOL_ROUNDS = 3;
+/**
+ * Max rounds where the model may request tools before it must answer in text.
+ * Worst case LLM calls per reply = 1 + MAX_TOOL_ROUNDS + 1 language retry.
+ */
+const MAX_TOOL_ROUNDS = 2;
+
+/**
+ * Wall-clock budget for one assistant reply (all provider calls). Stays well
+ * under the messages route's `maxDuration = 60` so the reply is always
+ * persisted (or the fallback used) before the function is killed.
+ */
+const REPLY_DEADLINE_MS = 45_000;
 
 export interface AssistantChatTurn {
 	role: "user" | "assistant";
@@ -93,6 +103,9 @@ export async function generateAssistantReply(input: GenerateAssistantReplyInput)
 		{ role: "user", content: input.customerMessage },
 	];
 
+	// One deadline shared by every provider call in this reply.
+	const deadline = AbortSignal.timeout(REPLY_DEADLINE_MS);
+
 	const toolContext: AssistantToolContext = {
 		verifiedCustomerId: input.verifiedCustomerId,
 		escalation: { requested: false },
@@ -108,10 +121,11 @@ export async function generateAssistantReply(input: GenerateAssistantReplyInput)
 		tools: ASSISTANT_TOOL_SCHEMAS,
 		temperature: input.settings.assistantTemperature,
 		maxTokens: input.settings.assistantMaxTokens,
+		signal: deadline,
 	});
 
 	let round = 0;
-	while (result && result.toolCalls.length > 0 && round < MAX_TOOL_ROUNDS) {
+	while (result && result.toolCalls.length > 0 && round < MAX_TOOL_ROUNDS && !deadline.aborted) {
 		messages.push({ role: "assistant", content: result.reply, toolCalls: result.toolCalls });
 		// Tools in a round are independent (read-only lookups), so run them together
 		// and keep message order stable for the provider.
@@ -129,6 +143,7 @@ export async function generateAssistantReply(input: GenerateAssistantReplyInput)
 			tools: allowMoreTools ? ASSISTANT_TOOL_SCHEMAS : undefined,
 			temperature: input.settings.assistantTemperature,
 			maxTokens: input.settings.assistantMaxTokens,
+			signal: deadline,
 		});
 	}
 
@@ -138,11 +153,8 @@ export async function generateAssistantReply(input: GenerateAssistantReplyInput)
 	}
 
 	const reply = result.reply.trim();
-	if (reply && !assistantReplyMatchesLanguage(reply, requiredLanguage)) {
-		logger.warn(
-			{ provider, model, requiredLanguage, replyPreview: reply.slice(0, 120) },
-			"chat-assistant: language mismatch — retrying once",
-		);
+	if (reply && !assistantReplyMatchesLanguage(reply, requiredLanguage) && !deadline.aborted) {
+		logger.warn({ provider, model, requiredLanguage, replyPreview: reply.slice(0, 120) }, "chat-assistant: language mismatch — retrying once");
 		messages.push({ role: "assistant", content: reply });
 		messages.push({ role: "user", content: buildLanguageRetryInstruction(requiredLanguage) });
 		const retry = await callAssistantCompletion({
@@ -152,6 +164,7 @@ export async function generateAssistantReply(input: GenerateAssistantReplyInput)
 			messages,
 			temperature: input.settings.assistantTemperature,
 			maxTokens: input.settings.assistantMaxTokens,
+			signal: deadline,
 		});
 		if (retry?.reply?.trim() && assistantReplyMatchesLanguage(retry.reply.trim(), requiredLanguage)) {
 			return {

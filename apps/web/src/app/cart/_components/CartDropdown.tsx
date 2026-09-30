@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowUpRight, ShoppingBag, Trash2, X } from "lucide-react";
-import { ButtonLink } from "@store/ui";
+import { ButtonLink, useIsHydrated } from "@store/ui";
 import { QuantityStepper } from "@store/ui";
 import { ProductImage } from "@/components/shared/ProductImage";
 import { CartLinePrice } from "@/components/shared/CartLinePrice";
@@ -34,19 +34,12 @@ export function CartDropdown({ open, onClose }: CartDropdownProps) {
 	const cart = useCart();
 	const { pricing, appliedOffers } = useCartOfferPricing();
 	const { toast } = useToast();
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted: isPresent, status } = usePresence(open, CART_EXIT_MS);
 	const isClosing = status === "closing";
 	const dialogRef = useRef<HTMLDivElement>(null);
 
 	useFocusTrap(dialogRef, open);
-
-	// Mount-detection flag so we can skip the portal render on the SSR pass
-	// and avoid a hydration mismatch. Single setState on mount, never again.
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration detection
-		setIsHydrated(true);
-	}, []);
 
 	useEffect(() => {
 		if (!open) {
@@ -74,8 +67,11 @@ export function CartDropdown({ open, onClose }: CartDropdownProps) {
 
 	const overlay = (
 		<>
+			{/* Pointer-only backdrop: the dialog has its own labelled close
+			    button, so keep this out of the tab order / a11y tree. */}
 			<button
-				aria-label="Close cart"
+				aria-hidden
+				tabIndex={-1}
 				type="button"
 				onClick={onClose}
 				className={classNames(
@@ -83,7 +79,7 @@ export function CartDropdown({ open, onClose }: CartDropdownProps) {
 					isClosing ? "animate-sheet-fade-out" : "animate-sheet-fade",
 				)}
 			/>
-			<div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-modal)] hidden justify-center px-6 pt-[calc(var(--desktop-header-h)+8px)] md:flex lg:px-8">
+			<div className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-modal)] hidden justify-center px-6 pt-[calc(var(--desktop-header-h)+8px)] md:flex lg:px-8">
 				<div className="flex w-full max-w-[1440px] justify-end">
 					<div
 						ref={dialogRef}

@@ -2,8 +2,7 @@ import { ProductGridSkeleton } from "@/components/shared/ProductCardSkeleton";
 import { Skeleton, SkeletonScreen } from "@/components/ui/Skeleton";
 import { SHOP_CATEGORY_GRID_CLASS, SHOP_CATEGORY_PAGE_CLASS, SHOP_CATEGORY_SKELETON_CARDS } from "@/lib/catalog/shopListingGrid";
 
-const DEALS_HEADER_GRADIENT =
-	"linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 58%, var(--color-canvas)) 0%, var(--color-canvas) 62%, var(--color-canvas) 100%)";
+const DEALS_HEADER_GRADIENT = "linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 58%, var(--color-canvas)) 0%, var(--color-canvas) 62%, var(--color-canvas) 100%)";
 
 /** Deals route placeholder — header, offer pills, product grid. */
 export function DealsPageSkeleton() {

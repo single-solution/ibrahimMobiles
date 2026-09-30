@@ -13,6 +13,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { Check, Info, X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -46,13 +47,11 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
 	const [toasts, setToasts] = useState<ToastRecord[]>([]);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const nextIdRef = useRef(1);
 	const timersRef = useRef<Map<number, number>>(new Map());
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hydration detection for the portal
-		setIsHydrated(true);
 		const timers = timersRef.current;
 		return () => {
 			for (const handle of timers.values()) {

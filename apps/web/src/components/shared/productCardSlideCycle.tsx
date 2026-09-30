@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { type Product, type StoredImage } from "@store/shared";
 import { GradeBadge } from "@/components/shared/GradeBadge";
 import { ProductImage } from "@/components/shared/ProductImage";
 import { getProductGradesInDisplayOrder, getVariantsInDisplayOrder, scopeProductToGrade } from "@/lib/productSummary";
 import { useAttributesForCategory, useGradesForCategory } from "@/lib/core/storefrontReferenceContext";
 
-import { OVERLAY_CHIP_ROW_MAX_PX, TITLE_CHIP_ROW_MAX_PX, flattenChipGroups, getAttributeChipGroups, type ProductCardMediaSlide } from "./productCardChipModel";
+import { OVERLAY_CHIP_ROW_MAX_PX, TITLE_CHIP_ROW_MAX_PX, getAttributeChipGroups, type ProductCardMediaSlide } from "./productCardChipModel";
 import { GroupedAttributeChipRow } from "./productCardChipRow";
 import { ProductDealAvailableBadge } from "./ProductDealAvailableBadge";
 
 const GRADE_CYCLE_MS = 2000;
+/** Stagger buckets: cards advance on one of N sub-ticks so a grid does not
+ *  flip in lock-step, while still sharing a single timer. */
+const CYCLE_PHASE_BUCKETS = 4;
+const CYCLE_TICK_MS = GRADE_CYCLE_MS / CYCLE_PHASE_BUCKETS;
 
 export function buildProductCardGradeSlides(
 	catalog: Product,
@@ -71,8 +74,6 @@ export function ProductCardMediaCycle({
 	/** Product-level deal hint — not tied to the cycling grade / variant slide. */
 	offerCount?: number;
 }) {
-	const activeSlide = slides[activeIndex] ?? slides[0];
-
 	function renderDealAvailableBadge() {
 		if (offerCount <= 0) {
 			return null;
@@ -126,17 +127,6 @@ export function ProductCardMediaCycle({
 					)}
 				</div>
 			) : null}
-
-			<span className="sr-only" aria-live="polite">
-				{activeSlide
-					? (() => {
-							const labels = flattenChipGroups(activeSlide.titleChipGroups)
-								.map((chip) => chip.label)
-								.join(", ");
-							return activeSlide.gradeSlug ? `${activeSlide.gradeSlug}: ${labels}` : labels;
-						})()
-					: null}
-			</span>
 		</>
 	);
 }
@@ -156,36 +146,139 @@ export function ProductCardTitleChipCycle({ slides, activeIndex }: { slides: Pro
 	);
 }
 
+/* ─────────────── Shared, visibility-aware slide ticker ───────────────
+ * One module-level interval drives every cycling card. It only runs while
+ * at least one subscribed card is inside the viewport (single shared
+ * IntersectionObserver), not hover/focus-paused, and the tab is visible.
+ * Off-screen cards never re-render. */
+
+interface SlideCycleSubscriber {
+	inView: boolean;
+	paused: boolean;
+	phase: number;
+	advance: () => void;
+}
+
+const cycleSubscribers = new Map<Element, SlideCycleSubscriber>();
+let cycleObserver: IntersectionObserver | null = null;
+let cycleIntervalId: ReturnType<typeof setInterval> | null = null;
+let cycleTickCount = 0;
+let cycleVisibilityListenerAttached = false;
+
+function hasActiveCycleSubscriber(): boolean {
+	for (const subscriber of cycleSubscribers.values()) {
+		if (subscriber.inView && !subscriber.paused) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function onCycleTick() {
+	cycleTickCount = (cycleTickCount + 1) % CYCLE_PHASE_BUCKETS;
+	for (const subscriber of cycleSubscribers.values()) {
+		if (subscriber.inView && !subscriber.paused && subscriber.phase === cycleTickCount) {
+			subscriber.advance();
+		}
+	}
+}
+
+function syncCycleTicker() {
+	const shouldRun = typeof document !== "undefined" && document.visibilityState === "visible" && hasActiveCycleSubscriber();
+	if (shouldRun && cycleIntervalId === null) {
+		cycleIntervalId = setInterval(onCycleTick, CYCLE_TICK_MS);
+	} else if (!shouldRun && cycleIntervalId !== null) {
+		clearInterval(cycleIntervalId);
+		cycleIntervalId = null;
+	}
+}
+
+function getCycleObserver(): IntersectionObserver | null {
+	if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+		return null;
+	}
+	if (!cycleObserver) {
+		cycleObserver = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				const subscriber = cycleSubscribers.get(entry.target);
+				if (subscriber) {
+					subscriber.inView = entry.isIntersecting;
+				}
+			}
+			syncCycleTicker();
+		});
+	}
+	return cycleObserver;
+}
+
+function subscribeSlideCycle(element: Element, subscriber: SlideCycleSubscriber): () => void {
+	if (!cycleVisibilityListenerAttached && typeof document !== "undefined") {
+		cycleVisibilityListenerAttached = true;
+		document.addEventListener("visibilitychange", syncCycleTicker);
+	}
+	const observer = getCycleObserver();
+	// No IntersectionObserver (very old browsers): treat as always in view.
+	subscriber.inView = observer === null;
+	cycleSubscribers.set(element, subscriber);
+	observer?.observe(element);
+	syncCycleTicker();
+	return () => {
+		observer?.unobserve(element);
+		if (cycleSubscribers.get(element) === subscriber) {
+			cycleSubscribers.delete(element);
+		}
+		syncCycleTicker();
+	};
+}
+
+/**
+ * Cycles `activeIndex` through `slideCount` slides while the element
+ * attached via `ref` is on screen. Disabled entirely under
+ * `prefers-reduced-motion: reduce`.
+ */
 export function useSlideCycle(slideCount: number, cycleKey: string, enabled: boolean) {
 	const prefersReducedMotion = usePrefersReducedMotion();
 	const [index, setIndex] = useState(0);
-	const [paused, setPaused] = useState(false);
-	const staggerMs = useMemo(() => hashCycleOffset(cycleKey, GRADE_CYCLE_MS), [cycleKey]);
-	const shouldAnimate = enabled && !prefersReducedMotion && slideCount > 1 && !paused;
+	const [node, setNode] = useState<Element | null>(null);
+	const subscriberRef = useRef<SlideCycleSubscriber | null>(null);
+	const phase = useMemo(() => hashCycleOffset(cycleKey, CYCLE_PHASE_BUCKETS), [cycleKey]);
+	const shouldAnimate = enabled && !prefersReducedMotion && slideCount > 1;
 
 	useEffect(() => {
-		if (!shouldAnimate) {
+		if (!shouldAnimate || !node) {
 			return;
 		}
-
-		let intervalId: ReturnType<typeof setInterval> | undefined;
-		const timeoutId = setTimeout(() => {
-			intervalId = setInterval(() => {
-				setIndex((current) => (current + 1) % slideCount);
-			}, GRADE_CYCLE_MS);
-		}, staggerMs);
-
-		return () => {
-			clearTimeout(timeoutId);
-			if (intervalId) {
-				clearInterval(intervalId);
-			}
+		const subscriber: SlideCycleSubscriber = {
+			inView: false,
+			paused: false,
+			phase,
+			advance: () => setIndex((current) => (current + 1) % slideCount),
 		};
-	}, [shouldAnimate, slideCount, staggerMs]);
+		subscriberRef.current = subscriber;
+		const unsubscribe = subscribeSlideCycle(node, subscriber);
+		return () => {
+			subscriberRef.current = null;
+			unsubscribe();
+		};
+	}, [shouldAnimate, node, slideCount, phase]);
+
+	const setPaused = useCallback((paused: boolean) => {
+		const subscriber = subscriberRef.current;
+		if (!subscriber || subscriber.paused === paused) {
+			return;
+		}
+		subscriber.paused = paused;
+		syncCycleTicker();
+	}, []);
+
+	const ref = useCallback((element: Element | null) => {
+		setNode(element);
+	}, []);
 
 	return {
-		activeIndex: prefersReducedMotion ? 0 : index,
+		activeIndex: shouldAnimate ? index % slideCount : 0,
 		setPaused,
+		ref,
 	};
 }
 

@@ -7,7 +7,7 @@ import { classNames } from "@store/shared";
 
 import { usePresence } from "@/components/shared/motion/usePresence";
 import { shopCatalogPillClass } from "@/components/shared/shopCatalogPillStyles";
-import { Popover } from "@/components/ui/Popover";
+import { Popover } from "@store/ui";
 
 /** Matches `.animate-filter-panel-out` duration in globals.css. */
 const FILTER_PANEL_EXIT_MS = 220;

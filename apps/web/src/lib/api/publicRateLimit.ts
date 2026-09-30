@@ -26,12 +26,12 @@ interface PublicRateLimitOptions {
 	windowMs?: number;
 }
 
-export function enforcePublicRateLimit(request: Request, options: PublicRateLimitOptions): Response | null {
+export async function enforcePublicRateLimit(request: Request, options: PublicRateLimitOptions): Promise<Response | null> {
 	const ip = getClientIp(request);
 	// Bind the bucket to ip + identifier so the same shop (NAT) can still serve
 	// many distinct users; the abusive caller is the (ip, phone) pair.
 	const key = options.identifier ? `${ip}:${options.identifier}` : ip;
-	const { isAllowed, retryAfterMs } = checkRateLimit({
+	const { isAllowed, retryAfterMs } = await checkRateLimit({
 		scope: options.scope,
 		key,
 		max: options.max ?? DEFAULT_MAX_ATTEMPTS,

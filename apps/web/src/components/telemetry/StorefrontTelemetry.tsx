@@ -36,14 +36,31 @@ function getVisitorId(): string {
 	}
 }
 
-function sendTelemetry(payload: Record<string, unknown>) {
-	if (typeof window === "undefined") return;
+type TelemetryEvent = Record<string, unknown>;
 
-	const data = JSON.stringify(payload);
+/** Server accepts at most 50 events per request (`/api/telemetry`). */
+const MAX_BATCH = 50;
+/** Flush early if a long session piles up events without ever hiding. */
+const EAGER_FLUSH_AT = 30;
+/** Fraction of page loads that report Core Web Vitals. */
+const WEB_VITALS_SAMPLE_RATE = 0.1;
+
+const queue: TelemetryEvent[] = [];
+let flushListenersBound = false;
+let vitalsSampled: boolean | null = null;
+
+function isVitalsSampled(): boolean {
+	if (vitalsSampled === null) {
+		vitalsSampled = Math.random() < WEB_VITALS_SAMPLE_RATE;
+	}
+	return vitalsSampled;
+}
+
+function postBatch(events: TelemetryEvent[]) {
+	const data = JSON.stringify({ events });
 	if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
 		const blob = new Blob([data], { type: "application/json" });
-		const sent = navigator.sendBeacon("/api/telemetry", blob);
-		if (sent) return;
+		if (navigator.sendBeacon("/api/telemetry", blob)) return;
 	}
 
 	void fetch("/api/telemetry", {
@@ -56,11 +73,40 @@ function sendTelemetry(payload: Record<string, unknown>) {
 	});
 }
 
+/** Send everything queued as one beacon per ≤50 events. */
+function flushTelemetry() {
+	while (queue.length > 0) {
+		postBatch(queue.splice(0, MAX_BATCH));
+	}
+}
+
+function bindFlushListeners() {
+	if (flushListenersBound || typeof window === "undefined") return;
+	flushListenersBound = true;
+	document.addEventListener("visibilitychange", () => {
+		// Microtask: runs after every other `visibilitychange` listener (e.g. the
+		// page-duration event below) has queued, so one hide = one beacon.
+		if (document.visibilityState === "hidden") queueMicrotask(flushTelemetry);
+	});
+	window.addEventListener("pagehide", flushTelemetry);
+}
+
+/** Queue an event; the batch goes out on tab hide / page unload. */
+function sendTelemetry(payload: TelemetryEvent) {
+	if (typeof window === "undefined") return;
+	bindFlushListeners();
+	queue.push(payload);
+	if (queue.length >= EAGER_FLUSH_AT) {
+		flushTelemetry();
+	}
+}
+
 export function StorefrontTelemetry() {
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
 	const prevPathRef = useRef<string | null>(null);
-	const pageEnteredAtRef = useRef<number>(Date.now());
+	/** Start of the not-yet-reported slice of time on the current page (set in effect). */
+	const pageEnteredAtRef = useRef<number>(0);
 
 	// 1. Pageview, Search, 404, and Duration Tracking
 	useEffect(() => {
@@ -70,7 +116,7 @@ export function StorefrontTelemetry() {
 		const now = Date.now();
 
 		// Record duration on previous page before navigating
-		if (prevPathRef.current && prevPathRef.current !== fullPath) {
+		if (prevPathRef.current && prevPathRef.current !== fullPath && pageEnteredAtRef.current > 0) {
 			const durationMs = now - pageEnteredAtRef.current;
 			sendTelemetry({
 				eventType: "page_view",
@@ -105,16 +151,26 @@ export function StorefrontTelemetry() {
 			eventData: searchQuery ? { query: searchQuery } : undefined,
 		});
 
+		// On hide, report the time slice since the last checkpoint and restart
+		// the clock on return — durations sum correctly instead of being
+		// re-reported (overlapping) on every hide + the next navigation.
 		const handleVisibilityChange = () => {
-			if (document.visibilityState === "hidden" && prevPathRef.current) {
-				const durationMs = Date.now() - pageEnteredAtRef.current;
-				sendTelemetry({
-					eventType: "page_view",
-					path: prevPathRef.current,
-					sessionId: getSessionId(),
-					visitorId: getVisitorId(),
-					durationMs,
-				});
+			if (!prevPathRef.current) return;
+			if (document.visibilityState === "hidden") {
+				if (pageEnteredAtRef.current > 0) {
+					sendTelemetry({
+						eventType: "page_view",
+						path: prevPathRef.current,
+						sessionId: getSessionId(),
+						visitorId: getVisitorId(),
+						durationMs: Date.now() - pageEnteredAtRef.current,
+					});
+					pageEnteredAtRef.current = 0;
+				}
+				// The document-level listener flushes in a microtask, so this
+				// duration event rides the same beacon.
+			} else {
+				pageEnteredAtRef.current = Date.now();
 			}
 		};
 
@@ -124,9 +180,9 @@ export function StorefrontTelemetry() {
 		};
 	}, [pathname, searchParams]);
 
-	// 2. Core Web Vitals Tracking (LCP, CLS, INP, FCP, TTFB)
+	// 2. Core Web Vitals Tracking (LCP, CLS, INP, FCP, TTFB) — 10% of page loads.
 	useReportWebVitals((metric) => {
-		if (typeof window === "undefined") return;
+		if (typeof window === "undefined" || !isVitalsSampled()) return;
 
 		const name = metric.name.toUpperCase() as WebVitalMetric;
 		const rating = (metric.rating as VitalRating) || "good";
@@ -140,6 +196,7 @@ export function StorefrontTelemetry() {
 			vitalMetric: name,
 			vitalValue: value,
 			vitalRating: rating,
+			eventData: { sampleRate: WEB_VITALS_SAMPLE_RATE },
 		});
 	});
 

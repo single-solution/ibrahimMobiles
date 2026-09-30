@@ -13,6 +13,7 @@
 import { Customer, connectDB } from "@store/db";
 import { badRequest, logger, notFound, ok, parseBody, serverError, unauthorized, validateCustomerAddresses } from "@store/shared";
 
+import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
 import { enforceSameOrigin } from "@/lib/api/sameOrigin";
 import { getVerifiedCustomer } from "@/lib/server/customerSession";
 
@@ -30,6 +31,11 @@ export async function PUT(request: Request) {
 	const actor = await getVerifiedCustomer();
 	if (!actor) {
 		return unauthorized();
+	}
+
+	const limited = await enforcePublicRateLimit(request, { scope: "account-addresses", identifier: actor.id, max: 20 });
+	if (limited) {
+		return limited;
 	}
 
 	const parsed = await parseBody<UpdateAddressesBody>(request);

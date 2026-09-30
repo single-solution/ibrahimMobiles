@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { ArrowRight, KeyRound, MessageCircle, Phone as PhoneIcon } from "lucide-react";
-import { Button } from "@store/ui";
+import { Button, useStoreSettings } from "@store/ui";
 import { Input } from "@/components/ui/Input";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { buildWhatsAppLink, classNames, OTP_CODE_LENGTH } from "@store/shared";
 
 import { setSignedIn } from "@/lib/auth/useIsSignedIn";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 
 const RESEND_AFTER_SECONDS = 30;
 const COUNTDOWN_TICK_MS = 1_000;

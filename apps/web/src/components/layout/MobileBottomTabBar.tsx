@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,13 +8,13 @@ import { Home, MessageSquare, ShoppingCart, Tag, User, X } from "lucide-react";
 import { buildWhatsAppLink, classNames } from "@store/shared";
 import { useIsSignedIn } from "@/lib/auth/useIsSignedIn";
 import { useCart } from "@/lib/cart/useCart";
-import { useStoreSettings } from "@/lib/core/storeSettingsContext";
 import { useShopHref } from "@/lib/core/storefrontReferenceContext";
 import { useChatSettings } from "@/lib/chat/chatSettingsContext";
 import { openChatWidget, closeChatWidget } from "@/lib/chat/openChat";
 import { useChatOpenState } from "@/lib/chat/useChatOpenState";
-import { fetchChatUnreadSummary } from "@/lib/chat/transport";
+import { useChatUnread } from "@/lib/chat/unreadStore";
 import { usePrefetchOnIntent } from "@/lib/navigation/usePrefetchOnIntent";
+import { useStoreSettings } from "@store/ui";
 
 interface Tab {
 	id: string;
@@ -140,49 +140,13 @@ function TabLinkItem({ tab, href, label, pathname, catalogHomeHref, badgeCount }
 function TabMessageItem() {
 	const chatSettings = useChatSettings();
 	const { whatsappNumber } = useStoreSettings();
-	const [unread, setUnread] = useState(0);
+	const unread = useChatUnread(chatSettings.enabled);
 	const isMounted = useSyncExternalStore(
 		() => () => {},
 		() => true,
 		() => false,
 	);
 	const isChatOpen = useChatOpenState();
-
-	useEffect(() => {
-		if (!chatSettings.enabled) {
-			return;
-		}
-
-		let cancelled = false;
-
-		async function refreshUnread() {
-			try {
-				const count = await fetchChatUnreadSummary();
-				if (!cancelled) {
-					setUnread(count);
-				}
-			} catch {
-				// badge is best-effort
-			}
-		}
-
-		void refreshUnread();
-
-		const onVisibilityChange = () => {
-			if (document.visibilityState === "visible") {
-				void refreshUnread();
-			}
-		};
-
-		document.addEventListener("visibilitychange", onVisibilityChange);
-		const pollTimer = window.setInterval(refreshUnread, 60_000);
-
-		return () => {
-			cancelled = true;
-			document.removeEventListener("visibilitychange", onVisibilityChange);
-			window.clearInterval(pollTimer);
-		};
-	}, [chatSettings.enabled]);
 
 	function handleClick() {
 		if (chatSettings.enabled) {
@@ -213,10 +177,7 @@ function TabMessageItem() {
 			)}
 			{showElevatedButton
 				? createPortal(
-						<div
-							className="pointer-events-none fixed inset-x-3 z-[calc(var(--z-modal)+1)] md:hidden"
-							style={{ bottom: tabBarBottom, height: "var(--mobile-tabbar-h)" }}
-						>
+						<div className="pointer-events-none fixed inset-x-3 z-[calc(var(--z-modal)+1)] md:hidden" style={{ bottom: tabBarBottom, height: "var(--mobile-tabbar-h)" }}>
 							<div className="grid h-full grid-cols-5">
 								<div aria-hidden />
 								<div aria-hidden />

@@ -4,8 +4,7 @@ import { StorefrontOfferNotices } from "@/components/shared/StorefrontOfferNotic
 import { SHOP_CATEGORY_PAGE_CLASS } from "@/lib/catalog/shopListingGrid";
 import type { Offer } from "@store/shared";
 
-const DEALS_HEADER_GRADIENT =
-	"linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 58%, var(--color-canvas)) 0%, var(--color-canvas) 62%, var(--color-canvas) 100%)";
+const DEALS_HEADER_GRADIENT = "linear-gradient(180deg, color-mix(in srgb, var(--color-accent-50) 58%, var(--color-canvas)) 0%, var(--color-canvas) 62%, var(--color-canvas) 100%)";
 
 interface DealsPageHeaderProps {
 	checkoutNotices?: Offer[];

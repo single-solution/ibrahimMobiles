@@ -71,20 +71,9 @@ export async function GET() {
 			const prices = (p.variants ?? []).map((v) => v.priceRupees).filter((pr) => pr > 0);
 			const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
 			const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-			const priceText =
-				minPrice > 0
-					? minPrice === maxPrice
-						? `PKR ${formatPrice(minPrice)}`
-						: `PKR ${formatPrice(minPrice)} - ${formatPrice(maxPrice)}`
-					: "Contact for price";
+			const priceText = minPrice > 0 ? (minPrice === maxPrice ? `PKR ${formatPrice(minPrice)}` : `PKR ${formatPrice(minPrice)} - ${formatPrice(maxPrice)}`) : "Contact for price";
 
-			const gradeNames = [
-				...new Set(
-					(p.variants ?? [])
-						.map((v) => gradeMap.get(v.gradeSlug) || v.gradeSlug)
-						.filter(Boolean),
-				),
-			].join(", ");
+			const gradeNames = [...new Set((p.variants ?? []).map((v) => gradeMap.get(v.gradeSlug) || v.gradeSlug).filter(Boolean))].join(", ");
 
 			const prodUrl = `${baseUrl}/${p.categorySlug}/${p.slug}`;
 			catalogSection += `- [${p.brandName} ${p.name}](${prodUrl})\n  - Price: ${priceText}\n  - Grades: ${gradeNames || "Standard"}\n  - URL: ${prodUrl}\n`;

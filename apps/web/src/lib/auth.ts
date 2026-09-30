@@ -11,7 +11,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { Customer, connectDB } from "@store/db";
-import { checkRateLimit, clearRateLimit, getClientIp, logger, normalizePhoneNumber, PHONE_TAIL_LENGTH, phoneFingerprint, SHORT_BURST_WINDOW_MS } from "@store/shared";
+import { checkRateLimit, clearRateLimit, getClientIp, logger, maskPhone, normalizePhoneNumber, PHONE_TAIL_LENGTH, phoneFingerprint, SHORT_BURST_WINDOW_MS } from "@store/shared";
 
 import { authConfig } from "@/lib/authConfig";
 import { verifyCode } from "@/lib/otp/service";
@@ -44,14 +44,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 				const ip = request instanceof Request ? getClientIp(request) : "unknown";
 				const fingerprint = phoneFingerprint(phone) ?? phone;
-				const rateLimit = checkRateLimit({
+				const rateLimit = await checkRateLimit({
 					scope: OTP_RATE_LIMIT_SCOPE,
 					key: `${ip}:${fingerprint}`,
 					max: CUSTOMER_OTP_ATTEMPTS_PER_WINDOW,
 					windowMs: SHORT_BURST_WINDOW_MS,
 				});
 				if (!rateLimit.isAllowed) {
-					logger.warn({ ip, fingerprint, retryAfterMs: rateLimit.retryAfterMs }, "Customer OTP rate limit exceeded");
+					logger.warn({ ip, phoneMasked: maskPhone(fingerprint), retryAfterMs: rateLimit.retryAfterMs }, "Customer OTP rate limit exceeded");
 					return null;
 				}
 
@@ -61,7 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 					purpose: "customer-signin",
 				});
 				if (!result.ok) {
-					logger.info({ ip, fingerprint, error: result.error }, "Customer OTP verify failed");
+					logger.info({ ip, phoneMasked: maskPhone(fingerprint), error: result.error }, "Customer OTP verify failed");
 					return null;
 				}
 
@@ -89,7 +89,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 					phoneNumber: customer.phoneNumber,
 				});
 
-				clearRateLimit(OTP_RATE_LIMIT_SCOPE, `${ip}:${fingerprint}`);
+				await clearRateLimit(OTP_RATE_LIMIT_SCOPE, `${ip}:${fingerprint}`, SHORT_BURST_WINDOW_MS);
 
 				return {
 					id: customer._id.toString(),

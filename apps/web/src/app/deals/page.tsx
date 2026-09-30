@@ -45,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
 	};
 }
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 async function DealsPageContent() {
 	const content = await loadDealsContentSafe();

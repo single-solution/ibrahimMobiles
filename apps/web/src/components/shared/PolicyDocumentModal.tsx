@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames, sanitizePolicyHtml } from "@store/shared";
+
+import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 
 interface PolicyDocumentModalProps {
 	isOpen: boolean;
@@ -15,6 +17,11 @@ interface PolicyDocumentModalProps {
 export function PolicyDocumentModal({ isOpen, onClose, title, html }: PolicyDocumentModalProps) {
 	const [isHydrated] = useState(() => typeof document !== "undefined");
 	const safeHtml = sanitizePolicyHtml(html);
+	const dialogRef = useRef<HTMLDivElement>(null);
+
+	// Moves focus into the dialog, keeps Tab inside it, and restores focus to
+	// the "Return policy" / "Privacy" trigger on close.
+	useFocusTrap(dialogRef, isOpen && isHydrated);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -34,17 +41,25 @@ export function PolicyDocumentModal({ isOpen, onClose, title, html }: PolicyDocu
 	}
 
 	const dialogElement = (
-		<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
-			<button type="button" aria-label="Close policy" onClick={onClose} className="absolute inset-0 bg-[var(--color-ink-900)]/40 animate-sheet-fade" />
+		<div
+			ref={dialogRef}
+			role="dialog"
+			aria-modal="true"
+			aria-label={title}
+			tabIndex={-1}
+			className="fixed inset-0 outline-none z-[var(--z-modal)] flex items-center justify-center p-4"
+		>
+			<button type="button" aria-hidden tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-[var(--color-ink-900)]/40 animate-sheet-fade" />
 			<div className="relative flex max-h-[min(90vh,720px)] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)] animate-dialog-in">
 				<div className="flex shrink-0 items-center justify-between border-b border-[var(--color-ink-100)] px-4 py-3 md:px-5">
 					<h2 className="text-[15px] font-semibold text-[var(--color-ink-900)] md:text-base">{title}</h2>
 					<button
 						type="button"
 						onClick={onClose}
-						className="tap rounded-full p-1.5 text-[var(--color-ink-500)] transition-colors hover:bg-[var(--color-ink-50)] hover:text-[var(--color-ink-900)]"
+						aria-label="Close policy"
+						className="tap focus-ring -my-2 -mr-2 grid size-11 place-items-center rounded-full text-[var(--color-ink-500)] transition-colors hover:bg-[var(--color-ink-50)] hover:text-[var(--color-ink-900)]"
 					>
-						<X size={18} />
+						<X size={18} aria-hidden />
 					</button>
 				</div>
 				<div

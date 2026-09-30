@@ -5,6 +5,7 @@
 import type { ChatMessage, ChatThread, ChatThreadSummary } from "@store/shared";
 
 import type { ChatSettings } from "./chatSettings";
+import { setChatThreadMarker } from "./unreadStore";
 
 export interface ChatBootstrap {
 	enabled: boolean;
@@ -45,7 +46,10 @@ export async function fetchChatBootstrap(): Promise<ChatBootstrap> {
 		credentials: "same-origin",
 		cache: "no-store",
 	});
-	return (await jsonOrThrow(res)) as ChatBootstrap;
+	const bootstrap = (await jsonOrThrow(res)) as ChatBootstrap;
+	// Keep the unread-poll marker in sync with what the server actually has.
+	setChatThreadMarker(Array.isArray(bootstrap.threads) && bootstrap.threads.length > 0);
+	return bootstrap;
 }
 
 export async function fetchChatThread(id: string): Promise<ChatThread> {
@@ -111,7 +115,9 @@ export async function startAnonymousChatThread(input: StartAnonymousChatInput = 
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(input),
 	});
-	return (await jsonOrThrow(res)) as ChatThread;
+	const thread = (await jsonOrThrow(res)) as ChatThread;
+	setChatThreadMarker(true);
+	return thread;
 }
 
 export async function startCustomerChatThread(): Promise<ChatThread> {
@@ -119,8 +125,13 @@ export async function startCustomerChatThread(): Promise<ChatThread> {
 		method: "POST",
 		credentials: "same-origin",
 	});
-	return (await jsonOrThrow(res)) as ChatThread;
+	const thread = (await jsonOrThrow(res)) as ChatThread;
+	setChatThreadMarker(true);
+	return thread;
 }
+
+/** POST response — the thread page plus whether an assistant reply is being generated in the background. */
+export type SentChatMessageResult = ChatThread & { assistantPending?: boolean };
 
 export async function sendChatMessage(
 	threadId: string,
@@ -129,14 +140,14 @@ export async function sendChatMessage(
 		subjectProductId?: string;
 		subjectProductName?: string;
 	},
-): Promise<ChatThread> {
+): Promise<SentChatMessageResult> {
 	const res = await fetch(`/api/chat/${encodeURIComponent(threadId)}/messages`, {
 		method: "POST",
 		credentials: "same-origin",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ body, ...context }),
 	});
-	return (await jsonOrThrow(res)) as ChatThread;
+	return (await jsonOrThrow(res)) as SentChatMessageResult;
 }
 
 /**

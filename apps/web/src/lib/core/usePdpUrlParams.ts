@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
+import { scheduleStateUpdate } from "@store/shared";
 
 /**
  * PDP configurator URL sync. Uses `history.replaceState` — not

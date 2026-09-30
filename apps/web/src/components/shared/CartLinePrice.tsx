@@ -13,11 +13,7 @@ export function CartLinePrice({ lineTotalRupees, discounts = [], lockedOfferTitl
 	const totalDiscountAmount = discounts.reduce((sum, discount) => sum + discount.discountAmount, 0);
 	const finalLineTotal = lineTotalRupees - totalDiscountAmount;
 	const hasDiscount = discounts.length > 0 && totalDiscountAmount > 0;
-	const offerLabels = hasDiscount
-		? discounts.map((discount) => discount.offerTitle)
-		: lockedOfferTitle
-			? [lockedOfferTitle]
-			: [];
+	const offerLabels = hasDiscount ? discounts.map((discount) => discount.offerTitle) : lockedOfferTitle ? [lockedOfferTitle] : [];
 
 	return (
 		<div className="flex flex-col items-end gap-0.5">

@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 		return unauthorized();
 	}
 
-	const limited = enforcePublicRateLimit(request, {
+	const limited = await enforcePublicRateLimit(request, {
 		scope: CANCEL_RATE_LIMIT_SCOPE,
 		max: CANCEL_MAX_PER_WINDOW,
 		windowMs: CANCEL_WINDOW_MS,
@@ -73,16 +73,17 @@ export async function POST(request: Request, { params }: RouteContext) {
 			actor: { id: actor.id },
 		});
 
-		after(() => fireOrderEventNotifications({
-			event: "cancelled",
-			order: claimed,
-			previousStatus,
-			nextStatus: "cancelled",
-		}).catch(() => undefined));
+		after(() =>
+			fireOrderEventNotifications({
+				event: "cancelled",
+				order: claimed,
+				previousStatus,
+				nextStatus: "cancelled",
+			}).catch(() => undefined),
+		);
 
 		return ok({ orderNumber: claimed.orderNumber, status: claimed.status });
 	} catch (error) {
 		return handleMongoError(error);
 	}
 }
-
