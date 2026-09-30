@@ -76,7 +76,7 @@ export async function GET(request: Request) {
 	try {
 		const [rows, seoSettings] = await Promise.all([getMerchantFeedRowsCached(), getSeoSettings()]);
 		const channel = {
-			title: `${seoSettings.siteName} product feed`,
+			title: `${seoSettings.seoStoreName.trim() || seoSettings.siteName} product feed`,
 			link: seoSettings.siteUrl,
 			description: `In-stock variant feed for ${seoSettings.siteName}`,
 		};
@@ -87,6 +87,7 @@ export async function GET(request: Request) {
 				headers: {
 					"Content-Type": "text/csv; charset=utf-8",
 					"Cache-Control": cacheControl,
+					"X-Robots-Tag": "noindex",
 					"Content-Disposition": 'attachment; filename="merchant-feed.csv"',
 				},
 			});
@@ -101,6 +102,7 @@ export async function GET(request: Request) {
 			headers: {
 				"Content-Type": "application/xml; charset=utf-8",
 				"Cache-Control": cacheControl,
+				"X-Robots-Tag": "noindex",
 			},
 		});
 	} catch (error) {

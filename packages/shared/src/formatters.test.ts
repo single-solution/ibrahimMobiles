@@ -16,8 +16,8 @@ describe("capitalizeEachWord", () => {
 	});
 });
 
-describe("storefront dates in Asia/Karachi", () => {
-	it("pins the store zone", () => {
+describe("storefront dates in the store zone (default Asia/Karachi)", () => {
+	it("defaults the store zone when NEXT_PUBLIC_STORE_TIME_ZONE is unset", () => {
 		expect(STORE_TIME_ZONE).toBe("Asia/Karachi");
 	});
 

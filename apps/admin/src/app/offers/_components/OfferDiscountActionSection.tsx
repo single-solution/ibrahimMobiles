@@ -1,4 +1,4 @@
-import type { OfferCondition, OfferAction } from "@store/shared";
+import { STORE_CURRENCY_SYMBOL, type OfferCondition, type OfferAction } from "@store/shared";
 import { TextField } from "@/components/forms/TextField";
 import { SelectField } from "@/components/forms/SelectField";
 import { numericConditionValue } from "./offerRulesHelpers";
@@ -35,7 +35,7 @@ export function OfferDiscountActionSection({ action, onChangeAction, actionTypeO
 							step="0.01"
 							value={action.value}
 							onChange={(e) => onChangeAction({ ...action, value: parseFloat(e.target.value) || 0 })}
-							trailingAddon={action.type === "percentage_discount" ? "%" : "Rs"}
+							trailingAddon={action.type === "percentage_discount" ? "%" : STORE_CURRENCY_SYMBOL}
 						/>
 					</div>
 				)}

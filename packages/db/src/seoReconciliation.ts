@@ -16,15 +16,14 @@ export async function categoryBrandHasEligibleGradeIntent(categorySlug: string, 
 	return combos.some((combo) => combo.categorySlug === categorySlug && combo.brandSlug === brandSlug);
 }
 
-/** Intent surfaces that are both live-eligible and marked indexable in the DB. */
+/**
+ * Intent surfaces for the sitemap: exactly the live-eligible combos. The
+ * storefront renders these `index,follow` (formula copy always exists when no
+ * `SeoSurface` row is stored yet), so gating on the stored `isIndexable` flag
+ * left indexable pages out of the sitemap until the nightly reconcile ran.
+ */
 export async function listIndexableIntentSurfacesForSitemap(): Promise<IntentSurfaceComboStats[]> {
-	await connectDB();
-	const [eligible, indexableDocs] = await Promise.all([
-		listEligibleIntentSurfaceCombos(),
-		SeoSurface.find({ isIndexable: true }).select({ categorySlug: 1, brandSlug: 1, gradeSlug: 1 }).lean(),
-	]);
-	const indexableKeys = new Set(indexableDocs.map((doc) => buildIntentSurfaceKey(doc)));
-	return eligible.filter((combo) => indexableKeys.has(buildIntentSurfaceKey(combo)));
+	return listEligibleIntentSurfaceCombos();
 }
 
 async function refreshSeoSurfaceStats(key: IntentSurfaceKey): Promise<boolean> {

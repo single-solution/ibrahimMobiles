@@ -8,7 +8,7 @@ const LOCAL_FALLBACK = "http://localhost:3000";
  *   2. `STOREFRONT_BASE_URL` / `NEXT_PUBLIC_STOREFRONT_URL` / `NEXT_PUBLIC_SITE_URL`
  *   3. `localhost:3000` — last-resort **dev** fallback
  *
- * Intentionally does NOT use `AUTH_URL` or `VERCEL_PROJECT_PRODUCTION_URL` —
+ * Intentionally does NOT use `AUTH_URL` or a host-provided deployment URL —
  * on the admin deploy those are the admin origin, not the shop.
  */
 export function resolvePublicSiteUrl(override?: string | null): string {

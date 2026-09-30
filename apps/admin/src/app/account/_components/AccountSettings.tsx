@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { WorkspaceFrame, WorkspaceListHeader } from "@/components/shared/workspaceUi";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatRole } from "@/lib/initials";
-import { FIELD_LIMITS } from "@store/shared";
+import { FIELD_LIMITS, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AdminUser } from "@/types/models";
 
 const EMAIL_MAX_CHARS = 320;
@@ -155,7 +155,7 @@ export function AccountSettings() {
 								onChange={(event) => setName(event.target.value)}
 								required
 								maxLength={FIELD_LIMITS.shortText}
-								placeholder="e.g. Ibrahim Khan"
+								placeholder="e.g. Ali Khan"
 								autoComplete="name"
 							/>
 							<TextField
@@ -174,7 +174,7 @@ export function AccountSettings() {
 								value={phoneNumber}
 								onChange={(event) => setPhoneNumber(event.target.value)}
 								maxLength={FIELD_LIMITS.phoneNumber}
-								placeholder="+92 320 4862403"
+								placeholder={STORE_PHONE_EXAMPLE}
 								autoComplete="tel"
 								inputMode="tel"
 								hint="Optional. Only visible to other admins on the Team page."

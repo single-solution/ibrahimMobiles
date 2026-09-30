@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { getCategoriesCached, getCategoryBySlugCached } from "@/lib/core/cached";
+import { resolveCategoryRedirect } from "@/lib/seo/urlRedirects";
 
 import { buildCategoryMetadata, CategoryIntroHero, CategoryListing, ComingSoon, NO_SEARCH_PARAMS } from "./_components/categoryListing";
 
@@ -38,15 +39,28 @@ interface CategoryPageProps {
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
 	const { category } = await params;
 	const meta = await getCategoryBySlugCached(category);
+	if (!meta || meta.slug !== category) {
+		// Crawlers get blocking metadata: redirect / 404 here yields a real status code.
+		await redirectOrNotFound(category, meta?.slug);
+	}
 	return buildCategoryMetadata(meta, NO_SEARCH_PARAMS);
+}
+
+/** Mis-cased (`/MOBILES`) or renamed (`previousSlugs`) category → 308 to the live URL; else 404. */
+async function redirectOrNotFound(category: string, liveSlug?: string): Promise<never> {
+	const current = liveSlug ?? (await resolveCategoryRedirect(category));
+	if (current) {
+		permanentRedirect(`/${current}`);
+	}
+	notFound();
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
 	const { category } = await params;
 	const meta = await getCategoryBySlugCached(category);
 
-	if (!meta) {
-		notFound();
+	if (!meta || meta.slug !== category) {
+		return redirectOrNotFound(category, meta?.slug);
 	}
 
 	return (

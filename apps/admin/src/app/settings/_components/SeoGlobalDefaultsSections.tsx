@@ -1,11 +1,12 @@
 "use client";
 
 import { FormSection } from "@/components/forms/FormSection";
+import { SelectField } from "@/components/forms/SelectField";
 import { TextField } from "@/components/forms/TextField";
 import { TextArea } from "@/components/forms/TextArea";
 import { ImageUpload } from "@/components/shared/uploads/ImageUpload";
 import { FormGrid } from "@/app/settings/_components/settingsWorkspaceUi";
-import type { SeoGlobalDraft, SetSeoField } from "./seoSettingsModel";
+import { LOCAL_BUSINESS_TYPE_OPTIONS, type SeoGlobalDraft, type SetSeoField } from "./seoSettingsModel";
 
 interface SeoGlobalSectionProps {
 	seoDraft: SeoGlobalDraft;
@@ -130,9 +131,87 @@ export function SeoCrawlPolicySection({ seoDraft, setSeoField, canUpdate }: SeoG
 				onChange={(event) => setSeoField("robotsDisallow", event.target.value)}
 				rows={4}
 				placeholder="/admin&#10;/account&#10;/checkout&#10;/cart"
-				hint="Each line becomes a Disallow rule in robots.txt. All major AI search bots are permitted by default."
+				hint="Each line becomes a Disallow rule in robots.txt. Internal routes (/_listing/, /_search, /api/, /account, /cart, /checkout) are always blocked."
 				disabled={!canUpdate}
 			/>
+			<SelectField
+				className="mt-4"
+				label="AI model-training crawlers"
+				value={seoDraft.aiTrainingCrawlers}
+				onChange={(event) => setSeoField("aiTrainingCrawlers", event.target.value === "block" ? "block" : "allow")}
+				options={[
+					{ value: "allow", label: "Allow (default)" },
+					{ value: "block", label: "Block training-only bots" },
+				]}
+				hint="AI search and answer bots (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Bingbot, Googlebot) are always allowed so the store can be cited. Blocking only affects crawlers that collect training data (GPTBot, Google-Extended, CCBot, ClaudeBot, Applebot-Extended, Bytespider, Meta-ExternalAgent)."
+				disabled={!canUpdate}
+			/>
+		</FormSection>
+	);
+}
+
+/** Structured location data for Google's LocalBusiness rich results / Maps consistency. */
+export function SeoLocalSeoSection({ seoDraft, setSeoField, canUpdate }: SeoGlobalSectionProps) {
+	return (
+		<FormSection
+			title="Local SEO (structured address & map pin)"
+			description="Used in LocalBusiness structured data with the store address above. Enter exactly what your Google Business Profile shows — name, address and phone must match everywhere. Leave blank rather than guess; blank fields are omitted."
+		>
+			<div className="space-y-4">
+				<FormGrid>
+					<TextField label="City" value={seoDraft.orgCity} onChange={(event) => setSeoField("orgCity", event.target.value)} placeholder="Lahore" disabled={!canUpdate} />
+					<TextField
+						label="Province / region"
+						value={seoDraft.orgRegion}
+						onChange={(event) => setSeoField("orgRegion", event.target.value)}
+						placeholder="Punjab"
+						disabled={!canUpdate}
+					/>
+				</FormGrid>
+				<FormGrid>
+					<TextField
+						label="Postal code"
+						value={seoDraft.orgPostalCode}
+						onChange={(event) => setSeoField("orgPostalCode", event.target.value)}
+						placeholder="54000"
+						disabled={!canUpdate}
+					/>
+					<SelectField
+						label="Business type"
+						value={seoDraft.businessType}
+						onChange={(event) => setSeoField("businessType", event.target.value)}
+						options={LOCAL_BUSINESS_TYPE_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+						disabled={!canUpdate}
+					/>
+				</FormGrid>
+				<FormGrid>
+					<TextField
+						label="Latitude"
+						value={seoDraft.orgLatitude}
+						onChange={(event) => setSeoField("orgLatitude", event.target.value)}
+						placeholder="31.5731"
+						inputMode="decimal"
+						hint="From Google Maps: right-click your shop pin → copy the coordinates."
+						disabled={!canUpdate}
+					/>
+					<TextField
+						label="Longitude"
+						value={seoDraft.orgLongitude}
+						onChange={(event) => setSeoField("orgLongitude", event.target.value)}
+						placeholder="74.3106"
+						inputMode="decimal"
+						disabled={!canUpdate}
+					/>
+				</FormGrid>
+				<TextField
+					label="Price range (optional)"
+					value={seoDraft.priceRange}
+					onChange={(event) => setSeoField("priceRange", event.target.value)}
+					placeholder="$$ or Rs 5,000 – 500,000"
+					hint="Shown as priceRange in LocalBusiness markup. Keep under 100 characters."
+					disabled={!canUpdate}
+				/>
+			</div>
 		</FormSection>
 	);
 }

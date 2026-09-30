@@ -19,7 +19,8 @@ Optional for production parity:
 - SMTP (admin password reset + staff email alerts)
 - OpenAI, Google AI or Anthropic key (chat assistant)
 - Connectivity.pk WhatsApp gateway account (production OTP)
-- Upstash Redis (free tier) for shared rate limits
+- Docker (optional) — `docker compose up -d mongo` for a local MongoDB replica set
+- A Redis REST store (optional — rate limits are shared through MongoDB by default)
 
 Checkout is bank transfer and/or COD only (online card gateways were removed). In local dev, OTP codes print to the `@store/web` terminal (console provider).
 
@@ -67,7 +68,7 @@ Production (configure in **Admin → Settings → Integrations** + deploy env):
 | **SMTP**    | Admin password reset + staff email alerts (Gmail / Google Workspace / any SMTP host) — Integrations or `SMTP_*` env |
 | **Storage** | Cloudflare R2 (S3-compatible) uploads — Integrations or `AWS_S3_*` env                                              |
 
-Integration env vars in `.env.example` are bootstrap fallbacks only. `AUTH_*`, `MONGODB_URI`, `REVALIDATE_SECRET`, `CRON_SECRET`, `SETTINGS_ENCRYPTION_KEY` and `UPSTASH_*` must stay on the host. Per-project production lists: [go-live.md § 2](go-live.md#2-environment-variables-per-vercel-project).
+Integration env vars in `.env.example` are bootstrap fallbacks only. `AUTH_*`, `MONGODB_URI`, `REVALIDATE_SECRET`, `CRON_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `CLIENT_IP_HEADER` and `REDIS_REST_*` must stay on the host. Per-app production lists: [go-live.md § 2](go-live.md#2-environment-variables-per-app).
 
 Minimum to boot locally:
 
@@ -100,21 +101,24 @@ Production (admin `@store/admin`):
 
 Common optional:
 
-| Variable                                                                          | Purpose                                                                                           |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `STOREFRONT_BASE_URL`                                                             | Canonical URL when Admin → Site URLs empty                                                        |
-| `ATLAS_SEARCH_ENABLED`                                                            | `false` forces regex search                                                                       |
-| `MONGODB_SEARCH_INDEX`                                                            | Atlas index name (default `products_search`)                                                      |
-| `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` / `ANTHROPIC_API_KEY`                      | Chat assistant                                                                                    |
-| `MERCHANT_FEED_TOKEN`                                                             | Optional bearer for `GET /api/feeds/merchant`                                                     |
-| `CRON_SECRET`                                                                     | Bearer token for the Vercel crons (`seo-reconcile`, `expire-orders`) — without it they return 401 |
-| `ORDER_RESERVATION_HOURS`                                                         | Hours an unpaid bank-transfer order holds stock (default 48)                                      |
-| `REVALIDATE_SECRET`                                                               | Same value in both apps — admin → storefront cache busting                                        |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`                             | Shared rate limits (memory fallback without)                                                      |
-| `SETTINGS_ENCRYPTION_KEY`                                                         | 32-byte base64 key; encrypts integration secrets in Mongo. Same value in both apps                |
-| `ASSISTANT_DAILY_CAP` / `ASSISTANT_DAILY_PER_IP` / `ASSISTANT_DAILY_PER_CUSTOMER` | AI reply budgets (500 / 60 / 40)                                                                  |
-| `AWS_S3_*` / `AWS_S3_ENDPOINT`                                                    | S3-compatible media storage (Cloudflare R2)                                                       |
-| `DEV_SKIP_PUBLIC_DNS`                                                             | `true` if local DNS blocks public resolvers                                                       |
+| Variable                                                                                  | Purpose                                                                                             |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `STOREFRONT_BASE_URL`                                                                     | Canonical URL when Admin → Site URLs empty                                                          |
+| `ATLAS_SEARCH_ENABLED`                                                                    | `false` forces regex search                                                                         |
+| `MONGODB_SEARCH_INDEX`                                                                    | Atlas index name (default `products_search`)                                                        |
+| `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` / `ANTHROPIC_API_KEY`                              | Chat assistant                                                                                      |
+| `MERCHANT_FEED_TOKEN`                                                                     | Optional bearer for `GET /api/feeds/merchant`                                                       |
+| `CRON_SECRET`                                                                             | Bearer token for the scheduled jobs (`seo-reconcile`, `expire-orders`) — without it they return 401 |
+| `ORDER_RESERVATION_HOURS`                                                                 | Hours an unpaid bank-transfer order holds stock (default 48)                                        |
+| `REVALIDATE_SECRET`                                                                       | Same value in both apps — admin → storefront cache busting                                          |
+| `REDIS_REST_URL` / `REDIS_REST_TOKEN`                                                     | Optional Redis REST rate-limit store (`UPSTASH_REDIS_REST_*` aliases); otherwise shared via MongoDB |
+| `CLIENT_IP_HEADER` / `REQUEST_ID_HEADER`                                                  | Trusted client-IP / request-id header for your host (see `.env.example`)                            |
+| `NEXT_PUBLIC_STORE_TIME_ZONE` / `_CURRENCY` / `_CURRENCY_SYMBOL` / `_LOCALE` / `_COUNTRY` | Store locale (build time; defaults `Asia/Karachi` / `PKR` / `Rs` / `en-PK` / `PK`)                  |
+| `ORDER_NUMBER_PREFIX`                                                                     | Order-number prefix (default `IM`)                                                                  |
+| `SETTINGS_ENCRYPTION_KEY`                                                                 | 32-byte base64 key; encrypts integration secrets in Mongo. Same value in both apps                  |
+| `ASSISTANT_DAILY_CAP` / `ASSISTANT_DAILY_PER_IP` / `ASSISTANT_DAILY_PER_CUSTOMER`         | AI reply budgets (500 / 60 / 40)                                                                    |
+| `AWS_S3_*` / `AWS_S3_ENDPOINT`                                                            | S3-compatible media storage (Cloudflare R2)                                                         |
+| `DEV_SKIP_PUBLIC_DNS`                                                                     | `true` if local DNS blocks public resolvers                                                         |
 
 Full list: [.env.example](../.env.example).
 
@@ -122,8 +126,22 @@ Full list: [.env.example](../.env.example).
 
 ## 3. MongoDB
 
+Checkout, inventory and order transitions use transactions, so MongoDB must run as a **replica set** (Atlas always is).
+
+**Local, with Docker** — `docker-compose.yml` ships MongoDB 7 as a single-node replica set (`rs0`, initiated automatically by its health check):
+
+```bash
+docker compose up -d mongo
+# .env.local — directConnection lets the host reach the container's replica set member
+MONGODB_URI=mongodb://localhost:27017/mobile-store?replicaSet=rs0&directConnection=true
+```
+
+The same file also builds and runs both apps (`docker compose --env-file .env.local up -d --build`) — see [go-live.md § 7](go-live.md#docker--vps-docker-compose).
+
+**Atlas:**
+
 1. Create database (e.g. `mobile-store`).
-2. Whitelist IP in Atlas → Network Access (Vercel has no static egress IPs on Hobby — production needs `0.0.0.0/0` with a strong password).
+2. Whitelist IP in Atlas → Network Access (serverless/PaaS hosts without static egress IPs need `0.0.0.0/0` with a strong password).
 3. URI includes database name:
 
    `mongodb+srv://user:pass@cluster.mongodb.net/mobile-store?retryWrites=true&w=majority`
@@ -191,7 +209,7 @@ npm run build --workspace=@store/admin
 
 ## 7. Go-live
 
-Full production checklist — Vercel projects, env vars, crons, Admin Integrations, Shop Health, smoke test:
+Full production checklist — hosting (Vercel, Docker / VPS, other Node hosts), env vars, scheduled jobs, Admin Integrations, Shop Health, smoke test:
 
 **[go-live.md](go-live.md)**
 

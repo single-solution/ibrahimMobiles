@@ -43,7 +43,10 @@ if (!uri) {
 const OLD_IDEMPOTENCY_INDEX = "idempotencyKey_1";
 const NEW_IDEMPOTENCY_INDEX = "customerId_1_idempotencyKey_1";
 const EXPIRY_INDEX = "status_1_reservationExpiresAt_1";
-const ORDER_NUMBER_PATTERN = /^IM-(\d{4})-(\d+)$/;
+/** Same prefix rule as packages/db/src/orderNumber.ts (`ORDER_NUMBER_PREFIX`, default IM). */
+const configuredPrefix = process.env.ORDER_NUMBER_PREFIX?.trim().toUpperCase();
+const ORDER_NUMBER_PREFIX = configuredPrefix && /^[A-Z0-9]{1,8}$/.test(configuredPrefix) ? configuredPrefix : "IM";
+const ORDER_NUMBER_PATTERN = new RegExp(`^${ORDER_NUMBER_PREFIX}-(\\d{4})-(\\d+)$`);
 
 async function ensureIndex(collection, existingNames, name, keys, options) {
 	if (existingNames.has(name)) {
@@ -94,7 +97,7 @@ async function main() {
 	}
 
 	const maxByYear = new Map();
-	for await (const row of orders.find({ orderNumber: { $regex: "^IM-\\d{4}-" } }, { projection: { orderNumber: 1 } })) {
+	for await (const row of orders.find({ orderNumber: { $regex: `^${ORDER_NUMBER_PREFIX}-\\d{4}-` } }, { projection: { orderNumber: 1 } })) {
 		const match = ORDER_NUMBER_PATTERN.exec(row.orderNumber ?? "");
 		if (!match) {
 			continue;

@@ -8,7 +8,8 @@
 		".": "./src/index.ts",
 		"./server": "./src/server.ts",
 		"./devDns": "./src/devDns.ts",
-		"./safeRedirect": "./src/safeRedirect.ts"
+		"./safeRedirect": "./src/safeRedirect.ts",
+		"./storageCspHosts": "./src/storage/cspHosts.ts"
 	},
 	"engines": {
 		"node": "22.x"

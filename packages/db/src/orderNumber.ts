@@ -1,10 +1,11 @@
 /**
  * Order-number generation.
  *
- * Format: `IM-YYYY-NNNN` where NNNN is a per-year sequence (zero-padded to at
+ * Format: `<PREFIX>-YYYY-NNNN` (prefix from `ORDER_NUMBER_PREFIX`, default
+ * `IM`) where NNNN is a per-year sequence (zero-padded to at
  * least four digits; it simply grows wider past 9999). The year is the
- * store's calendar year in Asia/Karachi, so an order placed at 02:00 PKT on
- * 1 January belongs to the new year even though UTC is still in December.
+ * store's calendar year in `STORE_TIME_ZONE`, so an order placed at 02:00 store
+ * time on 1 January belongs to the new year even though UTC is still in December.
  *
  * Sequence source: a `Counter` document per year (`orderNumber:YYYY`) bumped
  * with an atomic `$inc`, so concurrent checkouts always receive distinct
@@ -28,18 +29,33 @@ const MAX_GENERATION_ATTEMPTS = 5;
 /** Width of the zero-padded sequence portion of an order number. */
 const SEQUENCE_PAD_WIDTH = 4;
 
+/** Default order-number prefix when `ORDER_NUMBER_PREFIX` is unset. */
+const DEFAULT_ORDER_NUMBER_PREFIX = "IM";
+/** Allowed prefix shape — keeps numbers URL-safe and the lookup regex literal. */
+const ORDER_NUMBER_PREFIX_PATTERN = /^[A-Z0-9]{1,8}$/;
+
+/**
+ * Order-number prefix (`ORDER_NUMBER_PREFIX`, uppercase letters/digits, max
+ * 8). Set it once before launch: changing it later only affects new orders —
+ * existing orders keep their numbers and the per-year counter continues.
+ */
+function orderNumberPrefix(): string {
+	const configured = process.env.ORDER_NUMBER_PREFIX?.trim().toUpperCase();
+	return configured && ORDER_NUMBER_PREFIX_PATTERN.test(configured) ? configured : DEFAULT_ORDER_NUMBER_PREFIX;
+}
+
 const MIN_VALID_YEAR = 2000;
 const MAX_VALID_YEAR = 2100;
 
 const storeYearFormatter = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, year: "numeric" });
 
-/** Calendar year of `date` in the store's time zone (Asia/Karachi). */
+/** Calendar year of `date` in the store's time zone (`STORE_TIME_ZONE`). */
 export function storeCalendarYear(date: Date = new Date()): number {
 	return Number(storeYearFormatter.format(date));
 }
 
 function buildOrderNumber(year: number, sequence: number): string {
-	return `IM-${year}-${sequence.toString().padStart(SEQUENCE_PAD_WIDTH, "0")}`;
+	return `${orderNumberPrefix()}-${year}-${sequence.toString().padStart(SEQUENCE_PAD_WIDTH, "0")}`;
 }
 
 function counterId(year: number): string {
@@ -48,7 +64,7 @@ function counterId(year: number): string {
 
 /** Highest numeric sequence already used for `year` (0 when none). */
 async function highestExistingSequence(year: number): Promise<number> {
-	const prefix = `IM-${year}-`;
+	const prefix = `${orderNumberPrefix()}-${year}-`;
 	const [row] = await Order.aggregate<{ maxSequence: number | null }>([
 		{ $match: { orderNumber: { $regex: `^${prefix}` } } },
 		{

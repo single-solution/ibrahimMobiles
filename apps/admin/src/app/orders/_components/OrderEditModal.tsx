@@ -6,7 +6,7 @@ import { Button, QuantityStepper } from "@store/ui";
 import { SelectField } from "@/components/forms/SelectField";
 import { TextField } from "@/components/forms/TextField";
 import { Modal } from "@/components/ui/Modal";
-import { formatPrice, pointsToRupees } from "@store/shared";
+import { formatPrice, pointsToRupees, STORE_CURRENCY_SYMBOL } from "@store/shared";
 import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import type { AdminOrder, AdminOrderEditPayload } from "@/types/models";
 
@@ -171,7 +171,7 @@ export function OrderEditModal({ isOpen, onClose, order, onSave, isSaving }: Ord
 										}}
 									/>
 									<div className="flex items-center gap-1">
-										<span className="text-xs text-[var(--color-ink-500)]">Rs</span>
+										<span className="text-xs text-[var(--color-ink-500)]">{STORE_CURRENCY_SYMBOL}</span>
 										<input
 											type="number"
 											className="w-24 rounded border border-[var(--color-ink-200)] px-2 py-1 text-sm font-semibold text-right bg-transparent outline-none focus:border-[var(--color-accent-500)]"

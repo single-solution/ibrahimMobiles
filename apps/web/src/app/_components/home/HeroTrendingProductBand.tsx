@@ -183,6 +183,8 @@ export function HeroTrendingProductBand({ productNames, variant, side, density =
 }
 
 interface HeroHeadlineWithTrendingProductsProps {
+	/** Heading element for the headline (`p` when the page owns its own `<h1>`). */
+	headingAs?: "h1" | "p";
 	productNames: string[];
 	variant: BandVariant;
 	density?: HeadlineDensity;
@@ -198,6 +200,7 @@ export function HeroHeadlineWithTrendingProducts({
 	productNames,
 	variant,
 	density = "default",
+	headingAs = "h1",
 	line1,
 	line1Hidden,
 	line2,
@@ -228,7 +231,7 @@ export function HeroHeadlineWithTrendingProducts({
 			{showFlanks ? <HeroTrendingProductBand productNames={productNames} variant={variant} side="left" density={density} /> : null}
 			{hasHeadline ? (
 				<div className={classNames("shrink-0 self-center justify-self-center px-0.5", density === "compact" ? "py-1.5 md:py-2" : "py-1")}>
-					<HeroMaskSweepHeadline variant={variant} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />
+					<HeroMaskSweepHeadline as={headingAs} variant={variant} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />
 				</div>
 			) : null}
 			{showFlanks ? <HeroTrendingProductBand productNames={productNames} variant={variant} side="right" density={density} /> : null}

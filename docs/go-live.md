@@ -1,6 +1,8 @@
 # Go-live runbook
 
-Production launch checklist for Ibrahim Mobiles — create both Vercel projects, set env vars, configure integrations, verify Shop Health, run one end-to-end order.
+Production launch checklist — deploy both apps, set env vars, schedule the jobs, configure integrations, verify Shop Health, run one end-to-end order.
+
+The apps are plain Next.js 16 on Node 22 and are **host-agnostic**: nothing in the code depends on a specific platform. The common checklist (§1–§6) applies everywhere; §7 has the host-specific steps for [Vercel](#vercel), [Docker / VPS (docker-compose)](#docker--vps-docker-compose) and [other Node hosts](#other-node-hosts-renderrailwayflynetlify).
 
 | Doc                                                | Purpose                                                  |
 | -------------------------------------------------- | -------------------------------------------------------- |
@@ -17,11 +19,11 @@ Production launch checklist for Ibrahim Mobiles — create both Vercel projects,
 | Criterion  | Status in codebase                                                                                                                                                |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Fast**   | Static/ISR pages (1h) with tag-based cross-app revalidation, CDN-cached catalog JSON, pre-sized R2 WebP, deferred hero video, idle prefetch, animations preserved |
-| **Secure** | Server-side pricing, transactional + idempotent checkout, shared rate limits (Upstash), encrypted integration secrets, RBAC on admin                              |
+| **Secure** | Server-side pricing, transactional + idempotent checkout, shared rate limits (MongoDB, optional Redis REST), encrypted integration secrets, RBAC on admin         |
 | **Light**  | Client bundle split (`@store/shared` vs `@store/shared/server` — no Mongo in browser); auth proxy only on `/account/*`                                            |
 | **Clean**  | CI: format check, typecheck, lint, Vitest, build; Admin Shop Health card surfaces misconfig before customers hit it                                               |
 
-**You are ready to go public after:** env vars set in both projects, order-index migration run, integrations filled, Shop Health clear (or only `info`), one real test order completes.
+**You are ready to go public after:** env vars set for both apps, scheduled jobs running, order-index migration run, integrations filled, Shop Health clear (or only `info`), one real test order completes.
 
 ---
 
@@ -29,9 +31,10 @@ Production launch checklist for Ibrahim Mobiles — create both Vercel projects,
 
 ```mermaid
 flowchart TD
-  PROJ[Two Vercel projects + env vars] --> MIG[Run order index migration]
+  PROJ[Two app deployments + env vars] --> MIG[Run order index migration]
   MIG --> DEPLOY[Deploy storefront + admin]
-  DEPLOY --> INT[Admin Integrations + Settings]
+  DEPLOY --> CRON[Schedule cron jobs]
+  CRON --> INT[Admin Integrations + Settings]
   INT --> HEALTH[Shop Health all clear]
   HEALTH --> SMOKE[One E2E order + notifications]
   SMOKE --> MON[Uptime monitor + backups]
@@ -40,66 +43,60 @@ flowchart TD
 
 ---
 
-## 1. Hosting prerequisites
+## 1. Hosting prerequisites (any host)
 
-| Requirement              | Notes                                                                                                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js 22.x**         | `engines` pins `22.x`; set the same in each Vercel project (Settings → General → Node.js Version)                                                                         |
-| **MongoDB Atlas**        | Production cluster. Vercel has no static egress IPs on Hobby → Network Access `0.0.0.0/0` with a strong, least-privilege DB user                                          |
-| **Two Vercel projects**  | Storefront (Root Directory `apps/web`) and Admin (`apps/admin`) — separate origins                                                                                        |
-| **HTTPS**                | Required for Auth.js secure cookies                                                                                                                                       |
-| **Cloudflare R2 bucket** | Public base URL (custom domain or `r2.dev`) + API token. **CORS** must allow `PUT` with `Content-Type` from the admin origin — uploads go browser → R2 via presigned URLs |
+| Requirement              | Notes                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Node.js 22.x**         | `engines` pins `22.x`; use the same on your host (Docker images use `node:22-alpine`)                                                                                                    |
+| **MongoDB replica set**  | Transactions need a replica set: MongoDB Atlas, or the single-node set in `docker-compose.yml`. Hosts without static egress IPs need Atlas Network Access `0.0.0.0/0` + a strong DB user |
+| **Two deployments**      | Storefront (`apps/web`, port 3000) and Admin (`apps/admin`, port 3001) — separate origins                                                                                                |
+| **HTTPS**                | Required for Auth.js secure cookies — terminate TLS at your host/edge/reverse proxy                                                                                                      |
+| **S3-compatible bucket** | Cloudflare R2 / AWS S3 / MinIO: public base URL + API credentials. **CORS** must allow `PUT` with `Content-Type` from the admin origin — uploads go browser → bucket via presigned URLs  |
+| **A scheduler**          | Something that can make an HTTPS request on a schedule — see [§6](#6-scheduled-jobs)                                                                                                     |
 
-Both `vercel.json` files set `ignoreCommand: npx turbo-ignore@2 <package>`, so a push that doesn't touch an app (or its workspace deps) skips that project's build.
-
-### Vercel plan (Hobby vs Pro)
-
-**Vercel's Hobby plan is for non-commercial use only.** A live store taking orders should run on **Pro**; running it on Hobby risks suspension. The code is tuned to fit Hobby limits:
-
-| Hobby limit                                                          | How this repo fits                                                                                                                                      |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Crons at most **once per day** (fire time can drift within the hour) | Two daily jobs in `apps/web/vercel.json` — see [§5](#5-build-and-deploy)                                                                                |
-| **1** concurrent build                                               | `turbo-ignore` skips unaffected projects; deploy admin and web one after the other                                                                      |
-| **4.5 MB** request body (all plans)                                  | Admin images + videos upload straight to R2 via presigned PUT; the function only signs                                                                  |
-| Function region                                                      | `vercel.json` sets **no** `regions` on purpose — set **Settings → Functions → Region** to the region closest to your Atlas cluster in **both** projects |
+Admin uploads never pass through the app (presigned PUT), so hosts with small request-body limits (e.g. 4.5 MB on Vercel functions) are fine.
 
 ---
 
-## 2. Environment variables (per Vercel project)
+## 2. Environment variables (per app)
 
 **Req** = required · **Rec** = recommended in production · **Opt** = optional. Integration values saved in **Admin → Settings → Integrations** win over env (env is the fallback). Full template: [.env.example](../.env.example).
 
-### Both projects
+### Both apps
 
-| Variable                                                                        |             Web              |               Admin                | Purpose                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------- | :--------------------------: | :--------------------------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTH_SECRET`                                                                   |             Req              |                Req                 | 32+ bytes — `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` (different value per app is fine)                                                             |
-| `AUTH_URL`                                                                      | Req (`https://yourstore.pk`) | Req (`https://admin.yourstore.pk`) | Canonical origin per app                                                                                                                                                                |
-| `AUTH_TRUST_HOST`                                                               |         Req (`true`)         |            Req (`true`)            | Required behind Vercel's proxy                                                                                                                                                          |
-| `MONGODB_URI`                                                                   |             Req              |                Req                 | URI **with database name** in path; set for Build + Runtime                                                                                                                             |
-| `REVALIDATE_SECRET`                                                             |             Req              |                Req                 | **Same value** — admin busts storefront cache via `POST /api/revalidate`. Without it storefront edits wait for the 1h TTL                                                               |
-| `SETTINGS_ENCRYPTION_KEY`                                                       |             Rec              |                Rec                 | **Same value** — AES-256-GCM for integration secrets in Mongo. Never rotate without re-saving secrets in Admin                                                                          |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`                           |             Rec              |                Rec                 | Shared rate limits + OTP/AI budgets (free tier). Without them limits are per-instance memory                                                                                            |
-| `STOREFRONT_BASE_URL`                                                           |             Rec              |                Rec                 | Canonical storefront URL when **Settings → Site URLs** is empty; admin uses it as the revalidate target. `NEXT_PUBLIC_STOREFRONT_URL` / `NEXT_PUBLIC_SITE_URL` are equivalent fallbacks |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM`             |             Rec              |                Req                 | Staff alerts (web: order placed / chat) + password reset (admin), unless saved in Integrations                                                                                          |
-| `ADMIN_SITE_URL`                                                                |             Rec              |                Req                 | Links in staff alerts + reset emails                                                                                                                                                    |
-| `STAFF_NOTIFY_EMAIL`                                                            |             Opt              |                Opt                 | Extra staff inbox (all active admin users already receive alerts)                                                                                                                       |
-| `AWS_S3_PUBLIC_URL_BASE`                                                        |             Rec              |                Rec                 | R2 public/CDN base — read **at build** for CSP `img-src` / `media-src`                                                                                                                  |
-| `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` / `ANTHROPIC_API_KEY` (+ `*_CHAT_MODEL`) |             Opt              |                Opt                 | Chat assistant (keys can also live in Admin → Chat)                                                                                                                                     |
-| `LOG_LEVEL` / `APP_NAME`                                                        |             Opt              |                Opt                 | Log verbosity; `app` field on each log line                                                                                                                                             |
+| Variable                                                                                  |              Web              |                Admin                | Purpose                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------- | :---------------------------: | :---------------------------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_SECRET`                                                                             |              Req              |                 Req                 | 32+ bytes — `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` (different value per app is fine)                                                             |
+| `AUTH_URL`                                                                                | Req (`https://yourstore.com`) | Req (`https://admin.yourstore.com`) | Canonical origin per app                                                                                                                                                                |
+| `AUTH_TRUST_HOST`                                                                         |         Req (`true`)          |            Req (`true`)             | Required behind any proxy / platform edge                                                                                                                                               |
+| `MONGODB_URI`                                                                             |              Req              |                 Req                 | URI **with database name** in path; set for Build + Runtime                                                                                                                             |
+| `REVALIDATE_SECRET`                                                                       |              Req              |                 Req                 | **Same value** — admin busts storefront cache via `POST /api/revalidate`. Without it storefront edits wait for the 1h TTL                                                               |
+| `SETTINGS_ENCRYPTION_KEY`                                                                 |              Rec              |                 Rec                 | **Same value** — AES-256-GCM for integration secrets in Mongo. Never rotate without re-saving secrets in Admin                                                                          |
+| `CLIENT_IP_HEADER`                                                                        |              Rec              |                 Rec                 | The one header your edge sets to the client IP (`x-vercel-forwarded-for`, `cf-connecting-ip`, `fly-client-ip`, `x-real-ip`, `x-forwarded-for`). Unset = default chain + warning         |
+| `REDIS_REST_URL` / `REDIS_REST_TOKEN`                                                     |              Opt              |                 Opt                 | Redis REST store (Upstash-compatible; `UPSTASH_REDIS_REST_*` aliases) for rate limits. Without it limits are shared through MongoDB                                                     |
+| `REQUEST_ID_HEADER`                                                                       |              Opt              |                 Opt                 | Header used as `requestId` in error logs (default chain: `x-request-id`, `x-vercel-id`, `cf-ray`, `x-amzn-trace-id`, `fly-request-id`)                                                  |
+| `NEXT_PUBLIC_STORE_TIME_ZONE` / `_CURRENCY` / `_CURRENCY_SYMBOL` / `_LOCALE` / `_COUNTRY` |              Opt              |                 Opt                 | Store locale, **build time**, same in both apps (defaults `Asia/Karachi` / `PKR` / `Rs` / `en-PK` / `PK`). Phone rules are implemented for `PK`                                         |
+| `ORDER_NUMBER_PREFIX`                                                                     |              Opt              |                 Opt                 | Order number prefix (default `IM` → `IM-2026-0001`)                                                                                                                                     |
+| `STOREFRONT_BASE_URL`                                                                     |              Rec              |                 Rec                 | Canonical storefront URL when **Settings → Site URLs** is empty; admin uses it as the revalidate target. `NEXT_PUBLIC_STOREFRONT_URL` / `NEXT_PUBLIC_SITE_URL` are equivalent fallbacks |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM`                       |              Rec              |                 Req                 | Staff alerts (web: order placed / chat) + password reset (admin), unless saved in Integrations                                                                                          |
+| `ADMIN_SITE_URL`                                                                          |              Rec              |                 Req                 | Links in staff alerts + reset emails                                                                                                                                                    |
+| `STAFF_NOTIFY_EMAIL`                                                                      |              Opt              |                 Opt                 | Extra staff inbox (all active admin users already receive alerts)                                                                                                                       |
+| `AWS_S3_PUBLIC_URL_BASE` (+ `AWS_S3_ENDPOINT`, `AWS_S3_BUCKET`/`REGION`)                  |              Rec              |                 Rec                 | Read **at build** to pin CSP `img-src` / `media-src` / admin `connect-src` to your storage. Unset = common S3/R2 wildcards. `CSP_EXTRA_MEDIA_HOSTS` adds origins                        |
+| `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` / `ANTHROPIC_API_KEY` (+ `*_CHAT_MODEL`)           |              Opt              |                 Opt                 | Chat assistant (keys can also live in Admin → Chat)                                                                                                                                     |
+| `LOG_LEVEL` / `APP_NAME`                                                                  |              Opt              |                 Opt                 | Log verbosity; `app` field on each log line                                                                                                                                             |
 
 ### Storefront only (`apps/web`)
 
-| Variable                                                                                                   | Req?                             | Purpose                                                                                  |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- |
-| `CRON_SECRET`                                                                                              | Req                              | Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; both crons return 401 without it |
-| `OTP_PROVIDER`                                                                                             | Rec                              | `connectivity-pk`. `console` is dev-only and **throws in production**                    |
-| `CONNECTIVITY_API_KEY` / `CONNECTIVITY_INSTANCE_ID` (or `CONNECTIVITY_SENDER_ID`) / `CONNECTIVITY_API_URL` | Req unless saved in Integrations | Connectivity.pk WhatsApp OTP gateway                                                     |
-| `OTP_GLOBAL_HOURLY_CAP`                                                                                    | Opt                              | Store-wide OTP sends per hour (default 300) — gateway cost guard                         |
-| `ORDER_RESERVATION_HOURS`                                                                                  | Opt                              | Unpaid bank-transfer hold before auto-cancel (default 48, 1–336)                         |
-| `ASSISTANT_DAILY_CAP` / `ASSISTANT_DAILY_PER_IP` / `ASSISTANT_DAILY_PER_CUSTOMER`                          | Opt                              | AI reply budgets (500 / 60 / 40)                                                         |
-| `ATLAS_SEARCH_ENABLED` / `MONGODB_SEARCH_INDEX`                                                            | Opt                              | Atlas Search (`products_search`); `false` forces regex                                   |
-| `MERCHANT_FEED_TOKEN`                                                                                      | Opt                              | Bearer for `GET /api/feeds/merchant`                                                     |
+| Variable                                                                                                   | Req?                             | Purpose                                                                               |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
+| `CRON_SECRET`                                                                                              | Req                              | Schedulers send `Authorization: Bearer $CRON_SECRET`; both jobs return 401 without it |
+| `OTP_PROVIDER`                                                                                             | Rec                              | `connectivity-pk`. `console` is dev-only and **throws in production**                 |
+| `CONNECTIVITY_API_KEY` / `CONNECTIVITY_INSTANCE_ID` (or `CONNECTIVITY_SENDER_ID`) / `CONNECTIVITY_API_URL` | Req unless saved in Integrations | Connectivity.pk WhatsApp OTP gateway                                                  |
+| `OTP_GLOBAL_HOURLY_CAP`                                                                                    | Opt                              | Store-wide OTP sends per hour (default 300) — gateway cost guard                      |
+| `ORDER_RESERVATION_HOURS`                                                                                  | Opt                              | Unpaid bank-transfer hold before auto-cancel (default 48, 1–336)                      |
+| `ASSISTANT_DAILY_CAP` / `ASSISTANT_DAILY_PER_IP` / `ASSISTANT_DAILY_PER_CUSTOMER`                          | Opt                              | AI reply budgets (500 / 60 / 40)                                                      |
+| `ATLAS_SEARCH_ENABLED` / `MONGODB_SEARCH_INDEX`                                                            | Opt                              | Atlas Search (`products_search`); `false` forces regex                                |
+| `MERCHANT_FEED_TOKEN`                                                                                      | Opt                              | Bearer for `GET /api/feeds/merchant`                                                  |
 
 ### Admin only (`apps/admin`)
 
@@ -107,7 +104,7 @@ Both `vercel.json` files set `ignoreCommand: npx turbo-ignore@2 <package>`, so a
 | --------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------- |
 | `AWS_S3_BUCKET` / `AWS_S3_REGION` (`auto` for R2) / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_S3_ENDPOINT` | Req unless saved in Integrations | Media uploads (presigned PUT to R2) |
 
-`NODE_ENV`, `VERCEL_*` and `NEXT_RUNTIME` are set by Vercel.
+`NODE_ENV` and `NEXT_RUNTIME` are set by the runtime. `NEXT_OUTPUT=standalone` is set by the Dockerfiles (leave unset on Vercel).
 
 ---
 
@@ -162,21 +159,14 @@ node scripts/migrate-order-indexes.mjs --dry-run
 node scripts/migrate-order-indexes.mjs
 ```
 
+The rate-limit collection (`ratelimitbuckets`) creates its own TTL index on first use.
+
 The migration creates the per-customer `{ customerId, idempotencyKey }` unique index and the reservation-expiry index, drops the old global idempotency index, and seeds the per-year order-number counter. `autoIndex` is off in production, so indexes are never created implicitly.
 
-| App            | Post-deploy                                                                            |
-| -------------- | -------------------------------------------------------------------------------------- |
-| `@store/web`   | Verify CSP allows your R2/CDN host; `GET /api/health` returns `{ ok: true, db: "up" }` |
-| `@store/admin` | Restrict admin origin; no public indexing; test one image upload (R2 CORS)             |
-
-### Crons (`apps/web/vercel.json`)
-
-| Path                      | Schedule (UTC)            | Job                                                                                                                |
-| ------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `/api/cron/seo-reconcile` | `0 21 * * *` (02:00 PKT)  | Refresh intent-landing `SeoSurface` stats                                                                          |
-| `/api/cron/expire-orders` | `30 21 * * *` (02:30 PKT) | Cancel unpaid bank-transfer orders past `ORDER_RESERVATION_HOURS`; releases stock, offer usage and redeemed points |
-
-Both require `CRON_SECRET`. Check **Settings → Cron Jobs** after the first deploy.
+| App            | Post-deploy                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| `@store/web`   | Verify CSP allows your storage/CDN host; `GET /api/health` returns `{ ok: true, db: "up" }`       |
+| `@store/admin` | Restrict admin origin; no public indexing; test one image upload (bucket CORS); `GET /api/health` |
 
 ### Hero video
 
@@ -184,7 +174,87 @@ The storefront defers the hero video (`preload="none"`, attached after load + id
 
 ---
 
-## 6. Smoke test (mandatory)
+## 6. Scheduled jobs
+
+Two storefront endpoints, plain HTTPS `GET` with `Authorization: Bearer $CRON_SECRET` — any scheduler works. Both are safe to run more often than listed or to overlap: `expire-orders` claims each order atomically (and re-checks the deadline), `seo-reconcile` recomputes and overwrites derived stats. `seo-reconcile` also expires the `catalog` cache tag, so keep it about daily.
+
+| Job                           | Recommended schedule (UTC) | What it does                                                                                                       |
+| ----------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/cron/expire-orders` | hourly (`5 * * * *`)       | Cancel unpaid bank-transfer orders past `ORDER_RESERVATION_HOURS`; releases stock, offer usage and redeemed points |
+| `GET /api/cron/seo-reconcile` | daily (`0 21 * * *`)       | Refresh intent-landing `SeoSurface` stats and the catalog cache                                                    |
+
+Scheduler options (pick one per deployment — running two is harmless):
+
+| Option                                         | Setup                                                                                                                                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **GitHub Actions** (any host)                  | `.github/workflows/scheduled-jobs.yml` — set repo **variable** `STOREFRONT_URL` and **secret** `CRON_SECRET`. Skips cleanly until both are set; runs can be delayed a few minutes |
+| **System cron / any job runner** (any host)    | `STOREFRONT_URL=https://yourstore.com CRON_SECRET=… node scripts/run-cron.mjs expire-orders` — Node built-ins only, exits non-zero on failure so the scheduler can alert          |
+| **Vercel Cron** (Vercel only)                  | `apps/web/vercel.json` — an optional adapter. Hobby allows once-per-day crons only, so it runs `expire-orders` daily; add GitHub Actions for hourly                               |
+| **Platform cron** (Render / Railway / Fly / …) | A cron job/service running `node scripts/run-cron.mjs <job>`, or `curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$STOREFRONT_URL/api/cron/<job>"`                             |
+
+Example crontab on a VPS:
+
+```cron
+5 * * * *  cd /srv/store && STOREFRONT_URL=https://yourstore.com CRON_SECRET=… node scripts/run-cron.mjs expire-orders
+0 21 * * * cd /srv/store && STOREFRONT_URL=https://yourstore.com CRON_SECRET=… node scripts/run-cron.mjs seo-reconcile
+```
+
+---
+
+## 7. Hosting
+
+### Caching on multiple instances
+
+Next's data cache / ISR (`unstable_cache`, `revalidateTag`, page ISR) lives **per instance** unless the platform provides a shared cache (Vercel does). A **single instance** (one container, one VPS process) works as-is. If you run **several instances** of the same app on a self-managed host, configure a shared [`cacheHandler`](https://nextjs.org/docs/app/api-reference/config/next-config-js/incrementalCacheHandlerPath) (e.g. Redis) in `next.config.ts` — otherwise admin edits revalidate only the instance that received `POST /api/revalidate` and others serve stale pages until their TTL (≤ 1h). Rate limits are already shared (MongoDB / Redis REST).
+
+### Vercel
+
+| Step           | Notes                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Projects       | Two projects: Root Directory `apps/web` and `apps/admin`. Node.js Version 22.x (Settings → General)                                                   |
+| Skipped builds | Both `vercel.json` files set `ignoreCommand: npx turbo-ignore@2 <package>`                                                                            |
+| Env            | §2 for **Build + Runtime**; `CLIENT_IP_HEADER=x-vercel-forwarded-for`, `REQUEST_ID_HEADER=x-vercel-id`                                                |
+| Region         | `vercel.json` sets **no** `regions` — set **Settings → Functions → Region** close to your Atlas cluster in both projects                              |
+| Scheduler      | `apps/web/vercel.json` crons (daily on Hobby) and/or GitHub Actions for hourly `expire-orders`                                                        |
+| Plan           | **Hobby is non-commercial only** — a store taking orders should be on **Pro** (Hobby also allows 1 concurrent build: deploy apps one after the other) |
+| Rollback       | Promote the previous deployment                                                                                                                       |
+
+### Docker / VPS (docker-compose)
+
+`apps/web/Dockerfile` and `apps/admin/Dockerfile` are multi-stage (`turbo prune --docker` → `npm ci` → `next build` with `NEXT_OUTPUT=standalone` → `node:22-alpine` runtime as a non-root user, `HEALTHCHECK` on `/api/health`). `docker-compose.yml` runs both plus MongoDB 7 as a single-node replica set (`rs0`, initiated by its health check) so transactions work.
+
+```bash
+cp .env.example .env.local        # fill it in; add WEB_AUTH_URL / ADMIN_AUTH_URL
+docker compose --env-file .env.local up -d --build
+docker compose ps                 # web/admin become "healthy" once Mongo answers
+```
+
+| Topic       | Notes                                                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build args  | `NEXT_PUBLIC_*` and the storage vars for the CSP are baked in at **build** — compose passes them from `--env-file`. Rebuild after changing them                                       |
+| Runtime env | `env_file: .env.local`; compose sets `MONGODB_URI` (bundled `mongo`, or `COMPOSE_MONGODB_URI`), `AUTH_TRUST_HOST=true`, and per-app `AUTH_URL` from `WEB_AUTH_URL` / `ADMIN_AUTH_URL` |
+| TLS + proxy | Put Caddy / nginx / Traefik in front of 3000/3001 for HTTPS and set `CLIENT_IP_HEADER` to the header it sets (nginx: `proxy_set_header X-Real-IP $remote_addr;` → `x-real-ip`)        |
+| Mongo       | Bound to `127.0.0.1:27017`, data in the `mongo-data` volume. Back it up (`mongodump`), or use Atlas via `COMPOSE_MONGODB_URI`                                                         |
+| Scheduler   | Host crontab with `scripts/run-cron.mjs` (above) or GitHub Actions                                                                                                                    |
+| Scaling     | One container per app works as-is; for several replicas see [Caching on multiple instances](#caching-on-multiple-instances)                                                           |
+| Rollback    | Re-deploy the previous image tag (`docker compose up -d` with the old tag)                                                                                                            |
+
+Single images without compose: `docker build -f apps/web/Dockerfile -t store-web .` then `docker run --env-file .env.local -p 3000:3000 store-web`.
+
+### Other Node hosts (Render/Railway/Fly/Netlify)
+
+| Host        | Build / start                                                                                                                                                   | Scheduler                                                                         | `CLIENT_IP_HEADER`                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
+| **Render**  | Docker service per app (`apps/<app>/Dockerfile`, context = repo root), or Node: build `npm ci && npm run build:web`, start `npm run start:web` (same for admin) | Render Cron Job running `node scripts/run-cron.mjs <job>`, or GitHub Actions      | `x-forwarded-for` (Render sets it) |
+| **Railway** | Service per app from the Dockerfile (set the Dockerfile path per service)                                                                                       | Railway cron service running `node scripts/run-cron.mjs <job>`, or GitHub Actions | `x-real-ip` / `x-forwarded-for`    |
+| **Fly.io**  | `fly launch` per app with the Dockerfile (`--dockerfile apps/web/Dockerfile`, internal port 3000 / 3001)                                                        | GitHub Actions, or a scheduled Machine running `run-cron.mjs`                     | `fly-client-ip`                    |
+| **Netlify** | Next.js runtime, base directory `apps/web` / `apps/admin`, build `npm run build`                                                                                | GitHub Actions (or a Netlify Scheduled Function calling the endpoint)             | `x-nf-client-connection-ip`        |
+
+Set every §2 variable for build **and** runtime, keep Node 22, and point `/api/health` at the host's health check where supported.
+
+---
+
+## 8. Smoke test (mandatory)
 
 Run on **production URLs** with a real phone number.
 
@@ -223,14 +293,14 @@ Email is the only staff/customer notification channel.
 
 ---
 
-## 7. Security verification (quick)
+## 9. Security verification (quick)
 
 | Check                     | How                                                                                                           |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Prices not client-trusted | Tamper cart in DevTools → server rejects or recalculates on place order                                       |
 | Offers                    | Expired/ineligible offer IDs rejected; usage counts atomic                                                    |
 | Checkout spam             | 5 placements / 15 min; max 3 open unpaid orders; idempotency key required                                     |
-| OTP abuse                 | 6th send from one IP within 15 min → 429; non-PK number rejected                                              |
+| OTP abuse                 | 6th send from one IP within 15 min → 429; number outside `STORE_COUNTRY` (PK) rejected                        |
 | Admin RBAC                | Support staff cannot mutate catalog without permission                                                        |
 | Sessions                  | Password change invalidates existing admin sessions                                                           |
 | Headers                   | CSP, HSTS (prod), `X-Frame-Options: DENY`; API responses `Cache-Control: no-store` unless public catalog JSON |
@@ -240,56 +310,56 @@ Full pass: [website-audit.md](website-audit.md).
 
 ---
 
-## 8. Performance verification (quick)
+## 10. Performance verification (quick)
 
-| Check       | Expected                                                              |
-| ----------- | --------------------------------------------------------------------- |
-| Navigation  | Progress bar + route cross-fade (not removed)                         |
-| Scroll      | `.reveal` elements animate in; watchdog shows stuck elements after 4s |
-| Cache       | Category/PDP HTML served from CDN (`x-vercel-cache: HIT` on repeat)   |
-| Images      | WebP straight from R2 (no `/_next/image`)                             |
-| Hero video  | Not requested until after load; never on Save-Data / slow networks    |
-| Chat/search | Deferred ~1.5s after idle on first paint                              |
+| Check       | Expected                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| Navigation  | Progress bar + route cross-fade (not removed)                                                                     |
+| Scroll      | `.reveal` elements animate in; watchdog shows stuck elements after 4s                                             |
+| Cache       | Category/PDP HTML served from cache on repeat (Vercel: `x-vercel-cache: HIT`; self-hosted: `x-nextjs-cache: HIT`) |
+| Images      | WebP straight from object storage (no `/_next/image`)                                                             |
+| Hero video  | Not requested until after load; never on Save-Data / slow networks                                                |
+| Chat/search | Deferred ~1.5s after idle on first paint                                                                          |
 
 ---
 
-## 9. Post-launch monitoring
+## 11. Post-launch monitoring
 
 | Signal                  | Action                                                                                                                                                                                                                                          |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Uptime                  | Point a free monitor (UptimeRobot / Better Stack) at `GET /api/health` (503 when Mongo is down)                                                                                                                                                 |
-| Server errors           | `onRequestError` in both apps logs structured JSON with `requestId` = `x-vercel-id`. Vercel returns that header on every response — search it in **Logs**                                                                                       |
+| Server errors           | `onRequestError` in both apps logs structured JSON with `requestId` from `REQUEST_ID_HEADER` (default chain `x-request-id` → `x-vercel-id` → `cf-ray` → `x-amzn-trace-id` → `fly-request-id` → UUID). Search it in your host's logs             |
 | Backups                 | `.github/workflows/db-backup.yml` dumps Mongo nightly to R2 `backups/` — set repo secrets `BACKUP_MONGODB_URI`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` (job skips until configured) |
 | Dependencies            | Dependabot (`.github/dependabot.yml`) — weekly npm, monthly Actions                                                                                                                                                                             |
 | Shop Health warnings    | Fix in Admin before they become customer-facing                                                                                                                                                                                                 |
 | OTP failures            | Connectivity.pk balance / key / instance ID; `global-limit-reached` → raise `OTP_GLOBAL_HOURLY_CAP`                                                                                                                                             |
 | Mongo connection errors | Atlas Network Access + URI database name; 5s timeouts fail fast                                                                                                                                                                                 |
-| Rate limit 429s         | Confirm Upstash is configured; tune limits in code if shared-NAT false positives                                                                                                                                                                |
+| Rate limit 429s         | Check `CLIENT_IP_HEADER` matches your proxy (a wrong header can key everyone on one IP); tune limits in code if shared-NAT false positives                                                                                                      |
 
 ---
 
-## 10. Rollback
+## 12. Rollback
 
-| Scenario          | Action                                                                     |
-| ----------------- | -------------------------------------------------------------------------- |
-| Bad deploy        | Promote the previous deployment in Vercel                                  |
-| Payment misconfig | Disable the affected method in Settings → Payments                         |
-| OTP cost spike    | Lower `OTP_GLOBAL_HOURLY_CAP`; rotate the Connectivity.pk key              |
-| Notification spam | Clear SMTP / staff notify email in Integrations; fix; re-enable            |
-| Catalog mistake   | Archive product in Admin — hidden from storefront on next request          |
-| Data loss         | Restore the latest `backups/` archive with `mongorestore --gzip --archive` |
+| Scenario          | Action                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Bad deploy        | Vercel: promote the previous deployment · Docker: redeploy the previous image tag · other hosts: roll back to the previous release |
+| Payment misconfig | Disable the affected method in Settings → Payments                                                                                 |
+| OTP cost spike    | Lower `OTP_GLOBAL_HOURLY_CAP`; rotate the Connectivity.pk key                                                                      |
+| Notification spam | Clear SMTP / staff notify email in Integrations; fix; re-enable                                                                    |
+| Catalog mistake   | Archive product in Admin — hidden from storefront on next request                                                                  |
+| Data loss         | Restore the latest `backups/` archive with `mongorestore --gzip --archive`                                                         |
 
 ---
 
 ## Troubleshooting (production)
 
-| Symptom                               | Likely cause                                              | Fix                                                |
-| ------------------------------------- | --------------------------------------------------------- | -------------------------------------------------- |
-| Build fails during static generation  | Rare — loaders fall back without Mongo                    | Check build logs; CI builds with a dummy URI       |
-| Customer OTP fails                    | Connectivity.pk not configured, or `OTP_PROVIDER=console` | Integrations → WhatsApp OTP Gateway                |
-| Admin edits not visible on storefront | `REVALIDATE_SECRET` differs / missing, or Site URLs empty | Same secret in both projects; set Site URLs        |
-| Crons return 401                      | `CRON_SECRET` missing on the web project                  | Set it and redeploy                                |
-| Admin upload fails (CORS)             | R2 bucket CORS missing admin origin                       | Allow `PUT` + `Content-Type` from the admin origin |
-| No staff email                        | SMTP host/user/password missing                           | Integrations + Shop Health                         |
-| Slow first requests                   | Function region far from Atlas                            | Settings → Functions → Region (both projects)      |
-| Blank reveals on first paint          | JS disabled or extreme blocker                            | Normal with `no-js` stripped by `RevealRoot`       |
+| Symptom                               | Likely cause                                                                                                    | Fix                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Build fails during static generation  | Rare — loaders fall back without Mongo                                                                          | Check build logs; CI builds with a dummy URI                                                             |
+| Customer OTP fails                    | Connectivity.pk not configured, or `OTP_PROVIDER=console`                                                       | Integrations → WhatsApp OTP Gateway                                                                      |
+| Admin edits not visible on storefront | `REVALIDATE_SECRET` differs / missing, Site URLs empty, or several self-hosted instances without a shared cache | Same secret in both apps; set Site URLs; see §7 caching                                                  |
+| Crons return 401                      | `CRON_SECRET` missing on the web app, or scheduler secret differs                                               | Set the same value in both places and redeploy                                                           |
+| Admin upload fails (CORS / CSP)       | Bucket CORS missing admin origin, or storage host not in the build-time CSP                                     | Allow `PUT` + `Content-Type` from the admin origin; set `AWS_S3_*` / `CSP_EXTRA_MEDIA_HOSTS` and rebuild |
+| No staff email                        | SMTP host/user/password missing                                                                                 | Integrations + Shop Health                                                                               |
+| Slow first requests                   | App region far from the database                                                                                | Deploy near your Atlas region (Vercel: Settings → Functions → Region)                                    |
+| Blank reveals on first paint          | JS disabled or extreme blocker                                                                                  | Normal with `no-js` stripped by `RevealRoot`                                                             |

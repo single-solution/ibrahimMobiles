@@ -73,7 +73,7 @@ export async function loadSpeedInsights(period: AnalyticsPeriod = "7d"): Promise
 			rec: "Inline critical CSS and use Next.js font display swap to avoid blocking render.",
 		},
 		TTFB: {
-			desc: "Time to First Byte measures Vercel edge and server response latency.",
+			desc: "Time to First Byte measures CDN/edge and server response latency.",
 			thresh: "Good: ≤ 800ms · Needs Imp: ≤ 1800ms · Poor: > 1800ms",
 			rec: "Leverage cached MongoDB reads and Next.js stale-while-revalidate caching.",
 		},

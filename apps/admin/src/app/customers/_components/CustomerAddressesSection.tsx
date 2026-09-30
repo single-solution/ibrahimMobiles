@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TextField } from "@/components/forms/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FIELD_LIMITS, MAX_CUSTOMER_ADDRESSES } from "@store/shared";
+import { FIELD_LIMITS, MAX_CUSTOMER_ADDRESSES, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AdminCustomer, AdminCustomerAddress } from "@/types/models";
 import { CustomerErrorBanner } from "./customerDetailUi";
 
@@ -317,7 +317,7 @@ function AddressEditor({
 					onChange={(event) => setForm((prev) => ({ ...prev, phoneNumber: event.target.value }))}
 					required
 					maxLength={FIELD_LIMITS.phoneNumber}
-					placeholder="+92 320 4862403"
+					placeholder={STORE_PHONE_EXAMPLE}
 					inputMode="tel"
 					autoComplete="tel"
 				/>

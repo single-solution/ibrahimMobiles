@@ -6,6 +6,9 @@
 import { isVariantInStock } from "../catalog/variantAvailability";
 import { formatPrice } from "../formatters";
 import type { AttributeDescriptor, Product, Variant } from "../types";
+import { conditionAdjective, resolveGradeCondition } from "./itemCondition";
+import { productDisplayName } from "./productName";
+import { storeCountryName } from "./seoLocale";
 
 const SERP_TITLE_MAX = 60;
 const SERP_DESCRIPTION_MAX = 160;
@@ -103,11 +106,15 @@ function buildTopAttributesSummary(product: Product, variants: Variant[], attrib
 		const descriptor = descriptorsBySlug.get(attributeSlug);
 		const attributeLabel = descriptor?.label?.trim() || humanizeSlug(attributeSlug);
 		if (values.length === 1) {
-			snippets.push(resolveOptionLabel(descriptor, values[0]!));
+			const label = resolveOptionLabel(descriptor, values[0]!);
+			const unit = descriptor?.unit?.trim();
+			const withUnit = unit && !label.toLowerCase().endsWith(unit.toLowerCase()) ? `${label} ${unit}` : label;
+			// A bare number ("12") means nothing without its attribute ("RAM 12 GB").
+			snippets.push(/^[\d.]+(\s*[a-z]{0,3})?$/i.test(withUnit) ? `${attributeLabel} ${withUnit}` : withUnit);
 			continue;
 		}
 		const lowerLabel = attributeLabel.toLowerCase();
-		snippets.push(`${values.length} ${lowerLabel}`);
+		snippets.push(`${values.length} ${lowerLabel} options`);
 	}
 
 	return snippets.slice(0, 4).join(", ");
@@ -146,7 +153,7 @@ function buildPriceLead(minPrice: number | null, maxPrice: number | null): strin
 export function buildProductSeoFacts(product: Product, storeName: string, context: ProductSeoFactsContext = {}, categoryLabel = ""): ProductSeoFacts {
 	const brandName = product.brandName.trim();
 	const productName = product.name.trim();
-	const baseTitle = `${brandName} ${productName}`.trim();
+	const baseTitle = productDisplayName(brandName, productName);
 	const inStockVariants = product.variants.filter((variant) => isVariantInStock(variant));
 	const pricedVariants = inStockVariants.length > 0 ? inStockVariants : product.variants;
 
@@ -175,19 +182,31 @@ export function buildProductSeoFacts(product: Product, storeName: string, contex
 	};
 }
 
+const SERP_TITLE_FIT = 60;
+
+/**
+ * First candidate that fits the SERP width untruncated wins, so the store
+ * name survives and titles never end in "…" mid-grade-list:
+ *   1. "{model} from {price} — {grades} | {store}"
+ *   2. "{model} Price in {country} {price} | {store}"
+ *   3. "{model} from {price} | {store}"
+ *   4. "{model} — {grades} | {store}" / "{model} — {attrs} in stock | {store}"
+ *   5. "{model} | {store}"
+ */
 export function buildProductSeoTitle(facts: ProductSeoFacts): string {
 	const { baseTitle, priceLead, gradeList, topAttributesSummary, storeName, inStockVariantCount } = facts;
-
-	if (inStockVariantCount > 0 && priceLead && gradeList) {
-		return truncateSerpTitle(`${baseTitle} ${priceLead} — ${gradeList} | ${storeName}`);
-	}
-	if (inStockVariantCount > 0 && topAttributesSummary) {
-		return truncateSerpTitle(`${baseTitle} — ${topAttributesSummary} in stock | ${storeName}`);
-	}
-	if (gradeList) {
-		return truncateSerpTitle(`${baseTitle} (${gradeList}) | ${storeName}`);
-	}
-	return truncateSerpTitle(`${baseTitle} | ${storeName}`);
+	const inStock = inStockVariantCount > 0;
+	const country = storeCountryName();
+	const priceOnly = facts.minPriceRupees !== null ? formatPrice(facts.minPriceRupees) : "";
+	const candidates = [
+		inStock && priceLead && gradeList ? `${baseTitle} ${priceLead} — ${gradeList} | ${storeName}` : "",
+		inStock && priceOnly ? `${baseTitle} Price in ${country} ${priceOnly} | ${storeName}` : "",
+		inStock && priceLead ? `${baseTitle} ${priceLead} | ${storeName}` : "",
+		gradeList ? `${baseTitle} — ${gradeList} | ${storeName}` : "",
+		inStock && topAttributesSummary ? `${baseTitle} — ${topAttributesSummary} in stock | ${storeName}` : "",
+		`${baseTitle} | ${storeName}`,
+	].filter(Boolean);
+	return candidates.find((candidate) => candidate.length <= SERP_TITLE_FIT) ?? truncateSerpTitle(candidates[candidates.length - 1]!);
 }
 
 export function buildProductSeoDescription(facts: ProductSeoFacts): string {
@@ -213,7 +232,7 @@ export function buildVariantSeoTitle(product: Product, variant: Variant, storeNa
 	const gradeLabel = resolveGradeLabel(variant.gradeSlug, context.gradeLabels);
 	const attributeLabels = buildVariantAttributeLabels(variant, context.attributes);
 	const price = variant.priceRupees > 0 ? formatPrice(variant.priceRupees) : "";
-	const baseTitle = `${product.brandName.trim()} ${product.name.trim()}`.trim();
+	const baseTitle = productDisplayName(product.brandName, product.name);
 	const configLead = attributeLabels.length > 0 ? `${gradeLabel}, ${attributeLabels.slice(0, 3).join(", ")}` : gradeLabel;
 	const priceSegment = price ? ` ${price}` : "";
 	return truncateSerpTitle(`${baseTitle} (${configLead})${priceSegment} | ${storeName}`);
@@ -227,7 +246,7 @@ export function buildVariantSeoDescription(product: Product, variant: Variant, s
 	const attributeLead = attributeLabels.length > 0 ? ` ${attributeLabels.join(", ")}.` : "";
 	const priceLead = price ? ` ${price}.` : "";
 	return truncateSerpDescription(
-		`Used ${product.brandName.trim()} ${product.name.trim()} in ${gradeLabel}.${attributeLead}${priceLead} Graded inspection and warranty at ${storeName}.`,
+		`${conditionAdjective(resolveGradeCondition(variant.gradeSlug, gradeLabel))} ${productDisplayName(product.brandName, product.name)} in ${gradeLabel}.${attributeLead}${priceLead} Graded inspection and warranty at ${storeName}.`,
 	);
 }
 

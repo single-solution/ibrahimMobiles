@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { STORE_SETTING_DEFAULTS } from "@store/shared";
+
 import { getStoreSettingsCached } from "@/lib/core/cached";
 
 /**
@@ -7,7 +9,7 @@ import { getStoreSettingsCached } from "@/lib/core/cached";
  * `--color-canvas` (#f8fbf8) and `--color-ink-900` (#00272c) in globals.css.
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
-	let name = "Ibrahim Mobile Store";
+	let name = STORE_SETTING_DEFAULTS.siteName;
 	let description: string | undefined;
 	try {
 		const settings = await getStoreSettingsCached();

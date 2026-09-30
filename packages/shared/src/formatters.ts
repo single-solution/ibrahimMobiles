@@ -1,4 +1,8 @@
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./constants";
+import { formatCurrencyAmount, storeDateTimeFormat } from "./storeLocale";
+
+/** Re-exported so existing `STORE_TIME_ZONE` imports from here keep working. */
+export { STORE_TIME_ZONE } from "./storeLocale";
 
 /**
  * Uppercase the first letter of every whitespace-separated word.
@@ -18,12 +22,12 @@ const WEEKS_BEFORE_MONTHS_LABEL = 5;
 
 const MS_PER_DAY = MS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY;
 
-/** Render a rupee amount with thousands separators, e.g. `Rs 12,500`. */
+/**
+ * Render an amount with the store currency symbol and thousands separators,
+ * e.g. `Rs 12,500` (see `storeLocale.ts` for the symbol / locale env vars).
+ */
 export function formatPrice(rupees: number): string {
-	const formatted = new Intl.NumberFormat("en-US", {
-		maximumFractionDigits: 0,
-	}).format(rupees);
-	return `Rs ${formatted}`;
+	return formatCurrencyAmount(rupees);
 }
 
 /** Render an offer-style countdown ("Ends in 3 days", "Ends today", …). */
@@ -90,22 +94,18 @@ export function formatTimeAgo(isoString: string, referenceIso?: string): string 
 	return `${diffYears}y ago`;
 }
 
-/**
- * Store-local zone for every customer-facing date. Pinning it keeps SSR (UTC
- * on Vercel) and the browser rendering the same string — no hydration
- * mismatch — and shows Pakistani shoppers Pakistani dates.
+/*
+ * Customer-facing dates are pinned to the store zone (`STORE_TIME_ZONE`) so
+ * SSR (usually UTC on the host) and the browser render the same string — no
+ * hydration mismatch — and shoppers see store-local dates.
  */
-export const STORE_TIME_ZONE = "Asia/Karachi";
-
-const STOREFRONT_DATE_FORMATTER = new Intl.DateTimeFormat("en-PK", {
-	timeZone: STORE_TIME_ZONE,
+const STOREFRONT_DATE_FORMATTER = storeDateTimeFormat({
 	day: "numeric",
 	month: "short",
 	year: "numeric",
 });
 
-const STOREFRONT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-PK", {
-	timeZone: STORE_TIME_ZONE,
+const STOREFRONT_DATE_TIME_FORMATTER = storeDateTimeFormat({
 	day: "numeric",
 	month: "short",
 	hour: "numeric",

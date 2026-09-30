@@ -1,7 +1,7 @@
 /**
  * POST /api/revalidate — on-demand storefront cache invalidation.
  *
- * The admin app is a separate Vercel project, so its `revalidateTag` calls
+ * The admin app is a separate deployment, so its `revalidateTag` calls
  * can't reach this deployment's data cache. Admin mutations call this
  * endpoint instead (fire-and-forget from `after()`):
  *

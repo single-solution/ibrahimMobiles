@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { safeRedirectPath } from "@store/shared";
+import { safeRedirectPath, STORE_PHONE_EXAMPLE } from "@store/shared";
 import { Card } from "@/components/ui/Card";
 import { PhoneOtp } from "@/app/account/_components/PhoneOtp";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
@@ -34,7 +34,7 @@ export function SignIn() {
 				</div>
 
 				<Card className="reveal mt-6 p-5 md:mt-8 md:p-6">
-					<PhoneOtp phoneSubmitLabel="Send code" codeSubmitLabel="Verify and sign in" onVerified={handleVerified} phonePlaceholder="+92 320 4862403" autoFocusPhone />
+					<PhoneOtp phoneSubmitLabel="Send code" codeSubmitLabel="Verify and sign in" onVerified={handleVerified} phonePlaceholder={STORE_PHONE_EXAMPLE} autoFocusPhone />
 				</Card>
 			</div>
 		</div>

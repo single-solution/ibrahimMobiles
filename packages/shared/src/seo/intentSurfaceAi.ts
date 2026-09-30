@@ -4,6 +4,7 @@
 
 import { truncateSerpDescription, truncateSerpTitle } from "./productSeoFacts";
 import type { IntentSurfaceComboStats } from "./intentSurface";
+import { formatCurrencyAmount } from "../storeLocale";
 
 export const SEO_INTENT_SURFACE_PROMPT_VERSION = "intent-surface-v1";
 
@@ -48,8 +49,8 @@ export function buildIntentSurfaceAiPrompt(input: {
 	const priceLine =
 		typeof stats.minPriceRupees === "number"
 			? typeof stats.maxPriceRupees === "number" && stats.maxPriceRupees !== stats.minPriceRupees
-				? `Price range: Rs. ${stats.minPriceRupees} – Rs. ${stats.maxPriceRupees}`
-				: `Price from: Rs. ${stats.minPriceRupees}`
+				? `Price range: ${formatCurrencyAmount(stats.minPriceRupees)} – ${formatCurrencyAmount(stats.maxPriceRupees)}`
+				: `Price from: ${formatCurrencyAmount(stats.minPriceRupees)}`
 			: null;
 
 	return [

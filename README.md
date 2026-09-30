@@ -9,7 +9,7 @@ Domain specification for the storefront, checkout, chat, loyalty, orders, and ad
 | Document                                             | Purpose                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [Setup & onboarding](docs/setup.md)                  | Install, env vars, local dev, troubleshooting                                   |
-| [Go-live runbook](docs/go-live.md)                   | Production deploy, integrations, smoke test, launch checklist                   |
+| [Go-live runbook](docs/go-live.md)                   | Production deploy (Vercel, Docker / VPS, any Node host), jobs, launch checklist |
 | [Architecture](docs/architecture.md)                 | Monorepo layout, apps, packages, MongoDB, security boundaries                   |
 | [Catalog operations](docs/catalog.md)                | Products, attributes, pools, variants in Admin                                  |
 | [Website audit guide](docs/website-audit.md)         | Checklist for auditing storefront + admin                                       |
@@ -282,7 +282,7 @@ flowchart TD
 | **Idempotency** | `idempotencyKey` required on `POST /api/orders` — duplicate parallel submits return the same order.                                                                                                                                                                                                           |
 | **Stock**       | Reserved at placement; released on cancel / refund before delivery. Delivery **consumes** the stock — delivered/returned goods are never auto-restocked (staff restock returns by hand). Unpaid bank-transfer orders are auto-cancelled after `ORDER_RESERVATION_HOURS` (default **48**) by the nightly cron. |
 | **Payments**    | Bank transfer and COD only — all online card / gateway code, webhooks and settings were removed.                                                                                                                                                                                                              |
-| **Rate limits** | Checkout, cancel, OTP, chat, and public catalog APIs rate-limited per IP + identifier. Shared across instances via Upstash Redis when configured; per-instance memory otherwise.                                                                                                                              |
+| **Rate limits** | Checkout, cancel, OTP, chat, and public catalog APIs rate-limited per IP + identifier. Shared across instances via MongoDB (or a Redis REST store when configured); per-instance memory only as a fail-open fallback.                                                                                         |
 
 ### Payment methods (checkout)
 
@@ -518,7 +518,7 @@ Store **Contact** WhatsApp number is a customer link (Support tab / closest-matc
 | **Data cache**       | `unstable_cache` TTL **1h** (offers **5 min**), tags `storefront` / `settings` / `catalog` / `offers`. Admin edits bust tags on the storefront via `POST /api/revalidate` (next request is fresh). An order that sells out a variant expires `catalog`. |
 | **Static pages**     | `/`, `/{category}`, `/deals`, `/about` are ISR (1h); PDP 60s. Filtering happens client-side against CDN-cached JSON (`/api/products`, `/api/facets`, `/api/search`, `/api/offers` send `s-maxage`).                                                     |
 | **Prefetch**         | Idle prefetch of the catalog home + `/deals` only, on fast connections; hover/intent prefetch on cards.                                                                                                                                                 |
-| **Images**           | Pre-sized WebP ladder uploaded to R2 and served directly (`images.unoptimized`) — no Vercel image optimizer.                                                                                                                                            |
+| **Images**           | Pre-sized WebP ladder uploaded to R2 and served directly (`images.unoptimized`) — no runtime image optimizer on any host.                                                                                                                               |
 | **Hero video**       | `preload="none"`, attached after load + idle; skipped on Save-Data / 2g / 3g / reduced motion. Default banner shows until the first frame paints.                                                                                                       |
 | **Deferred UI**      | Chat widget + search overlay load after ~**1.5s** idle to protect first paint.                                                                                                                                                                          |
 | **Polling**          | Offers: no polling (visibility re-check ≤ every 5 min). Chat: see §7.                                                                                                                                                                                   |
@@ -598,16 +598,27 @@ Super-admin bypasses all permission checks.
 
 ## 12. Storefront SEO (shipped)
 
-| Surface                | URL / behavior                                                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **PDP**                | `/{category}/{slug}` — one **indexable** URL; aggregate title/description; FAQ + AggregateOffer JSON-LD                                                                     |
-| **PDP variant links**  | `?grade=&attr=` — **noindex**; variant-specific share title; canonical → clean PDP                                                                                          |
-| **Intent landing**     | `/{category}?brand={slug}&grade={slug}` — indexable when eligibility passes (≥2 products, ≥3 in-stock variants, copy exists); meta/JSON-LD only (no extra on-page H1 block) |
-| **Thin filters**       | Any other active filter params → `noindex,follow`; bare `?brand=` also noindex when a brand+grade surface exists for that brand                                             |
-| **Glossary redirects** | `/grades/...` and `/attributes/...` permanently redirect to the category listing (grade filter when applicable)                                                             |
-| **Sitemap**            | `/sitemap.xml` — categories, products, indexable intent filter URLs only                                                                                                    |
-| **Merchant feed**      | `GET /api/feeds/merchant` (XML default; `?format=csv`); optional `Authorization: Bearer {MERCHANT_FEED_TOKEN}`                                                              |
-| **Nightly reconcile**  | `GET /api/cron/seo-reconcile` (Vercel Cron, 21:00 UTC) with `Authorization: Bearer {CRON_SECRET}` — refreshes `SeoSurface` stats and cache                                  |
+| Surface                    | URL / behavior                                                                                                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PDP**                    | `/{category}/{slug}` — one **indexable** URL; `ItemPage` + `ProductGroup`/`hasVariant` (Offer with shipping, returns, `priceValidUntil`) + visible FAQ mirrored as `FAQPage`                  |
+| **PDP variant links**      | `?grade=&{attr}=` — **noindex**; variant-specific share title; canonical → clean PDP                                                                                                          |
+| **Old / wrong PDP URLs**   | Uppercase, renamed slug (`Product.previousSlugs`), wrong or renamed category → **308** to the canonical URL; archived / hidden product → **308** to its category; unknown → real 404          |
+| **Category**               | `/{category}` — visible H1 + intro, content bullets, admin FAQ, "shop by brand / condition" links; `CollectionPage` + `BreadcrumbList` + `ItemList`                                           |
+| **Brand / grade landings** | `/{category}?brand={slug}`, `/{category}?grade={slug}` — own title/H1/intro; indexable when eligible (≥2 products, ≥3 in-stock variants)                                                      |
+| **Intent landing**         | `/{category}?brand={slug}&grade={slug}` — stored `SeoSurface` copy; same eligibility                                                                                                          |
+| **Pagination**             | `?page=N` on any of the above — self-canonical (incl. `page`), `index,follow`, "— Page N" title; past the last page → 404                                                                     |
+| **Thin filters**           | Any other params (sort, price, stock, `q`, `attr.*`, multi-value) → `noindex,follow`, canonical → category                                                                                    |
+| **Internal routes**        | `/_listing/*`, `/_search` — 308 to the public URL on direct hits, robots-disallowed                                                                                                           |
+| **Glossary redirects**     | `/grades/...` and `/attributes/...` permanently redirect to the category listing (grade filter when applicable)                                                                               |
+| **Sitemap**                | `/sitemap.xml` = index → `/sitemaps/{static,categories,surfaces,products-N}.xml` (products 10k/file with image entries; only canonical indexable URLs; `lastmod` from product `updatedAt`)    |
+| **robots.txt**             | Admin disallow list + always `/_listing/`, `/_search`, `/api/`, `/account`, `/cart`, `/checkout`, `?q=`; optional block of AI _training_ crawlers (AI search bots stay allowed)               |
+| **AI / GEO**               | `/llms.txt`, `/llms-full.txt` — settings + live catalog only (no hardcoded facts), cached 1h                                                                                                  |
+| **Merchant feed**          | `GET /api/feeds/merchant` (XML default; `?format=csv`); optional `Authorization: Bearer {MERCHANT_FEED_TOKEN}`                                                                                |
+| **IndexNow**               | `INDEXNOW_KEY` (both apps) → key at `/indexnow-key.txt`; admin product/category saves ping Bing/Yandex/Seznam in `after()`                                                                    |
+| **Canonical host**         | `redirects()` 308s the other of `www.`/apex and `http` → the `STOREFRONT_BASE_URL` origin (`CANONICAL_HOST_REDIRECT=off` to disable)                                                          |
+| **Nightly reconcile**      | `GET /api/cron/seo-reconcile` (daily 21:00 UTC via GitHub Actions / `scripts/run-cron.mjs` / Vercel Cron) with `Authorization: Bearer {CRON_SECRET}` — refreshes `SeoSurface` stats and cache |
+
+Owner checklist (Search Console, Bing, Merchant Center, Business Profile, content): [docs/seo-automation-plan.md § SEO operations](docs/seo-automation-plan.md#seo-operations-checklist).
 
 **Rule:** Copy is formula-first, AI-polished on save, human override optional. Grade/attribute edits cascade affected product SEO and intent surfaces.
 

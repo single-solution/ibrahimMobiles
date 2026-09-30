@@ -1,15 +1,22 @@
 /**
  * Fixed-window rate limiter — per security.md § Rate Limiting.
  *
- * Backing store:
- *   - Upstash Redis (REST `/pipeline`, plain fetch) when
- *     `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` are set, so the
- *     counters are shared across every serverless instance.
- *   - In-memory Map otherwise, and as a fail-open fallback whenever Upstash
- *     errors or times out. The limiter never throws.
+ * Backing store, first available wins:
+ *   1. Redis over REST (`/pipeline`, plain fetch — Upstash or any
+ *      Upstash-compatible REST proxy) when `REDIS_REST_URL` +
+ *      `REDIS_REST_TOKEN` are set (`UPSTASH_REDIS_REST_URL` /
+ *      `UPSTASH_REDIS_REST_TOKEN` are accepted aliases).
+ *   2. A registered shared store — each app's `instrumentation.ts` registers
+ *      the MongoDB-backed store from `@store/db` via `setRateLimitStore()`, so
+ *      counters are shared across instances on any host with zero extra
+ *      services. (Registered, not imported: `@store/shared` must not import
+ *      `@store/db`.)
+ *   3. In-memory Map — when neither is available, and as the fail-open
+ *      fallback whenever a shared backend errors or times out. The limiter
+ *      never throws.
  *
  * The enforcement contract (key → allowed/denied + Retry-After) is identical
- * across both backends.
+ * across all backends.
  */
 
 interface Bucket {
@@ -92,38 +99,75 @@ function checkMemoryRateLimit(options: RateLimitOptions): RateLimitResult {
 	};
 }
 
-/** Upstash REST calls must never stall a request — fall back to memory fast. */
-const UPSTASH_TIMEOUT_MS = 1500;
-const UPSTASH_KEY_PREFIX = "rl";
+/** Shared-store calls must never stall a request — fall back to memory fast. */
+const SHARED_STORE_TIMEOUT_MS = 1500;
+const REDIS_KEY_PREFIX = "rl";
 
-interface UpstashConfig {
+/**
+ * Pluggable shared counter store (e.g. MongoDB). `increment` atomically bumps
+ * the counter for one fixed window and returns the new count; `clear` drops
+ * it. Implementations may throw — the limiter falls back to memory.
+ */
+export interface RateLimitStore {
+	/** Human-readable name for logs, e.g. `mongodb`. */
+	readonly name: string;
+	increment(bucketId: string, expiresAt: Date): Promise<number>;
+	clear(bucketId: string): Promise<void>;
+}
+
+/*
+ * Registry lives on `globalThis` so the store registered from
+ * `instrumentation.ts` is visible to route bundles even if the bundler
+ * instantiates this module more than once.
+ */
+const STORE_REGISTRY_KEY = Symbol.for("store.rateLimit.sharedStore");
+type StoreRegistry = { [STORE_REGISTRY_KEY]?: RateLimitStore | null };
+
+/** Register (or with `null`, unregister) the shared fallback store. */
+export function setRateLimitStore(store: RateLimitStore | null): void {
+	(globalThis as StoreRegistry)[STORE_REGISTRY_KEY] = store;
+}
+
+function registeredStore(): RateLimitStore | null {
+	return (globalThis as StoreRegistry)[STORE_REGISTRY_KEY] ?? null;
+}
+
+interface RedisRestConfig {
 	url: string;
 	token: string;
 }
 
-type UpstashPipelineReply = Array<{ result?: unknown; error?: string }>;
+type RedisPipelineReply = Array<{ result?: unknown; error?: string }>;
 
-let upstashFailureLogged = false;
+let sharedFailureLogged = false;
 
-function upstashConfig(): UpstashConfig | null {
-	const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-	const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+function redisRestConfig(): RedisRestConfig | null {
+	const url = (process.env.REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL)?.trim();
+	const token = (process.env.REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN)?.trim();
 	if (!url || !token) {
 		return null;
 	}
 	return { url: url.replace(/\/+$/, ""), token };
 }
 
+/** Name of the backend `checkRateLimit` will try first (for health checks / logs). */
+export function activeRateLimitBackend(): string {
+	if (redisRestConfig()) {
+		return "redis-rest";
+	}
+	return registeredStore()?.name ?? "memory";
+}
+
 /** Window index + key for the fixed window containing `now`. */
 function windowKey(scope: string, key: string, windowMs: number, now: number) {
 	const windowIndex = Math.floor(now / windowMs);
 	return {
-		redisKey: `${UPSTASH_KEY_PREFIX}:${scope}:${key}:${windowIndex}`,
+		bucketId: `${REDIS_KEY_PREFIX}:${scope}:${key}:${windowIndex}`,
 		windowEndsAt: (windowIndex + 1) * windowMs,
 	};
 }
 
-async function upstashPipeline(config: UpstashConfig, commands: Array<Array<string | number>>): Promise<UpstashPipelineReply> {
+async function redisPipeline(config: RedisRestConfig, commands: Array<Array<string | number>>): Promise<RedisPipelineReply> {
 	const response = await fetch(`${config.url}/pipeline`, {
 		method: "POST",
 		headers: {
@@ -132,32 +176,58 @@ async function upstashPipeline(config: UpstashConfig, commands: Array<Array<stri
 		},
 		body: JSON.stringify(commands),
 		cache: "no-store",
-		signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
+		signal: AbortSignal.timeout(SHARED_STORE_TIMEOUT_MS),
 	});
 	if (!response.ok) {
-		throw new Error(`Upstash responded ${response.status}`);
+		throw new Error(`Redis REST responded ${response.status}`);
 	}
-	const reply = (await response.json()) as UpstashPipelineReply;
+	const reply = (await response.json()) as RedisPipelineReply;
 	if (!Array.isArray(reply) || reply.length !== commands.length) {
-		throw new Error("Unexpected Upstash pipeline reply");
+		throw new Error("Unexpected Redis REST pipeline reply");
 	}
 	const failed = reply.find((entry) => entry?.error);
 	if (failed?.error) {
-		throw new Error(`Upstash command failed: ${failed.error}`);
+		throw new Error(`Redis REST command failed: ${failed.error}`);
 	}
 	return reply;
 }
 
-function logUpstashFailure(error: unknown) {
-	// Log once per instance at warn, then drop to debug so a Redis outage
+/** Reject after `ms` so a slow store can't hold the request. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(() => reject(new Error(`Rate limit store timed out after ${ms}ms`)), ms);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function logSharedFailure(backend: string, error: unknown) {
+	// Log once per instance at warn, then drop to debug so a store outage
 	// doesn't flood the logs on every request.
-	const context = { error: error instanceof Error ? error.message : String(error) };
-	if (upstashFailureLogged) {
-		logger.debug(context, "Upstash rate limit unavailable; using in-memory limiter");
+	const context = { backend, error: error instanceof Error ? error.message : String(error) };
+	if (sharedFailureLogged) {
+		logger.debug(context, "Shared rate limit store unavailable; using in-memory limiter");
 		return;
 	}
-	upstashFailureLogged = true;
-	logger.warn(context, "Upstash rate limit unavailable; falling back to in-memory limiter");
+	sharedFailureLogged = true;
+	logger.warn(context, "Shared rate limit store unavailable; falling back to in-memory limiter");
+}
+
+async function incrementShared(bucketId: string, windowMs: number, windowEndsAt: number): Promise<{ backend: string; count: number } | null> {
+	const redis = redisRestConfig();
+	if (redis) {
+		const [incrReply] = await redisPipeline(redis, [
+			["INCR", bucketId],
+			["PEXPIRE", bucketId, windowMs],
+		]);
+		return { backend: "redis-rest", count: Number(incrReply?.result) };
+	}
+	const store = registeredStore();
+	if (store) {
+		const count = await withTimeout(store.increment(bucketId, new Date(windowEndsAt)), SHARED_STORE_TIMEOUT_MS);
+		return { backend: store.name, count };
+	}
+	return null;
 }
 
 /**
@@ -174,28 +244,23 @@ export async function checkRateLimit(options: RateLimitOptions): Promise<RateLim
 		// No identifier → allow (caller should always pass an IP fallback).
 		return { isAllowed: true, retryAfterMs: 0, remaining: options.max };
 	}
-	const config = upstashConfig();
-	if (!config) {
-		return checkMemoryRateLimit(options);
-	}
 
 	const now = Date.now();
-	const { redisKey, windowEndsAt } = windowKey(options.scope, options.key, options.windowMs, now);
+	const { bucketId, windowEndsAt } = windowKey(options.scope, options.key, options.windowMs, now);
 	try {
-		const [incrReply] = await upstashPipeline(config, [
-			["INCR", redisKey],
-			["PEXPIRE", redisKey, options.windowMs],
-		]);
-		const count = Number(incrReply?.result);
-		if (!Number.isFinite(count)) {
-			throw new Error("Upstash INCR returned a non-numeric value");
+		const shared = await incrementShared(bucketId, options.windowMs, windowEndsAt);
+		if (!shared) {
+			return checkMemoryRateLimit(options);
 		}
-		if (count > options.max) {
+		if (!Number.isFinite(shared.count)) {
+			throw new Error(`${shared.backend} increment returned a non-numeric value`);
+		}
+		if (shared.count > options.max) {
 			return { isAllowed: false, retryAfterMs: Math.max(0, windowEndsAt - now), remaining: 0 };
 		}
-		return { isAllowed: true, retryAfterMs: 0, remaining: Math.max(0, options.max - count) };
+		return { isAllowed: true, retryAfterMs: 0, remaining: Math.max(0, options.max - shared.count) };
 	} catch (error) {
-		logUpstashFailure(error);
+		logSharedFailure(activeRateLimitBackend(), error);
 		return checkMemoryRateLimit(options);
 	}
 }
@@ -207,39 +272,70 @@ export async function checkRateLimit(options: RateLimitOptions): Promise<RateLim
  */
 export async function clearRateLimit(scope: string, key: string, windowMs?: number): Promise<void> {
 	buckets.delete(`${scope}::${key}`);
-	const config = upstashConfig();
-	if (!config || !windowMs) {
+	if (!windowMs) {
 		return;
 	}
-	const { redisKey } = windowKey(scope, key, windowMs, Date.now());
+	const { bucketId } = windowKey(scope, key, windowMs, Date.now());
 	try {
-		await upstashPipeline(config, [["DEL", redisKey]]);
+		const redis = redisRestConfig();
+		if (redis) {
+			await redisPipeline(redis, [["DEL", bucketId]]);
+			return;
+		}
+		const store = registeredStore();
+		if (store) {
+			await withTimeout(store.clear(bucketId), SHARED_STORE_TIMEOUT_MS);
+		}
 	} catch (error) {
-		logUpstashFailure(error);
+		logSharedFailure(activeRateLimitBackend(), error);
 	}
 }
 
 /**
- * Best-effort client IP from any header source (Request or Headers). Prefers
- * Vercel's `x-vercel-forwarded-for` (set by the edge, not spoofable by the
- * client), then `x-real-ip`, then the first `x-forwarded-for` hop; falls back
- * to a synthetic value so keying never produces an empty string.
+ * Default header chain when `CLIENT_IP_HEADER` is unset. Each is set by a
+ * common edge/proxy (Vercel, Cloudflare, Fly, nginx); `x-forwarded-for` is
+ * last because clients can prepend to it when no proxy rewrites it.
+ */
+const DEFAULT_CLIENT_IP_HEADERS = ["x-vercel-forwarded-for", "cf-connecting-ip", "fly-client-ip", "x-real-ip", "x-forwarded-for"] as const;
+
+let clientIpHeaderWarningLogged = false;
+
+function firstHeaderValue(headers: Headers, name: string): string | undefined {
+	const value = headers.get(name)?.split(",")[0]?.trim();
+	return value ? value : undefined;
+}
+
+/**
+ * Best-effort client IP from any header source (Request or Headers).
+ *
+ * - `CLIENT_IP_HEADER` set (recommended in production): only that header is
+ *   trusted — set it to the one your edge/proxy overwrites, e.g.
+ *   `x-vercel-forwarded-for` (Vercel), `cf-connecting-ip` (Cloudflare),
+ *   `fly-client-ip` (Fly.io), `x-real-ip` (nginx), `x-forwarded-for`
+ *   (a proxy that replaces it).
+ * - Unset: the first match from `DEFAULT_CLIENT_IP_HEADERS`, with a one-time
+ *   production warning, since a client can spoof headers your host doesn't
+ *   overwrite.
+ *
+ * Falls back to a synthetic value so keying never produces an empty string.
  */
 export function getClientIp(source: Request | Headers): string {
 	const headers = source instanceof Request ? source.headers : source;
-	const vercelForwardedFor = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-	if (vercelForwardedFor) {
-		return vercelForwardedFor;
+	const trustedHeader = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
+	if (trustedHeader) {
+		return firstHeaderValue(headers, trustedHeader) ?? "unknown";
 	}
-	const realIp = headers.get("x-real-ip")?.trim();
-	if (realIp) {
-		return realIp;
+	if (!clientIpHeaderWarningLogged && process.env.NODE_ENV === "production") {
+		clientIpHeaderWarningLogged = true;
+		logger.warn(
+			{ defaults: DEFAULT_CLIENT_IP_HEADERS },
+			"CLIENT_IP_HEADER is not set; rate limits trust the first matching default IP header. Set it to your proxy's client-IP header.",
+		);
 	}
-	const forwardedFor = headers.get("x-forwarded-for");
-	if (forwardedFor) {
-		const first = forwardedFor.split(",")[0]?.trim();
-		if (first) {
-			return first;
+	for (const name of DEFAULT_CLIENT_IP_HEADERS) {
+		const value = firstHeaderValue(headers, name);
+		if (value) {
+			return value;
 		}
 	}
 	return "unknown";

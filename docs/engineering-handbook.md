@@ -71,7 +71,7 @@ Every new feature, route, or UI surface **must** follow these project rules in a
 | Secrets             | Env or encrypted Integrations doc (`SETTINGS_ENCRYPTION_KEY`); mask in admin JSON serializers                     |
 | Auth responses      | `responseHelpers` default to `Cache-Control: no-store` — only opt in to public caching for anonymous catalog JSON |
 | Payments            | Bank transfer / COD only — online gateway code was removed; do not reintroduce without review                     |
-| Rate limits         | `checkRateLimit` / `enforcePublicRateLimit` (Upstash-backed) on every public or cost-bearing route                |
+| Rate limits         | `checkRateLimit` / `enforcePublicRateLimit` (shared: Redis REST or MongoDB) on every public or cost-bearing route |
 
 ### 1.6 Performance expectations for new work
 
@@ -166,7 +166,7 @@ Everything below is **already implemented**. Do not remove or bypass without upd
 | Session enrichment           | `getVerifiedCustomer()` / `getVerifiedSession()` + DB + short TTL cache                                                                                                                                             |
 | Admin RBAC                   | `requireSession(permission)` on mutations                                                                                                                                                                           |
 | CSRF                         | `enforceSameOrigin` on storefront cookie-auth mutations (incl. `loyalty-balance`)                                                                                                                                   |
-| Shared rate limits           | Upstash Redis REST (memory fallback); IP from `x-vercel-forwarded-for`                                                                                                                                              |
+| Shared rate limits           | Redis REST or MongoDB store (memory fail-open); IP from `CLIENT_IP_HEADER`                                                                                                                                          |
 | OTP hardening                | Connectivity.pk only in prod (console throws); PK-mobile validation; per phone 5/h + 1-min resend; per IP 5/15 min; global `OTP_GLOBAL_HOURLY_CAP`; attempts counted atomically; codes hashed; masked phone in logs |
 | AI cost guards               | Reply in `after()`; 20s timeout; ≤2 tool rounds; daily caps global / IP / customer                                                                                                                                  |
 | No-store default             | `responseHelpers` set `Cache-Control: no-store` unless the caller passes its own                                                                                                                                    |
@@ -185,19 +185,19 @@ Everything below is **already implemented**. Do not remove or bypass without upd
 
 ### 2.4 Build, ops & resilience
 
-| Done                         | Detail                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Fail-fast env                | `assertServerEnv` at boot (web + admin) — `AUTH_SECRET` + `MONGODB_URI` only                                              |
-| Mongo pre-connect            | Background connect in `instrumentation.ts`                                                                                |
-| Build without Mongo          | SEO/settings/`/` redirect fall back; CI builds with a dummy URI                                                           |
-| Error monitoring             | `onRequestError` in both `instrumentation.ts` → structured log with `requestId` (`x-vercel-id`)                           |
-| Health check                 | `GET /api/health` (DB ping, 503 when down) for uptime monitors                                                            |
-| Backups                      | Nightly `mongodump` → R2 (`.github/workflows/db-backup.yml`, skips until secrets set)                                     |
-| Crons                        | `seo-reconcile` 21:00 UTC, `expire-orders` 21:30 UTC (`apps/web/vercel.json`, `CRON_SECRET`)                              |
-| Skipped builds               | `ignoreCommand: turbo-ignore` in both `vercel.json`                                                                       |
-| Dependabot                   | Weekly npm (grouped), monthly Actions                                                                                     |
-| Timezone                     | All store date logic in Asia/Karachi (offer schedules incl. overnight windows, dashboards, formatters, order-number year) |
-| Transpile workspace packages | `@store/db`, `@store/shared`, `@store/ui`                                                                                 |
+| Done                         | Detail                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fail-fast env                | `assertServerEnv` at boot (web + admin) — `AUTH_SECRET` + `MONGODB_URI` only                                                                           |
+| Mongo pre-connect            | Background connect in `instrumentation.ts`                                                                                                             |
+| Build without Mongo          | SEO/settings/`/` redirect fall back; CI builds with a dummy URI                                                                                        |
+| Error monitoring             | `onRequestError` in both `instrumentation.ts` → structured log with `requestId` (`REQUEST_ID_HEADER` / default header chain)                           |
+| Health check                 | `GET /api/health` (DB ping, 503 when down) for uptime monitors                                                                                         |
+| Backups                      | Nightly `mongodump` → R2 (`.github/workflows/db-backup.yml`, skips until secrets set)                                                                  |
+| Crons                        | `seo-reconcile` daily, `expire-orders` hourly — GitHub Actions `scheduled-jobs.yml`, `scripts/run-cron.mjs`, or `apps/web/vercel.json` (`CRON_SECRET`) |
+| Skipped builds (Vercel)      | `ignoreCommand: turbo-ignore` in both `vercel.json`                                                                                                    |
+| Dependabot                   | Weekly npm (grouped), monthly Actions                                                                                                                  |
+| Timezone                     | All store date logic in Asia/Karachi (offer schedules incl. overnight windows, dashboards, formatters, order-number year)                              |
+| Transpile workspace packages | `@store/db`, `@store/shared`, `@store/ui`                                                                                                              |
 
 ### 2.5 UX, motion & storefront polish
 
@@ -241,14 +241,14 @@ Everything below is **already implemented**. Do not remove or bypass without upd
 
 ### 2.8 Documentation & CI
 
-| Done                                | Detail                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| Domain README                       | Exhaustive business rules                                                        |
-| Go-live runbook                     | [go-live.md](go-live.md) — Vercel projects, per-project env, crons, Hobby limits |
-| Setup, architecture, audit, catalog | `docs/`                                                                          |
-| `.env.example`                      | Documented variables                                                             |
-| GitHub CI                           | `format:check` + `typecheck` + `lint` + `test` + `build` on `main` / PRs         |
-| Cursor rules                        | `.cursor/rules/*.mdc` ↔ vibeCodingRules                                          |
+| Done                                | Detail                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| Domain README                       | Exhaustive business rules                                                                  |
+| Go-live runbook                     | [go-live.md](go-live.md) — per-app env, scheduled jobs, Vercel / Docker / other Node hosts |
+| Setup, architecture, audit, catalog | `docs/`                                                                                    |
+| `.env.example`                      | Documented variables                                                                       |
+| GitHub CI                           | `format:check` + `typecheck` + `lint` + `test` + `build` on `main` / PRs                   |
+| Cursor rules                        | `.cursor/rules/*.mdc` ↔ vibeCodingRules                                                    |
 
 ---
 
@@ -271,9 +271,9 @@ Audit date: June 2026; re-verified September 2026 (audit rows #110/#111 in [audi
 | Former gap                                                                                | Resolution                                                                                                                                                                                                                                  |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No `no-store` in `responseHelpers`                                                        | Default `Cache-Control: no-store` on every helper                                                                                                                                                                                           |
-| No request / correlation ID                                                               | `requestIdFrom()` (`x-vercel-id` → `x-request-id` → UUID) in `onRequestError` logs                                                                                                                                                          |
+| No request / correlation ID                                                               | `requestIdFrom()` (`REQUEST_ID_HEADER` or `x-request-id` → `x-vercel-id` → `cf-ray` → … → UUID) in `onRequestError` logs                                                                                                                    |
 | Dev OTP provider logs full code + phone                                                   | Masked phone; plain console only in dev; provider throws in production                                                                                                                                                                      |
-| Rate limits in-memory only                                                                | Upstash Redis REST shared store (memory fallback)                                                                                                                                                                                           |
+| Rate limits in-memory only                                                                | Redis REST or MongoDB shared store (memory fail-open)                                                                                                                                                                                       |
 | Admin inquiry infinite skeleton                                                           | Error state + retry                                                                                                                                                                                                                         |
 | `loyalty-balance` without `enforceSameOrigin`                                             | Added                                                                                                                                                                                                                                       |
 | No public cache headers on catalog JSON                                                   | `s-maxage` + SWR on products / facets / search / hints / offers                                                                                                                                                                             |
@@ -347,16 +347,16 @@ Audit date: June 2026; re-verified September 2026 (audit rows #110/#111 in [audi
 
 ### 3.10 Intentional / acceptable deviations (do not break without ADR)
 
-| Deviation                         | Reason                                            |
-| --------------------------------- | ------------------------------------------------- |
-| REST verb URL segments            | Existing API contract; renames are breaking       |
-| Singular `/api/chat`, `/api/team` | Established shape                                 |
-| Chat polling vs WebSocket         | Product choice; budgeted polling (§2.1)           |
-| No i18n                           | Single locale — skip internationalization.md      |
-| Memory rate-limit fallback        | Only when Upstash env is absent (dev / misconfig) |
-| `ProductCard` + `Card` primitive  | naming.md Card exception                          |
-| `unoptimized` images (both apps)  | Pre-sized R2 WebP — no `/_next/image` optimizer   |
-| Motion animations kept            | Product requirement; reduced-motion only          |
+| Deviation                         | Reason                                          |
+| --------------------------------- | ----------------------------------------------- |
+| REST verb URL segments            | Existing API contract; renames are breaking     |
+| Singular `/api/chat`, `/api/team` | Established shape                               |
+| Chat polling vs WebSocket         | Product choice; budgeted polling (§2.1)         |
+| No i18n                           | Single locale — skip internationalization.md    |
+| Memory rate-limit fallback        | Only when the shared store errors (fail-open)   |
+| `ProductCard` + `Card` primitive  | naming.md Card exception                        |
+| `unoptimized` images (both apps)  | Pre-sized R2 WebP — no `/_next/image` optimizer |
+| Motion animations kept            | Product requirement; reduced-motion only        |
 
 ---
 

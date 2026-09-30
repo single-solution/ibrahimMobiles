@@ -25,6 +25,7 @@ export function AnalyticsInsightsRow({ initialSummary, onOpenSearches }: { initi
 				</div>
 
 				<div className="mt-3 divide-y divide-[var(--color-ink-50)] text-xs">
+					{initialSummary.topSearches.length === 0 ? <p className="py-2 text-[var(--color-ink-500)]">No data yet for this period.</p> : null}
 					{initialSummary.topSearches.slice(0, 5).map((s, idx) => (
 						<div key={idx} className="flex items-center justify-between py-2">
 							<div className="flex items-center gap-2 min-w-0 pr-2">
@@ -55,6 +56,7 @@ export function AnalyticsInsightsRow({ initialSummary, onOpenSearches }: { initi
 				</div>
 
 				<div className="mt-3 divide-y divide-[var(--color-ink-50)] text-xs">
+					{initialSummary.productMerch.length === 0 ? <p className="py-2 text-[var(--color-ink-500)]">No data yet for this period.</p> : null}
 					{initialSummary.productMerch.map((p, idx) => (
 						<div key={idx} className="flex items-center justify-between py-2">
 							<div className="min-w-0 pr-3">

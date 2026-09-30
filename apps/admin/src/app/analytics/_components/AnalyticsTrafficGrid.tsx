@@ -99,7 +99,7 @@ export function AnalyticsTrafficGrid({
 				</div>
 			</div>
 
-			{/* RIGHT COLUMN: Channels, Pakistan Cities & Tech (4 Cols) */}
+			{/* RIGHT COLUMN: Channels, Cities & Tech (4 Cols) */}
 			<div className="min-w-0 flex-1 space-y-4 xl:col-span-4">
 				{/* Traffic Channels */}
 				<div className="rounded-[var(--radius-lg)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)]">
@@ -134,18 +134,19 @@ export function AnalyticsTrafficGrid({
 					)}
 				</div>
 
-				{/* Pakistan Cities Breakdown */}
+				{/* Cities Breakdown */}
 				<div className="rounded-[var(--radius-lg)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)]">
 					<div className="flex items-center justify-between border-b border-[var(--color-ink-100)] pb-3">
 						<div className="flex items-center gap-2">
 							<span className="grid size-6 place-items-center rounded-[var(--radius-sm)] bg-[var(--color-accent-100)] text-[var(--color-accent-800)]">
 								<MapPin size={13} strokeWidth={2.4} />
 							</span>
-							<h3 className="text-sm font-semibold text-[var(--color-ink-900)]">Pakistan City Breakdown</h3>
+							<h3 className="text-sm font-semibold text-[var(--color-ink-900)]">City Breakdown</h3>
 						</div>
 					</div>
 
 					<div className="mt-3 space-y-2.5 text-xs">
+						{initialSummary.cities.length === 0 ? <p className="text-[var(--color-ink-500)]">No location data yet for this period.</p> : null}
 						{initialSummary.cities.slice(0, 5).map((city, idx) => (
 							<div key={idx} className="flex items-center justify-between">
 								<span className="font-medium text-[var(--color-ink-800)]">{city.city}</span>

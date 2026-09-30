@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Mail, MessageSquare } from "lucide-react";
-import { type IntegrationSettingsValues, type OtpIntegrationStatus, type StorageIntegrationStatus } from "@store/shared";
+import { DEFAULT_OTP_MESSAGE_TEMPLATE, type IntegrationSettingsValues, type OtpIntegrationStatus, type StorageIntegrationStatus } from "@store/shared";
 import { apiFetch } from "@/lib/api";
 import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
@@ -160,7 +160,7 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 						label="OTP Message Template"
 						value={draft.connectivityOtpMessage}
 						onChange={(event) => setField("connectivityOtpMessage", event.target.value)}
-						placeholder="Your Ibrahim Mobiles code is {{code}}."
+						placeholder={DEFAULT_OTP_MESSAGE_TEMPLATE}
 						disabled={!canUpdate}
 					/>
 				</FormGrid>

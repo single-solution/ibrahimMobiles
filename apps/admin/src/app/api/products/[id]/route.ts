@@ -1,5 +1,18 @@
 import { Brand, Category, connectDB, getStoreSettings, handleMongoError, Order, Product } from "@store/db";
-import { badRequest, calculateProductSeoScore, conflict, isValidId, isValidationError, noContent, notFound, ok, parseBody, slugify, validateString } from "@store/shared";
+import {
+	badRequest,
+	calculateProductSeoScore,
+	conflict,
+	isValidId,
+	isValidationError,
+	noContent,
+	notFound,
+	ok,
+	parseBody,
+	slugify,
+	STORE_SETTING_DEFAULTS,
+	validateString,
+} from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
@@ -10,6 +23,7 @@ import { PRODUCT_FIELD_LIMITS } from "@/lib/api/fieldLimits";
 import { parseSeoPayload } from "@/lib/api/seoPayload";
 import { regenerateProductSeo } from "@/lib/seo/regenerateProductSeo";
 import { syncIntentSurfacesForProduct } from "@/lib/seo/syncIntentSurfacesForProduct";
+import { productIndexNowPaths, recordProductSlugChange, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 import { validateProductAttributeConfig } from "@/lib/api/productAttributeConfigValidation";
 import { findVariantsOrphanedByConfig, orphanedVariantsConflict } from "@/lib/api/variantOrphanCheck";
 
@@ -153,8 +167,8 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	await connectDB();
 	try {
 		const current = await Product.findById(id)
-			.select("categorySlug brandSlug variants._id")
-			.lean<{ categorySlug: string; brandSlug: string; variants?: Array<{ _id: unknown }> }>();
+			.select("slug categorySlug brandSlug variants._id")
+			.lean<{ slug: string; categorySlug: string; brandSlug: string; variants?: Array<{ _id: unknown }> }>();
 		if (!current) {
 			return notFound("Product not found");
 		}
@@ -178,6 +192,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		if (!doc) {
 			return notFound("Product not found");
 		}
+		// Keep the old URL alive as a 308 → new URL (storefront PDP lookup falls back to `previousSlugs`).
+		await recordProductSlugChange(id, current.slug, doc.slug);
+		scheduleIndexNow(productIndexNowPaths({ slug: doc.slug, categorySlug: doc.categorySlug, previousSlug: current.slug, previousCategorySlug: current.categorySlug }));
 
 		const brand = await Brand.findOne({
 			slug: doc.brandSlug,
@@ -185,7 +202,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		}).lean<BrandLean>();
 
 		const storeSettings = await getStoreSettings();
-		const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
+		const storeName = storeSettings.siteName?.trim() || STORE_SETTING_DEFAULTS.siteName;
 		const score = calculateProductSeoScore(doc.name, brand?.name || "", doc.seo, doc.images && doc.images.length > 0, storeName);
 
 		if (doc.seo?.score !== score) {

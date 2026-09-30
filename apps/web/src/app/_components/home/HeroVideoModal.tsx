@@ -4,6 +4,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, Play, X } from "lucide-react";
 
+import { useStoreSettings } from "@store/ui";
+
 import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
 
 interface HeroVideoModalProps {
@@ -16,6 +18,7 @@ interface HeroVideoModalProps {
 const noopSubscribe = () => () => {};
 
 export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoModalProps) {
+	const tiktokUrl = useStoreSettings().socialTiktok.trim();
 	// `true` on the client, `false` during SSR/hydration — portals need `document.body`.
 	const isHydrated = useSyncExternalStore(
 		noopSubscribe,
@@ -97,17 +100,19 @@ export function HeroVideoModal({ isOpen, onClose, title, videoUrl }: HeroVideoMo
 							</div>
 							<h3 className="text-lg font-semibold text-white">Video Preview Coming Soon</h3>
 							<p className="mt-1.5 max-w-md text-xs text-white/60">
-								The video for &quot;{title}&quot; is currently being updated in the store admin. Check back shortly or visit our official TikTok store!
+								The video for &quot;{title}&quot; is currently being updated in the store admin. Check back shortly{tiktokUrl ? " or visit our official TikTok store!" : "."}
 							</p>
-							<a
-								href="https://www.tiktok.com/@ibrahimmobilestore"
-								target="_blank"
-								rel="noopener noreferrer"
-								className="mt-5 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20"
-							>
-								Watch on TikTok
-								<ExternalLink size={14} />
-							</a>
+							{tiktokUrl ? (
+								<a
+									href={tiktokUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="mt-5 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20"
+								>
+									Watch on TikTok
+									<ExternalLink size={14} />
+								</a>
+							) : null}
 						</div>
 					)}
 				</div>

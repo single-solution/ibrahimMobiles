@@ -3,6 +3,7 @@ import { formatOfferDiscountLabel } from "../pricing/offerDisplay";
 import type { ActiveOffer } from "../pricing/offerEvaluator";
 import { isCheckoutNoticeOffer } from "../pricing/offerMatching";
 import { isCatalogDealOffer } from "../pricing/offerScope";
+import { STORE_LOCALE } from "../storeLocale";
 
 /** Cap table rows so chat bubbles stay readable on mobile. */
 export const ASSISTANT_DEAL_TABLE_MAX_ROWS = 12;
@@ -16,14 +17,14 @@ function formatOfferEndLabel(endDate?: Date | string): string {
 		return "—";
 	}
 	if (endDate instanceof Date) {
-		return endDate.toLocaleDateString("en-PK", { month: "short", day: "numeric" });
+		return endDate.toLocaleDateString(STORE_LOCALE, { month: "short", day: "numeric" });
 	}
 	const iso = String(endDate).slice(0, 10);
 	if (!iso) {
 		return "—";
 	}
 	const parsed = new Date(`${iso}T12:00:00`);
-	return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString("en-PK", { month: "short", day: "numeric" });
+	return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString(STORE_LOCALE, { month: "short", day: "numeric" });
 }
 
 function resolveOfferTypeLabel(offer: ActiveOffer): string {
@@ -40,7 +41,7 @@ function describeOfferWhen(offer: ActiveOffer): string {
 	const hints: string[] = [];
 	for (const condition of offer.conditions) {
 		if (condition.type === "cart_total" && condition.operator === "gte") {
-			hints.push(`Cart ${Number(condition.value).toLocaleString("en-PK")}+`);
+			hints.push(`Cart ${Number(condition.value).toLocaleString(STORE_LOCALE)}+`);
 		}
 		if (condition.type === "payment_method") {
 			const methods = Array.isArray(condition.value) ? condition.value : [condition.value];

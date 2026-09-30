@@ -1,6 +1,7 @@
 import type { OfferAction } from "./offerTypes";
 import type { ActiveOffer, EvaluatableItem } from "./offerEvaluator";
 import { getStorefrontItemOffers } from "./offerMatching";
+import { formatCurrencyAmount } from "../storeLocale";
 
 /** Primary badge copy for card / gallery overlays — first matched offer by sort order. */
 export function resolveStorefrontOfferBadgeLabel(matchedOffers: ActiveOffer[]): string | null {
@@ -27,7 +28,7 @@ export function formatOfferDiscountLabel(action: OfferAction): string {
 		case "percentage_discount":
 			return `${action.value}% off`;
 		case "fixed_amount_discount":
-			return `Rs ${action.value.toLocaleString("en-PK")} off`;
+			return `${formatCurrencyAmount(action.value)} off`;
 		case "buy_x_get_y":
 			return "Special offer";
 		default:

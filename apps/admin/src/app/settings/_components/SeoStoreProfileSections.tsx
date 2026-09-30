@@ -8,6 +8,7 @@ import { TextArea } from "@/components/forms/TextArea";
 import { BrandImageUpload } from "@/components/shared/uploads/BrandImageUpload";
 import { FormGrid } from "@/app/settings/_components/settingsWorkspaceUi";
 import type { SetStoreField } from "./seoSettingsModel";
+import { STORE_PHONE_EXAMPLE } from "@store/shared";
 
 interface SeoStoreProfileSectionsProps {
 	storeDraft: StoreSettings;
@@ -24,7 +25,7 @@ export function SeoStorefrontIdentitySection({ storeDraft, setStoreField, canUpd
 					label="Site name"
 					value={storeDraft.siteName}
 					onChange={(event) => setStoreField("siteName", event.target.value)}
-					placeholder="e.g. Ibrahim Mobile Store"
+					placeholder="e.g. Your Store Name"
 					hint="Appears in header, footer, page titles, and structured schema."
 					disabled={!canUpdate}
 				/>
@@ -43,7 +44,7 @@ export function SeoStorefrontIdentitySection({ storeDraft, setStoreField, canUpd
 				rows={2}
 				value={storeDraft.siteTagline}
 				onChange={(event) => setStoreField("siteTagline", event.target.value)}
-				placeholder="One-liner explaining what your store sells (e.g. Preowned Mobiles & Gadgets in Pakistan)."
+				placeholder="One-liner explaining what your store sells (e.g. Pre-owned phones & gadgets with warranty)."
 				disabled={!canUpdate}
 			/>
 
@@ -101,7 +102,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 						label="Sales & support phone"
 						value={storeDraft.supportPhone}
 						onChange={(event) => setStoreField("supportPhone", event.target.value)}
-						placeholder="+92 311 4512735"
+						placeholder={STORE_PHONE_EXAMPLE}
 						inputMode="tel"
 						autoComplete="tel"
 						disabled={!canUpdate}
@@ -110,7 +111,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 						label="Customer WhatsApp"
 						value={storeDraft.whatsappNumber}
 						onChange={(event) => setStoreField("whatsappNumber", event.target.value)}
-						placeholder="+92 311 4512735"
+						placeholder={STORE_PHONE_EXAMPLE}
 						hint="Used for click-to-chat links across the storefront."
 						disabled={!canUpdate}
 					/>
@@ -122,7 +123,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 						type="email"
 						value={storeDraft.supportEmail}
 						onChange={(event) => setStoreField("supportEmail", event.target.value)}
-						placeholder="info@ibrahim-mobiles.com"
+						placeholder="support@yourstore.com"
 						inputMode="email"
 						autoComplete="email"
 						disabled={!canUpdate}
@@ -131,7 +132,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 						label="Landline phone (Optional)"
 						value={storeDraft.supportLandline}
 						onChange={(event) => setStoreField("supportLandline", event.target.value)}
-						placeholder="+92 42 37240000"
+						placeholder={STORE_PHONE_EXAMPLE}
 						disabled={!canUpdate}
 					/>
 				</FormGrid>
@@ -149,7 +150,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 						label="Store address (City, province, postal code)"
 						value={storeDraft.storeAddressLine2}
 						onChange={(event) => setStoreField("storeAddressLine2", event.target.value)}
-						placeholder="Garhi Shahu, Lahore, 54000, Pakistan"
+						placeholder="Street, area, city, postcode, country"
 						autoComplete="address-line2"
 						disabled={!canUpdate}
 					/>
@@ -159,7 +160,7 @@ export function SeoLocalBusinessSection({ storeDraft, setStoreField, canUpdate }
 					label="Store opening hours"
 					value={storeDraft.storeHours}
 					onChange={(event) => setStoreField("storeHours", event.target.value)}
-					placeholder="Mon–Sat · 11:00 AM – 10:00 PM (PKT)"
+					placeholder="Mon–Sat · 11:00 AM – 10:00 PM"
 					hint="Shown in the footer, contact section, and parsed for Schema openingHours."
 					disabled={!canUpdate}
 				/>
@@ -180,14 +181,14 @@ export function SeoSocialPixelsSection({ storeDraft, setStoreField, canUpdate }:
 						label="Facebook page URL"
 						value={storeDraft.socialFacebook}
 						onChange={(event) => setStoreField("socialFacebook", event.target.value)}
-						placeholder="https://facebook.com/ibrahimmobiles"
+						placeholder="https://facebook.com/yourstore"
 						disabled={!canUpdate}
 					/>
 					<TextField
 						label="Instagram profile URL"
 						value={storeDraft.socialInstagram}
 						onChange={(event) => setStoreField("socialInstagram", event.target.value)}
-						placeholder="https://instagram.com/ibrahimmobiles"
+						placeholder="https://instagram.com/yourstore"
 						disabled={!canUpdate}
 					/>
 				</FormGrid>
@@ -197,14 +198,14 @@ export function SeoSocialPixelsSection({ storeDraft, setStoreField, canUpdate }:
 						label="TikTok profile URL"
 						value={storeDraft.socialTiktok}
 						onChange={(event) => setStoreField("socialTiktok", event.target.value)}
-						placeholder="https://tiktok.com/@ibrahimmobiles"
+						placeholder="https://tiktok.com/@yourstore"
 						disabled={!canUpdate}
 					/>
 					<TextField
 						label="YouTube channel URL"
 						value={storeDraft.socialYoutube}
 						onChange={(event) => setStoreField("socialYoutube", event.target.value)}
-						placeholder="https://youtube.com/@ibrahimmobiles"
+						placeholder="https://youtube.com/@yourstore"
 						disabled={!canUpdate}
 					/>
 				</FormGrid>

@@ -4,6 +4,7 @@ import { badRequest, isValidId, notFound, ok, parseBody } from "@store/shared";
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { type BrandLean } from "@/lib/serializers/brand";
@@ -63,6 +64,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: "Product photos updated",
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (updatedProduct) scheduleIndexNow(productIndexNowPaths({ slug: updatedProduct.slug, categorySlug: updatedProduct.categorySlug }));
 		return ok(toProductResponse(updatedProduct, brand ?? undefined));
 	} catch (error) {
 		if (error instanceof Error && error.name === "ValidationError") {

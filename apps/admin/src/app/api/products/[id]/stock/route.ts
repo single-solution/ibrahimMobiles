@@ -1,5 +1,6 @@
 import { requireSession } from "@/lib/api/requireSession";
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 import { recordActivity } from "@/lib/services/activityLog";
 import { type BrandLean } from "@/lib/serializers/brand";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
@@ -72,6 +73,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: body.inStock ? "Marked in stock" : "Marked sold out",
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (lean) scheduleIndexNow(productIndexNowPaths({ slug: lean.slug, categorySlug: lean.categorySlug }));
 
 		return ok(toProductResponse(lean, brand ?? undefined));
 	} catch (error) {

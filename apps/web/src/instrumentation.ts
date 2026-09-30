@@ -27,6 +27,11 @@ export async function register(): Promise<void> {
 	configureDevDnsResolvers();
 	server.assertServerEnv({ appName: "web" });
 
+	// Share rate-limit counters across instances through MongoDB when no Redis
+	// REST store is configured (see `@store/shared` rateLimit.ts).
+	const { setRateLimitStore } = await import("@store/shared");
+	setRateLimitStore(db.createMongoRateLimitStore());
+
 	// Kick off the Mongo connection in the background — don't await; we don't
 	// want a slow DB to block server boot. The first query that lands will
 	// hit the already-warm pool and skip the TLS handshake cost. No query
@@ -40,7 +45,7 @@ export async function register(): Promise<void> {
 /**
  * Error-monitoring hook: every uncaught server error (RSC render, route
  * handler, server action, proxy) lands here once, as structured pino JSON
- * that Vercel log drains / the runtime log search can filter on.
+ * that any log drain / the host's log search can filter on.
  */
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
 	if (process.env.NEXT_RUNTIME !== "nodejs") {

@@ -93,8 +93,10 @@ export function DesktopHero({
 				style={isContentLayout ? undefined : { minHeight: "calc(100dvh - var(--desktop-header-h))" }}
 			>
 				<div className={classNames("w-full overflow-hidden px-0.5 py-1.5", !isContentLayout && "reveal")}>
-					{/* One responsive tree (one <h1>) — sizes switch at `md` via CSS variables. */}
+					{/* One responsive tree — sizes switch at `md` via CSS variables. <h1> on the
+					    About hero; a <p> on shop banners, whose page owns the <h1>. */}
 					<HeroHeadlineWithTrendingProducts
+						headingAs={isContentLayout ? "p" : "h1"}
 						productNames={productNames}
 						variant="responsive"
 						density={isContentLayout ? "compact" : "default"}

@@ -122,7 +122,7 @@ const REVALIDATE_PROFILE = "max";
 const STOREFRONT_REVALIDATE_TIMEOUT_MS = 3_000;
 
 /**
- * The admin app is a separate Vercel project, so a local `revalidateTag`
+ * The admin app is a separate deployment, so a local `revalidateTag`
  * only flushes *this* deployment's data cache. The storefront exposes
  * `POST /api/revalidate` (Bearer `REVALIDATE_SECRET`, body `{ tags }`) so
  * admin mutations can flush its cache too.

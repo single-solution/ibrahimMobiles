@@ -12,37 +12,45 @@
  *      rewrites *document* requests (no `rsc` header) that carry a filter
  *      param (`brand`, `grade`, `min`, `max`, `stock`, `sort`, `page`, `q`)
  *      there, so crawlers and shared links still get server-rendered
- *      filtered HTML with the exact SEO metadata (intent surfaces,
- *      canonical, noindex). `attr.*`-only URLs can't be matched by a
- *      rewrite (keys are exact) and resolve client-side on the static page.
+ *      filtered HTML with the exact SEO metadata (brand / grade / intent
+ *      surfaces, pagination, canonical, noindex). `attr.*`-only URLs can't
+ *      be matched by a rewrite (keys are exact) and resolve client-side on
+ *      the static page.
+ *
+ * SEO shape (see `lib/seo/resolveListingSeo.ts`): one visible `<h1>` +
+ * intro, server-rendered category content / FAQ / "shop by" links, and one
+ * JSON-LD `@graph` (CollectionPage + BreadcrumbList + ItemList + FAQPage).
  */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ChevronRight } from "lucide-react";
 
+import { breadcrumbNode, faqPageNode, productDisplayName, itemListNode, pageSchemaIds, productImageUrls, webPageNode, type JsonLdNode } from "@store/shared";
 import { logger } from "@store/shared";
 
+import { PageJsonLd } from "@/app/_components/seo/SiteJsonLd";
 import { ShopIntroHero } from "@/app/_components/shop/ShopIntroHero";
 import { ShopProductFeed } from "@/components/shared/ShopProductFeed";
 import { ShopCategoryToolbar } from "@/app/_components/shop/ShopCategoryToolbar";
 import { SHOP_CATEGORY_GRID_CLASS, SHOP_CATEGORY_PAGE_CLASS } from "@/lib/catalog/shopListingGrid";
 import { ShopScrollReset } from "@/app/_components/shop/ShopScrollReset";
-import { catalogRootHref, categoryHref } from "@/lib/catalog/productPaths";
+import { catalogRootHref } from "@/lib/catalog/productPaths";
 import { ShopCatalogToolbarFallback, ShopIntroHeroFallback, ShopProductsAreaFallback } from "@/components/shared/ShopListingSkeleton";
 import { NavigationPendingFallback } from "@/components/shared/NavigationPendingFallback";
 import { StructuredContentFull } from "@/components/shared/StructuredContent";
 import { parseFiltersFromSearchParams, type CategoryMeta, type ProductFilters, type ProductPage } from "@/lib/core";
-import { getProductsPageCached } from "@/lib/core/cached";
+import { getBrandsCached, getGradesCached, getProductsPageCached } from "@/lib/core/cached";
 import { listingFilterParams } from "@/lib/core/listingFilterKey";
-import { composeCategorySeo, composeIntentSurfaceSeo } from "@/lib/seo/composeSeoMeta";
-import { shouldNoindexFilteredCategoryPageAsync } from "@/lib/seo/filteredListingRobots";
-import { resolveIntentSurfacePage } from "@/lib/seo/resolveIntentSurfacePage";
+import { buildPageMetadata } from "@/lib/seo/pageMetadata";
+import { resolveListingSeo, type ResolvedListingSeo } from "@/lib/seo/resolveListingSeo";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
-import { breadcrumbJsonLd, collectionPageJsonLd, jsonLdScriptContent } from "@/lib/seo/jsonLd";
+import { getIndexableListingSurfaces } from "@/lib/seo/sitemapData";
 
 /**
  * Shared shop intro banner. Lives in the listing pages (not the category
- * layout) so the PDP never renders + discards it (audit #32).
+ * layout) so the PDP never renders + discards it (audit #32). Its headline
+ * renders as a `<p>` — the listing owns the page `<h1>`.
  */
 export function CategoryIntroHero() {
 	return (
@@ -59,77 +67,16 @@ export const NO_SEARCH_PARAMS: RawSearchParams = Object.freeze({}) as RawSearchP
 
 export async function buildCategoryMetadata(meta: CategoryMeta | null, rawSearchParams: RawSearchParams): Promise<Metadata> {
 	if (!meta) {
-		return { title: "Shop" };
+		return { title: "Shop", robots: { index: false, follow: true } };
 	}
-	const seoSettings = await getSeoSettings();
-	const filters = parseFiltersFromSearchParams(rawSearchParams, { categorySlug: meta.slug });
-	const intentSurface = await resolveIntentSurfacePage({
-		category: meta,
-		filters,
-		rawSearchParams,
-		seoSettings,
+	const [listing, settings] = await Promise.all([resolveListingSeo(meta, rawSearchParams), getSeoSettings()]);
+	return buildPageMetadata({
+		title: listing.title,
+		description: listing.description,
+		canonical: listing.canonical,
+		robots: listing.robots,
+		settings,
 	});
-
-	if (intentSurface?.showHeader) {
-		const resolved = composeIntentSurfaceSeo({
-			surface: {
-				key: intentSurface.key,
-				title: intentSurface.title,
-				description: intentSurface.description,
-				canonicalQuery: intentSurface.canonicalQuery,
-			},
-			settings: seoSettings,
-			isIndexable: intentSurface.isIndexable,
-		});
-		return {
-			title: resolved.title,
-			description: resolved.description,
-			alternates: { canonical: resolved.canonical },
-			robots: resolved.robots,
-			openGraph: {
-				title: resolved.title,
-				description: resolved.description,
-				url: resolved.canonical,
-				type: "website",
-			},
-			twitter: {
-				card: resolved.twitterCard,
-				title: resolved.title,
-				description: resolved.description,
-			},
-		};
-	}
-
-	const resolved = composeCategorySeo({
-		category: {
-			slug: meta.slug,
-			label: meta.label,
-			description: meta.description,
-		},
-		settings: seoSettings,
-	});
-	const noindexFiltered = await shouldNoindexFilteredCategoryPageAsync(rawSearchParams, meta.slug, filters);
-	const robots = noindexFiltered ? "noindex,follow" : resolved.robots;
-
-	return {
-		title: resolved.title,
-		description: resolved.description,
-		alternates: { canonical: resolved.canonical },
-		robots,
-		openGraph: {
-			title: resolved.title,
-			description: resolved.description,
-			url: resolved.canonical,
-			type: "website",
-			images: resolved.ogImageUrl ? [resolved.ogImageUrl] : undefined,
-		},
-		twitter: {
-			card: resolved.twitterCard,
-			title: resolved.title,
-			description: resolved.description,
-			images: resolved.ogImageUrl ? [resolved.ogImageUrl] : undefined,
-		},
-	};
 }
 
 interface CategoryListingProps {
@@ -142,18 +89,12 @@ export async function CategoryListing({ meta, rawSearchParams }: CategoryListing
 	const filters = parseFiltersFromSearchParams(rawSearchParams, {
 		categorySlug: meta.slug,
 	});
-
-	const seoSettings = await getSeoSettings();
-	const intentSurface = await resolveIntentSurfacePage({
-		category: meta,
-		filters,
-		rawSearchParams,
-		seoSettings,
-	});
+	const listing = await resolveListingSeo(meta, rawSearchParams);
 
 	// The params this render was produced for — the client compares them to
 	// the live URL and only fetches when they differ.
 	const initialQuery = listingFilterParams(rawSearchParams).toString();
+	const isFirstPage = listing.surface.page <= 1;
 
 	return (
 		<>
@@ -161,7 +102,7 @@ export async function CategoryListing({ meta, rawSearchParams }: CategoryListing
 				<ShopScrollReset />
 			</Suspense>
 			<Suspense fallback={null}>
-				<CategoryJsonLd meta={meta} filters={filters} intentSurface={intentSurface} />
+				<ListingJsonLd meta={meta} filters={filters} listing={listing} />
 			</Suspense>
 
 			<div className={`${SHOP_CATEGORY_PAGE_CLASS} pt-8 sm:pt-10 md:pt-14 pb-10 md:pb-20`}>
@@ -171,13 +112,21 @@ export async function CategoryListing({ meta, rawSearchParams }: CategoryListing
 					</Suspense>
 				</div>
 
+				<ListingHeader listing={listing} showIntro={isFirstPage} />
+
 				<div className="shop-listing-mobile-scroll-pad pt-1">
 					<Suspense fallback={<ShopProductsAreaFallback />}>
 						<NavigationPendingFallback fallback={<ShopProductsAreaFallback />}>
-							<ProductsArea meta={meta} filters={filters} intentSurface={intentSurface} initialQuery={initialQuery} />
+							<ProductsArea meta={meta} filters={filters} listing={listing} initialQuery={initialQuery} />
 						</NavigationPendingFallback>
 					</Suspense>
 				</div>
+
+				{isFirstPage ? (
+					<Suspense fallback={null}>
+						<ListingSeoContent meta={meta} listing={listing} />
+					</Suspense>
+				) : null}
 			</div>
 		</>
 	);
@@ -190,7 +139,7 @@ export async function CategoryListing({ meta, rawSearchParams }: CategoryListing
  * an empty page (and logs the real cause server-side) rather than 500-ing the
  * whole category route.
  */
-async function loadCategoryProducts(filters: ProductFilters): Promise<ProductPage> {
+export async function loadCategoryProducts(filters: ProductFilters): Promise<ProductPage> {
 	try {
 		return await getProductsPageCached(filters);
 	} catch (error) {
@@ -199,42 +148,175 @@ async function loadCategoryProducts(filters: ProductFilters): Promise<ProductPag
 	}
 }
 
-/* ──────────────────────────── JSON-LD slot ──────────────────────────── */
+/* ───────────────────────────── Visible header ───────────────────────────── */
 
-interface CategoryJsonLdProps {
-	meta: CategoryMeta;
-	filters: ProductFilters;
-	intentSurface: Awaited<ReturnType<typeof resolveIntentSurfacePage>>;
+function ListingHeader({ listing, showIntro }: { listing: ResolvedListingSeo; showIntro: boolean }) {
+	// Mirrors the BreadcrumbList JSON-LD (Home › Category › …).
+	const trail = [{ name: "Home", path: "/" }, ...listing.crumbs];
+	return (
+		<header className="mt-5 md:mt-8">
+			<nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--color-ink-500)] sm:text-sm">
+				{trail.map((crumb, index) => (
+					<span key={crumb.path} className="inline-flex items-center gap-1">
+						{index > 0 ? <ChevronRight size={14} aria-hidden className="shrink-0" /> : null}
+						{index < trail.length - 1 ? (
+							<Link href={crumb.path} className="hover:text-[var(--color-ink-800)]">
+								{crumb.name}
+							</Link>
+						) : (
+							<span aria-current="page" className="text-[var(--color-ink-800)]">
+								{crumb.name}
+							</span>
+						)}
+					</span>
+				))}
+			</nav>
+			<h1 className="font-headline text-2xl font-semibold tracking-tight text-[var(--color-ink-900)] md:text-3xl">
+				{listing.headline}
+				{listing.surface.page > 1 ? <span className="text-[var(--color-ink-500)]"> — Page {listing.surface.page}</span> : null}
+			</h1>
+			{showIntro && listing.intro ? <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-[var(--color-ink-600)] md:text-[15px]">{listing.intro}</p> : null}
+		</header>
+	);
 }
 
-async function CategoryJsonLd({ meta, filters, intentSurface }: CategoryJsonLdProps) {
-	const [page, seoSettings] = await Promise.all([loadCategoryProducts(filters), getSeoSettings()]);
-	const pageUrl = intentSurface?.showHeader ? `${seoSettings.siteUrl}/${meta.slug}${intentSurface.canonicalQuery}` : undefined;
-	const pageName = intentSurface?.showHeader ? intentSurface.headline : undefined;
-	const collectionLd = collectionPageJsonLd({
-		category: { slug: meta.slug, label: meta.label },
-		products: page.products,
-		settings: seoSettings,
-		pageUrl,
-		pageName,
-	});
-	const breadcrumbItems = [
-		{ name: "Home", url: seoSettings.siteUrl },
-		{ name: meta.label, url: `${seoSettings.siteUrl}${categoryHref(meta.slug)}` },
-	];
-	if (intentSurface?.showHeader) {
-		breadcrumbItems.push({
-			name: intentSurface.headline,
-			url: `${seoSettings.siteUrl}/${meta.slug}${intentSurface.canonicalQuery}`,
-		});
+/* ──────────────────────── Content, FAQ, internal links ──────────────────────── */
+
+interface ShopByLink {
+	href: string;
+	label: string;
+}
+
+async function loadShopByLinks(meta: CategoryMeta, listing: ResolvedListingSeo): Promise<{ title: string; links: ShopByLink[] }[]> {
+	const [surfaces, brands, grades] = await Promise.all([getIndexableListingSurfaces(), getBrandsCached(meta.slug).catch(() => []), getGradesCached().catch(() => [])]);
+	const brandName = new Map(brands.map((brand) => [brand.slug, brand.name]));
+	const gradeLabel = new Map(grades.filter((grade) => grade.categorySlug === meta.slug).map((grade) => [grade.slug, grade.label]));
+	const inCategory = surfaces.filter((surface) => surface.categorySlug === meta.slug);
+	const groups: { title: string; links: ShopByLink[] }[] = [];
+
+	if (listing.kind === "category" || listing.kind === "grade") {
+		const brandLinks = inCategory
+			.filter((surface) => surface.kind === "brand" && brandName.has(surface.brandSlug!))
+			.map((surface) => ({ href: `/${meta.slug}?brand=${encodeURIComponent(surface.brandSlug!)}`, label: `${brandName.get(surface.brandSlug!)} ${meta.label}` }));
+		if (brandLinks.length > 0) groups.push({ title: `Shop ${meta.label.toLowerCase()} by brand`, links: brandLinks });
 	}
-	const breadcrumbLd = breadcrumbJsonLd(breadcrumbItems);
+	if (listing.kind === "category" || listing.kind === "brand") {
+		const gradeLinks = inCategory
+			.filter((surface) => surface.kind === "grade" && gradeLabel.has(surface.gradeSlug!))
+			.map((surface) => ({ href: `/${meta.slug}?grade=${encodeURIComponent(surface.gradeSlug!)}`, label: `${gradeLabel.get(surface.gradeSlug!)} ${meta.label}` }));
+		if (gradeLinks.length > 0) groups.push({ title: `Shop ${meta.label.toLowerCase()} by condition`, links: gradeLinks });
+	}
+	const brandFilter = listing.kind === "brand" || listing.kind === "brandGrade" ? listing.surface.brandSlug : undefined;
+	const comboLinks = inCategory
+		.filter((surface) => surface.kind === "brandGrade" && brandName.has(surface.brandSlug!) && gradeLabel.has(surface.gradeSlug!))
+		.filter((surface) => !brandFilter || surface.brandSlug === brandFilter)
+		.filter((surface) => !(listing.kind === "brandGrade" && surface.gradeSlug === listing.surface.gradeSlug))
+		.slice(0, 24)
+		.map((surface) => ({
+			href: `/${meta.slug}?brand=${encodeURIComponent(surface.brandSlug!)}&grade=${encodeURIComponent(surface.gradeSlug!)}`,
+			label: `${brandName.get(surface.brandSlug!)} ${meta.label} — ${gradeLabel.get(surface.gradeSlug!)}`,
+		}));
+	if (comboLinks.length > 0)
+		groups.push({ title: brandFilter ? `More ${brandName.get(brandFilter) ?? ""} ${meta.label.toLowerCase()} by condition` : "Popular searches", links: comboLinks });
+	return groups;
+}
+
+async function ListingSeoContent({ meta, listing }: { meta: CategoryMeta; listing: ResolvedListingSeo }) {
+	const groups = await loadShopByLinks(meta, listing).catch(() => []);
+	const faqs = listing.kind === "category" ? (meta.seo?.faqs ?? []).filter((faq) => faq.question.trim() && faq.answer.trim()) : [];
+	// The summary already renders as the intro under the H1 — only the bullets repeat here.
+	const bullets = meta.content?.bullets ?? [];
+	const showContent = listing.kind === "category" && bullets.length > 0;
+	if (!showContent && faqs.length === 0 && groups.length === 0) {
+		return null;
+	}
 	return (
-		<>
-			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptContent(collectionLd) }} />
-			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptContent(breadcrumbLd) }} />
-		</>
+		<section aria-label={`About ${meta.label}`} className="mt-12 space-y-8 border-t border-[var(--color-ink-100)] pt-8 md:mt-16 md:pt-10">
+			{showContent ? (
+				<div>
+					<h2 className="text-lg font-semibold tracking-tight text-[var(--color-ink-900)] md:text-xl">About our {meta.label.toLowerCase()}</h2>
+					<StructuredContentFull
+						content={meta.content ? { ...meta.content, summary: "" } : undefined}
+						fallback=""
+						iconColor="var(--color-accent-700)"
+						iconSize={14}
+						iconSizeClass="size-[14px]"
+						className="mt-3 max-w-3xl text-[14px] leading-relaxed text-[var(--color-ink-600)] md:text-[15px]"
+						bulletItemClassName="text-[13.5px] text-[var(--color-ink-700)]"
+					/>
+				</div>
+			) : null}
+
+			{faqs.length > 0 ? (
+				<div>
+					<h2 className="text-lg font-semibold tracking-tight text-[var(--color-ink-900)] md:text-xl">{meta.label} FAQs</h2>
+					<div className="mt-3 max-w-3xl divide-y divide-[var(--color-ink-100)] rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-[var(--color-surface)]">
+						{faqs.map((faq) => (
+							<details key={faq.question} className="group px-4 py-3">
+								<summary className="cursor-pointer list-none text-[14px] font-semibold text-[var(--color-ink-900)] marker:hidden">
+									<h3 className="inline">{faq.question}</h3>
+								</summary>
+								<p className="mt-2 text-[14px] leading-relaxed text-[var(--color-ink-600)]">{faq.answer}</p>
+							</details>
+						))}
+					</div>
+				</div>
+			) : null}
+
+			{groups.map((group) => (
+				<nav key={group.title} aria-label={group.title}>
+					<h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[var(--color-ink-600)]">{group.title}</h2>
+					<ul className="mt-3 flex flex-wrap gap-2">
+						{group.links.map((link) => (
+							<li key={link.href}>
+								<Link
+									href={link.href}
+									prefetch={false}
+									className="inline-flex rounded-full border border-[var(--color-ink-200)] bg-[var(--color-surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--color-ink-800)] hover:border-[var(--color-ink-400)]"
+								>
+									{link.label}
+								</Link>
+							</li>
+						))}
+					</ul>
+				</nav>
+			))}
+		</section>
 	);
+}
+
+/* ──────────────────────────── JSON-LD slot ──────────────────────────── */
+
+async function ListingJsonLd({ meta, filters, listing }: { meta: CategoryMeta; filters: ProductFilters; listing: ResolvedListingSeo }) {
+	if (!listing.indexable) {
+		// Filtered / thin pages are noindex — no rich-result markup for them.
+		return null;
+	}
+	const [page, settings] = await Promise.all([loadCategoryProducts(filters), getSeoSettings()]);
+	const url = listing.canonical;
+	const ids = pageSchemaIds(url);
+	const faqs = listing.kind === "category" && listing.surface.page <= 1 ? (meta.seo?.faqs ?? []) : [];
+	const faqNode = faqPageNode(url, faqs);
+	const items = page.products.map((product) => ({
+		url: `${settings.siteUrl}/${product.categorySlug}/${product.slug}`,
+		name: productDisplayName(product.brandName, product.name),
+		image: productImageUrls(product)[0],
+	}));
+	const nodes: Array<JsonLdNode | null> = [
+		webPageNode({
+			siteUrl: settings.siteUrl,
+			url,
+			name: listing.surface.page > 1 ? `${listing.headline} — Page ${listing.surface.page}` : listing.headline,
+			description: listing.description,
+			type: "CollectionPage",
+			hasBreadcrumb: true,
+			mainEntityId: items.length > 0 ? ids.itemList : undefined,
+		}),
+		breadcrumbNode(url, [{ name: "Home", url: `${settings.siteUrl}/` }, ...listing.crumbs.map((crumb) => ({ name: crumb.name, url: `${settings.siteUrl}${crumb.path}` }))]),
+		itemListNode(url, items, listing.headline),
+		faqNode,
+	];
+	return <PageJsonLd nodes={nodes} />;
 }
 
 /* ─────────────────────── Async RSC section loaders ─────────────────────── */
@@ -242,16 +324,18 @@ async function CategoryJsonLd({ meta, filters, intentSurface }: CategoryJsonLdPr
 interface ProductsAreaProps {
 	meta: CategoryMeta;
 	filters: ProductFilters;
-	intentSurface: Awaited<ReturnType<typeof resolveIntentSurfacePage>>;
+	listing: ResolvedListingSeo;
 	initialQuery: string;
 }
 
-async function ProductsArea({ meta, filters, intentSurface, initialQuery }: ProductsAreaProps) {
+async function ProductsArea({ meta, filters, listing, initialQuery }: ProductsAreaProps) {
 	const page = await loadCategoryProducts(filters);
 	const apiParams: Record<string, string> = { category: meta.slug };
-	if (intentSurface?.showHeader) {
-		apiParams.brand = intentSurface.key.brandSlug;
-		apiParams.grade = intentSurface.key.gradeSlug;
+	if (listing.kind === "brand" || listing.kind === "brandGrade") {
+		apiParams.brand = listing.surface.brandSlug!;
+	}
+	if (listing.kind === "grade" || listing.kind === "brandGrade") {
+		apiParams.grade = listing.surface.gradeSlug!;
 	}
 	return <ShopProductFeed initialPage={page} categoryLabel={meta.label} apiParams={apiParams} gridClassName={SHOP_CATEGORY_GRID_CLASS} initialQuery={initialQuery} />;
 }

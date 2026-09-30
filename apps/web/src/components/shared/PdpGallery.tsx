@@ -16,7 +16,7 @@ import type { Product, StoredImage } from "@store/shared";
 import { ProductImage } from "@/components/shared/ProductImage";
 import { usePresence } from "@/components/shared/motion/usePresence";
 import { useFocusTrap } from "@/lib/a11y/useFocusTrap";
-import { scheduleStateUpdate } from "@store/shared";
+import { buildProductImageAlt, scheduleStateUpdate } from "@store/shared";
 
 /** Minimum horizontal distance for a touch gesture to register as a swipe. */
 const SWIPE_THRESHOLD_PX = 40;
@@ -113,6 +113,7 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 	const { isMounted: lightboxMounted, status: lightboxStatus } = usePresence(lightboxOpen, LIGHTBOX_EXIT_MS);
 	const lightboxClosing = lightboxStatus === "closing";
 
+	const altFor = (image: StoredImage) => buildProductImageAlt({ brandName, productName: name, storedAlt: image.alt, index: images.indexOf(image), total: images.length });
 	const safeIndex = images.length === 0 ? 0 : Math.min(activeIndex, images.length - 1);
 	const hero = images[safeIndex] ?? images[0];
 	const heroKey = makeHeroKey(galleryKey, hero);
@@ -206,7 +207,17 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 			>
 				{displayed && (
 					<div className="product-media-well absolute inset-0">
-						<ProductImage key={displayed.key} image={displayed.image} variant="detail" name={name} brandName={brandName} brandSlug={brandSlug} sizes={detailSizes} priority />
+						<ProductImage
+							key={displayed.key}
+							image={displayed.image}
+							variant="detail"
+							name={name}
+							brandName={brandName}
+							brandSlug={brandSlug}
+							alt={altFor(displayed.image)}
+							sizes={detailSizes}
+							priority
+						/>
 					</div>
 				)}
 				{incoming && (
@@ -221,6 +232,7 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 							name={name}
 							brandName={brandName}
 							brandSlug={brandSlug}
+							alt={altFor(incoming.image)}
 							sizes={detailSizes}
 							priority
 							onLoadComplete={handleIncomingLoad}
@@ -250,7 +262,7 @@ function PdpGalleryInner({ galleryKey, images, name, brandName, brandSlug, layou
 							}
 						>
 							<div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.05]">
-								<ProductImage image={image} variant="thumb" name={name} brandName={brandName} brandSlug={brandSlug} sizes="96px" />
+								<ProductImage image={image} variant="thumb" name={name} brandName={brandName} brandSlug={brandSlug} alt={altFor(image)} sizes="96px" />
 							</div>
 						</button>
 					))}

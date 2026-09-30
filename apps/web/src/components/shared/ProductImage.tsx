@@ -18,7 +18,10 @@ interface ProductImageProps {
 	brandName: string;
 	brandSlug: string;
 	sizes?: string;
+	/** LCP / above-the-fold: preloads (`<link rel=preload>`), eager + `fetchpriority="high"`. */
 	priority?: boolean;
+	/** Descriptive alt (brand + model + attributes + grade); falls back to the stored alt, then brand + name. */
+	alt?: string;
 	/** Override the default per-variant quality. Defaults trade ~25% bytes for
 	 *  imperceptible loss at the rendered size of each surface. */
 	quality?: number;
@@ -50,6 +53,7 @@ export function ProductImage({
 	brandSlug,
 	sizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw",
 	priority = false,
+	alt,
 	quality = QUALITY_BY_VARIANT[variant],
 	onLoadComplete,
 }: ProductImageProps) {
@@ -86,7 +90,7 @@ export function ProductImage({
 		return <ProductVisual brandName={brandName} modelName={name} colorName="" brandSlug={brandSlug} size="md" className="product-media-well" />;
 	}
 
-	const altText = image.alt || `${brandName} ${name}`;
+	const altText = alt?.trim() || image.alt || `${brandName} ${name}`;
 
 	return (
 		<div className="product-media-well relative size-full">
@@ -95,7 +99,10 @@ export function ProductImage({
 				alt={altText}
 				fill
 				sizes={sizes}
-				priority={priority}
+				// Next 16: `preload` replaces the deprecated `priority` and no longer
+				// implies `fetchpriority` — set it explicitly for the LCP image.
+				preload={priority}
+				fetchPriority={priority ? "high" : undefined}
 				loading={priority ? "eager" : "lazy"}
 				decoding={priority ? "sync" : "async"}
 				quality={quality}

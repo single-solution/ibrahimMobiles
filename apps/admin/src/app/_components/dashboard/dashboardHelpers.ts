@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/shared/StatusPill";
-import { formatPrice, STORE_TIME_ZONE } from "@store/shared";
+import { formatPrice, STORE_CURRENCY_SYMBOL, STORE_LOCALE, STORE_TIME_ZONE } from "@store/shared";
 import type { InquiryStatus } from "@store/db";
 
 /** Inquiries surfaced on the mobile dashboard tile (server fetches more for desktop hooks). */
@@ -11,7 +11,7 @@ export const SPARKLINE_DATA_POINTS = 12;
 const RUPEES_PER_CRORE = 10_000_000;
 /** Pakistani lakh — 100 thousand. */
 const RUPEES_PER_LAKH = 100_000;
-/** Threshold above which we render `Rs Nk` instead of full digits. */
+/** Threshold above which we render `<symbol> Nk` instead of full digits. */
 const RUPEES_PER_THOUSAND = 1_000;
 
 export const INQUIRY_TONE: Record<InquiryStatus, StatusTone> = {
@@ -46,13 +46,13 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
 
 export function compactRupees(rupees: number): string {
 	if (rupees >= RUPEES_PER_CRORE) {
-		return `Rs ${(rupees / RUPEES_PER_CRORE).toFixed(2).replace(/\.?0+$/, "")} Cr`;
+		return `${STORE_CURRENCY_SYMBOL} ${(rupees / RUPEES_PER_CRORE).toFixed(2).replace(/\.?0+$/, "")} Cr`;
 	}
 	if (rupees >= RUPEES_PER_LAKH) {
-		return `Rs ${(rupees / RUPEES_PER_LAKH).toFixed(2).replace(/\.?0+$/, "")} L`;
+		return `${STORE_CURRENCY_SYMBOL} ${(rupees / RUPEES_PER_LAKH).toFixed(2).replace(/\.?0+$/, "")} L`;
 	}
 	if (rupees >= RUPEES_PER_THOUSAND) {
-		return `Rs ${(rupees / RUPEES_PER_THOUSAND).toFixed(1).replace(/\.0$/, "")}k`;
+		return `${STORE_CURRENCY_SYMBOL} ${(rupees / RUPEES_PER_THOUSAND).toFixed(1).replace(/\.0$/, "")}k`;
 	}
 	return formatPrice(rupees);
 }
@@ -79,7 +79,7 @@ export const INQUIRY_FALLBACK_COUNT = 5;
 /** "2026-06-12" → "12 Jun". Anchored at midday so the label can't slip a day
  *  when the date-only string is parsed as UTC and then rendered in local time. */
 export function formatDayLabel(isoDate: string): string {
-	return new Date(`${isoDate}T12:00:00`).toLocaleDateString("en-PK", {
+	return new Date(`${isoDate}T12:00:00`).toLocaleDateString(STORE_LOCALE, {
 		timeZone: STORE_TIME_ZONE,
 		day: "numeric",
 		month: "short",

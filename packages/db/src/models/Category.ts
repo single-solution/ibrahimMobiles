@@ -22,6 +22,8 @@ export interface CategoryAttributes {
 	content?: StructuredContent;
 	/** Optional per-category SEO overrides (auto-filled when absent). */
 	seo?: SeoMeta;
+	/** Slugs the category used before a rename — storefront 308-redirects them. */
+	previousSlugs?: string[];
 }
 
 const CATEGORY_SLUG_MAX_LENGTH = 64;
@@ -53,9 +55,15 @@ const categorySchema = new Schema<CategoryAttributes>(
 		isActive: { type: Boolean, required: true, default: true },
 		content: { type: structuredContentSchema, required: false, default: undefined },
 		seo: { type: seoSchema, default: () => ({}) },
+		previousSlugs: {
+			type: [{ type: String, lowercase: true, trim: true, maxlength: CATEGORY_SLUG_MAX_LENGTH }],
+			default: undefined,
+		},
 	},
 	{ timestamps: true },
 );
+
+categorySchema.index({ previousSlugs: 1 }, { sparse: true });
 
 categorySchema.pre<HydratedDocument<CategoryAttributes>>("validate", async function categorySlugAndIcon() {
 	if (this?.slug && this.slug.length > 0) {

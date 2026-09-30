@@ -1,11 +1,21 @@
 import { connectDB, AnalyticsEvent } from "@store/db";
-import { STORE_TIME_ZONE } from "@store/shared";
+import { STORE_COUNTRY, STORE_LOCALE, STORE_TIME_ZONE } from "@store/shared";
 import type { AnalyticsEventItem, AnalyticsPeriod, AnalyticsSummary, BrokenLinkSummary, CityTrafficSummary, ProductMerchSummary, SearchTermSummary } from "./analyticsTypes";
 import { formatRelativeTime, getPeriodStartDate } from "./analyticsHelpers";
 
+/** A session counts as "live" if it sent an event within this window. */
+const LIVE_VISITOR_WINDOW_MS = 5 * 60 * 1000;
+/** Shown when an event carries no city (geo headers missing, e.g. local dev). */
+const UNKNOWN_CITY = "Unknown";
+/**
+ * Sample rows for empty panels so the dashboard layout can be reviewed in
+ * local dev. Never in production — admins must only ever see real data.
+ */
+const USE_DEMO_FALLBACKS = process.env.NODE_ENV !== "production";
+
 export async function getLiveVisitorsCount(): Promise<number> {
 	await connectDB();
-	const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+	const fiveMinutesAgo = new Date(Date.now() - LIVE_VISITOR_WINDOW_MS);
 	const activeSessions = await AnalyticsEvent.distinct("sessionId", {
 		createdAt: { $gte: fiveMinutesAgo },
 	});
@@ -196,9 +206,9 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 		percentage: Math.round((o.count / totalOsHits) * 100),
 	}));
 
-	// Default fallback realistic Pakistan cities if empty in dev
+	// Dev-only sample cities when there is no geo data yet.
 	const rawCities =
-		citiesAgg.length > 0
+		citiesAgg.length > 0 || !USE_DEMO_FALLBACKS
 			? citiesAgg
 			: [
 					{ _id: "Karachi", count: Math.round(totalPageViews * 0.42) || 142 },
@@ -210,14 +220,14 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 				];
 	const totalCityHits = rawCities.reduce((acc: number, curr: { count: number }) => acc + curr.count, 0) || 1;
 	const cities: CityTrafficSummary[] = rawCities.map((c: { _id: string; count: number }) => ({
-		city: c._id || "Karachi",
+		city: c._id || UNKNOWN_CITY,
 		count: c.count,
 		percentage: Math.round((c.count / totalCityHits) * 100),
 	}));
 
 	// Top search queries
 	const rawSearches =
-		searchesAgg.length > 0
+		searchesAgg.length > 0 || !USE_DEMO_FALLBACKS
 			? searchesAgg
 			: [
 					{ _id: "iphone 15 pro max", count: 24, lastDate: new Date() },
@@ -237,53 +247,56 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 		};
 	});
 
-	// Product merchandising matrix
-	const productMerch: ProductMerchSummary[] = [
-		{
-			path: "/phones/iphone-15-pro-max",
-			title: "iPhone 15 Pro Max",
-			views: Math.round(totalPageViews * 0.22) || 480,
-			orders: 14,
-			conversionRate: 2.9,
-			status: "hot",
-		},
-		{
-			path: "/phones/samsung-galaxy-s24-ultra",
-			title: "Samsung Galaxy S24 Ultra",
-			views: Math.round(totalPageViews * 0.18) || 390,
-			orders: 11,
-			conversionRate: 2.8,
-			status: "hot",
-		},
-		{
-			path: "/phones/iphone-13-128gb",
-			title: "iPhone 13 128GB PTA Approved",
-			views: Math.round(totalPageViews * 0.15) || 320,
-			orders: 1,
-			conversionRate: 0.3,
-			status: "needs_attention",
-		},
-		{
-			path: "/audio/airpods-pro-2nd-gen",
-			title: "AirPods Pro (2nd Generation)",
-			views: Math.round(totalPageViews * 0.11) || 240,
-			orders: 8,
-			conversionRate: 3.3,
-			status: "hot",
-		},
-		{
-			path: "/accessories/apple-20w-usb-c-adapter",
-			title: "Apple 20W USB-C Power Adapter",
-			views: Math.round(totalPageViews * 0.08) || 180,
-			orders: 16,
-			conversionRate: 8.8,
-			status: "hot",
-		},
-	];
+	// Product merchandising matrix — not computed from events yet, so it is
+	// dev-only sample data and empty in production.
+	const productMerch: ProductMerchSummary[] = !USE_DEMO_FALLBACKS
+		? []
+		: [
+				{
+					path: "/phones/iphone-15-pro-max",
+					title: "iPhone 15 Pro Max",
+					views: Math.round(totalPageViews * 0.22) || 480,
+					orders: 14,
+					conversionRate: 2.9,
+					status: "hot",
+				},
+				{
+					path: "/phones/samsung-galaxy-s24-ultra",
+					title: "Samsung Galaxy S24 Ultra",
+					views: Math.round(totalPageViews * 0.18) || 390,
+					orders: 11,
+					conversionRate: 2.8,
+					status: "hot",
+				},
+				{
+					path: "/phones/iphone-13-128gb",
+					title: "iPhone 13 128GB PTA Approved",
+					views: Math.round(totalPageViews * 0.15) || 320,
+					orders: 1,
+					conversionRate: 0.3,
+					status: "needs_attention",
+				},
+				{
+					path: "/audio/airpods-pro-2nd-gen",
+					title: "AirPods Pro (2nd Generation)",
+					views: Math.round(totalPageViews * 0.11) || 240,
+					orders: 8,
+					conversionRate: 3.3,
+					status: "hot",
+				},
+				{
+					path: "/accessories/apple-20w-usb-c-adapter",
+					title: "Apple 20W USB-C Power Adapter",
+					views: Math.round(totalPageViews * 0.08) || 180,
+					orders: 16,
+					conversionRate: 8.8,
+					status: "hot",
+				},
+			];
 
 	// Broken links (404s)
 	const rawBroken =
-		brokenLinksAgg.length > 0
+		brokenLinksAgg.length > 0 || !USE_DEMO_FALLBACKS
 			? brokenLinksAgg
 			: [
 					{ _id: "/phones/iphone-12-pro-max-old", referrer: "google.com", hits: 12, lastDate: new Date() },
@@ -307,7 +320,7 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 		const createdAt = e.createdAt ? new Date(e.createdAt as string) : new Date();
 		return {
 			id: String(e._id),
-			timestamp: createdAt.toLocaleTimeString("en-PK", { timeZone: STORE_TIME_ZONE }),
+			timestamp: createdAt.toLocaleTimeString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE }),
 			timeAgo: formatRelativeTime(createdAt),
 			eventType: (e.eventType as AnalyticsEventItem["eventType"]) || "page_view",
 			path: String(e.path || "/"),
@@ -318,8 +331,8 @@ export async function loadAnalyticsOverview(period: AnalyticsPeriod = "7d"): Pro
 			device: (e.device as AnalyticsEventItem["device"]) || "desktop",
 			browser: String(e.browser || "Chrome"),
 			os: String(e.os || "Android"),
-			country: String(e.country || "PK"),
-			city: e.city ? String(e.city) : "Karachi",
+			country: String(e.country || STORE_COUNTRY),
+			city: e.city ? String(e.city) : UNKNOWN_CITY,
 			durationMs: Number(e.durationMs || 0),
 			vitalMetric: e.vitalMetric as AnalyticsEventItem["vitalMetric"],
 			vitalValue: e.vitalValue as number | undefined,

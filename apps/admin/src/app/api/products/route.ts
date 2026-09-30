@@ -1,7 +1,7 @@
 import { requireSession } from "@/lib/api/requireSession";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { PRODUCT_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { badRequest, calculateProductSeoScore, created, isValidationError, ok, parseBody, slugify, validateString, type StoredImage } from "@store/shared";
+import { badRequest, calculateProductSeoScore, created, isValidationError, ok, parseBody, slugify, STORE_SETTING_DEFAULTS, validateString, type StoredImage } from "@store/shared";
 
 import { Brand, Category, connectDB, getStoreSettings, handleMongoError, Product } from "@store/db";
 
@@ -17,6 +17,7 @@ import { validateProductImages } from "@/lib/api/productImagesValidation";
 import { parseSeoPayload } from "@/lib/api/seoPayload";
 import { regenerateProductSeo } from "@/lib/seo/regenerateProductSeo";
 import { syncIntentSurfacesForProduct } from "@/lib/seo/syncIntentSurfacesForProduct";
+import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 
 export async function GET(request: Request) {
 	const { response } = await requireSession("product_view");
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
 				getStoreSettings(),
 			]);
 			const brandsByCategoryAndSlug = new Map(brandDocs.flatMap((brand) => brand.categorySlugs.map((categorySlug) => [brandLookupKey(categorySlug, brand.slug), brand] as const)));
-			const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
+			const storeName = storeSettings.siteName?.trim() || STORE_SETTING_DEFAULTS.siteName;
 			const payload: ListResponse<AdminProductSummary> = { items: docs.map((doc) => summariseProduct(doc, brandsByCategoryAndSlug, storeName)), total, page, limit };
 			return ok(payload);
 		}
@@ -157,7 +158,7 @@ export async function POST(request: Request) {
 		}
 
 		const storeSettings = await getStoreSettings();
-		const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
+		const storeName = storeSettings.siteName?.trim() || STORE_SETTING_DEFAULTS.siteName;
 		const brand = await Brand.findOne({
 			slug: brandSlug,
 			categorySlugs: categorySlug,
@@ -194,6 +195,7 @@ export async function POST(request: Request) {
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 
 		const createdId = doc._id.toString();
+		scheduleIndexNow(productIndexNowPaths({ slug: doc.slug, categorySlug: doc.categorySlug }));
 		await regenerateProductSeo(createdId);
 		await syncIntentSurfacesForProduct(createdId);
 		const refreshed = await Product.findById(createdId).lean<ProductLean>();

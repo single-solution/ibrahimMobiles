@@ -25,7 +25,14 @@ export {
 export { resolveInquiryStaffNotifyTargets, type InquiryStaffNotifyTargets } from "./inquiryStaffNotifyTargets";
 export { collectStaffEmailRecipients } from "./staffNotifyContacts";
 export { fireOrderEventNotifications } from "./orderEventNotifications";
-export { aggregateIntentSurfaceComboStats, listEligibleIntentSurfaceCombos } from "./intentSurfaceStats";
+export {
+	aggregateFacetSurfaceStats,
+	aggregateIntentSurfaceComboStats,
+	listEligibleFacetSurfaces,
+	listEligibleIntentSurfaceCombos,
+	type FacetSurfaceKind,
+	type FacetSurfaceStatsRow,
+} from "./intentSurfaceStats";
 export { categoryBrandHasEligibleGradeIntent, listIndexableIntentSurfacesForSitemap, reconcileAllSeoSurfaces, type SeoReconcileResult } from "./seoReconciliation";
 export { incrementOfferUsageCounts, decrementOfferUsageCounts, releaseOfferUsageForOrder } from "./offerUsage";
 export { applyOrderTransition, applyOrderDeletionSideEffects, releaseReservedInventoryForAllOrders, type OrderTransitionActor } from "./orderTransitions";
@@ -38,6 +45,7 @@ export {
 } from "./orderExpiry";
 export { claimOrderStatusTransition, type ClaimOrderStatusInput } from "./orderStatusClaim";
 export { withOptionalTransaction } from "./transactions";
+export { createMongoRateLimitStore, type MongoRateLimitStoreOptions, type RateLimitBucketModel } from "./rateLimitStore";
 export { storedImageSchema } from "./schemas/storedImageSchema";
 export { seoSchema } from "./schemas/seoSchema";
 

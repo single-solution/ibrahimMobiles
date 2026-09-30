@@ -56,7 +56,7 @@ export function StoreDetailsSettings({ draft, saved, setField, onSaved, canUpdat
 						label="Site name"
 						value={draft.siteName}
 						onChange={(event) => setField("siteName", event.target.value)}
-						placeholder="e.g. Ibrahim Mobiles"
+						placeholder="e.g. Your Store Name"
 						hint="Appears in the navbar, page titles, emails, and assistant greetings."
 						disabled={!canUpdate}
 					/>

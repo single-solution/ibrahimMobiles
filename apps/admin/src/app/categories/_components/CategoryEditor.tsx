@@ -16,6 +16,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { StructuredContentEditor } from "@/components/forms/StructuredContentEditor";
 import { LucideIconPicker } from "@/components/icons/LucideIconPicker";
 import { CatalogSeoPanel } from "@/app/settings/_components/CatalogSeoPanel";
+import { SeoFaqEditor } from "@/app/settings/_components/SeoFaqEditor";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, ApiError } from "@/lib/api";
 import { CATEGORY_FIELD_LIMITS } from "@/lib/api/fieldLimits";
@@ -192,6 +193,7 @@ export function CategoryEditor({ isOpen, onClose, category, onSaved }: CategoryE
 							},
 						}}
 					/>
+					<SeoFaqEditor value={form.seo.faqs} onChange={(faqs) => setForm((prev) => ({ ...prev, seo: { ...prev.seo, faqs } }))} subject={form.label} />
 				</form>
 				<PreviewPanel
 					hint="Updates as you type. Mirrors the live storefront surfaces this category powers."

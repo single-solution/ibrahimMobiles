@@ -13,6 +13,7 @@
 
 import { ImageResponse } from "next/og";
 
+import { STORE_CURRENCY, STORE_LOCALE, STORE_SETTING_DEFAULTS } from "@store/shared";
 import { connectDB, Brand as BrandModel, Category as CategoryModel, Grade as GradeModel } from "@store/db";
 import { getDefaultVariant } from "@/lib/productSummary";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
@@ -64,9 +65,9 @@ async function loadPdpOgData(slug: string): Promise<PdpOgData | null> {
 			gradeColor: grade?.color ?? "#e1ff51",
 			gradeLabel: grade?.label ?? variant.gradeSlug,
 			categoryLabel: category?.label ?? "",
-			priceLabel: new Intl.NumberFormat("en-PK", {
+			priceLabel: new Intl.NumberFormat(STORE_LOCALE, {
 				style: "currency",
-				currency: "PKR",
+				currency: STORE_CURRENCY,
 				maximumFractionDigits: 0,
 			}).format(variant.priceRupees),
 			heroDetail: product.images[0]?.variants.detail,
@@ -185,7 +186,7 @@ function notFoundImage() {
 				fontSize: 64,
 			}}
 		>
-			ibrahimmobiles
+			{STORE_SETTING_DEFAULTS.siteName}
 		</div>,
 		size,
 	);

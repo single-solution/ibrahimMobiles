@@ -6,23 +6,23 @@ Technical map of the Ibrahim Mobiles monorepo — apps, packages, MongoDB, secur
 
 ## Stack
 
-| Layer            | Choice                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Runtime          | Node.js 22.x (`engines`, `.nvmrc`, `.node-version`)                                                               |
-| Monorepo         | npm workspaces + Turborepo                                                                                        |
-| Framework        | Next.js 16 (App Router), React 19                                                                                 |
-| Database         | MongoDB via Mongoose (`packages/db`)                                                                              |
-| Auth             | Auth.js — separate sessions for customers and admin                                                               |
-| Storage          | Cloudflare R2 (S3-compatible, `AWS_S3_ENDPOINT`)                                                                  |
-| Styling          | Tailwind CSS 4                                                                                                    |
-| Hosting          | Vercel — two projects (`apps/web`, `apps/admin`), see [go-live.md](go-live.md)                                    |
-| Customer OTP     | Connectivity.pk WhatsApp gateway (`apps/web/src/lib/otp/connectivityPkProvider.ts`); console provider is dev-only |
-| Payments         | Bank transfer and/or cash on delivery only — online card / gateway code removed                                   |
-| Staff alerts     | SMTP email to all active team members                                                                             |
-| Customer contact | Store WhatsApp number as a link (not Meta Cloud API)                                                              |
-| AI chat          | OpenAI, Google Gemini, or Anthropic (optional; DB or env keys)                                                    |
-| Rate limits      | Upstash Redis REST (shared) when configured; per-instance memory fallback                                         |
-| Tests            | Vitest (`vitest.config.ts`, colocated `*.test.ts`)                                                                |
+| Layer            | Choice                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime          | Node.js 22.x (`engines`, `.nvmrc`, `.node-version`)                                                                                                                                              |
+| Monorepo         | npm workspaces + Turborepo                                                                                                                                                                       |
+| Framework        | Next.js 16 (App Router), React 19                                                                                                                                                                |
+| Database         | MongoDB via Mongoose (`packages/db`)                                                                                                                                                             |
+| Auth             | Auth.js — separate sessions for customers and admin                                                                                                                                              |
+| Storage          | Cloudflare R2 (S3-compatible, `AWS_S3_ENDPOINT`)                                                                                                                                                 |
+| Styling          | Tailwind CSS 4                                                                                                                                                                                   |
+| Hosting          | Any Node 22 host — two deployments (`apps/web`, `apps/admin`): Vercel, Docker / VPS (`docker-compose.yml`, `apps/*/Dockerfile`), Render / Railway / Fly / Netlify — see [go-live.md](go-live.md) |
+| Customer OTP     | Connectivity.pk WhatsApp gateway (`apps/web/src/lib/otp/connectivityPkProvider.ts`); console provider is dev-only                                                                                |
+| Payments         | Bank transfer and/or cash on delivery only — online card / gateway code removed                                                                                                                  |
+| Staff alerts     | SMTP email to all active team members                                                                                                                                                            |
+| Customer contact | Store WhatsApp number as a link (not Meta Cloud API)                                                                                                                                             |
+| AI chat          | OpenAI, Google Gemini, or Anthropic (optional; DB or env keys)                                                                                                                                   |
+| Rate limits      | Shared across instances: Redis REST when configured, else MongoDB (`RateLimitBucket`, TTL); memory only as fail-open fallback                                                                    |
+| Tests            | Vitest (`vitest.config.ts`, colocated `*.test.ts`)                                                                                                                                               |
 
 ---
 
@@ -48,7 +48,7 @@ graph TB
   subgraph external [External services]
     RS[SMTP]
     OTP[Connectivity.pk WhatsApp]
-    RL[Upstash Redis]
+    RL[Redis REST - optional]
   end
   WEB --> MONGO
   ADM --> MONGO
@@ -126,19 +126,19 @@ sequenceDiagram
 
 ## Security boundaries
 
-| Concern            | Implementation                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Checkout pricing   | Server-only; offers filtered by eligibility + schedule; `incrementOfferUsageCounts` atomic                                                                         |
-| Order status races | `claimOrderStatusTransition` conditional updates + `canTransitionOrderStatus` matrix; loyalty / offer-usage / stock side effects guarded by idempotent order flags |
-| Order idempotency  | Compound unique index `{ customerId, idempotencyKey }` (migrate with `scripts/migrate-order-indexes.mjs`)                                                          |
-| Secrets at rest    | Integration secrets AES-256-GCM encrypted with `SETTINGS_ENCRYPTION_KEY`; plaintext legacy values still read                                                       |
-| Cron / revalidate  | `CRON_SECRET` / `REVALIDATE_SECRET` bearer tokens, constant-time compare                                                                                           |
-| Admin sessions     | JWT includes `passwordChangedAtMs`; invalidated on reset                                                                                                           |
-| Settings writes    | Allowlisted keys per route (e.g. SEO fields scoped)                                                                                                                |
-| Storefront headers | CSP (`'unsafe-inline'` scripts still required), HSTS (prod), `X-Frame-Options: DENY`, `nosniff`                                                                    |
-| Rate limiting      | `@store/shared` `checkRateLimit` — Upstash Redis REST when `UPSTASH_REDIS_REST_URL/TOKEN` set, else per-instance memory. Client IP from `x-vercel-forwarded-for`   |
-| API caching        | `responseHelpers` default to `Cache-Control: no-store`; public catalog JSON opts in to `s-maxage`                                                                  |
-| Error logging      | `onRequestError` in both `instrumentation.ts` → structured pino log with `requestId` (`x-vercel-id`)                                                               |
+| Concern            | Implementation                                                                                                                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout pricing   | Server-only; offers filtered by eligibility + schedule; `incrementOfferUsageCounts` atomic                                                                                                                                                                                       |
+| Order status races | `claimOrderStatusTransition` conditional updates + `canTransitionOrderStatus` matrix; loyalty / offer-usage / stock side effects guarded by idempotent order flags                                                                                                               |
+| Order idempotency  | Compound unique index `{ customerId, idempotencyKey }` (migrate with `scripts/migrate-order-indexes.mjs`)                                                                                                                                                                        |
+| Secrets at rest    | Integration secrets AES-256-GCM encrypted with `SETTINGS_ENCRYPTION_KEY`; plaintext legacy values still read                                                                                                                                                                     |
+| Cron / revalidate  | `CRON_SECRET` / `REVALIDATE_SECRET` bearer tokens, constant-time compare                                                                                                                                                                                                         |
+| Admin sessions     | JWT includes `passwordChangedAtMs`; invalidated on reset                                                                                                                                                                                                                         |
+| Settings writes    | Allowlisted keys per route (e.g. SEO fields scoped)                                                                                                                                                                                                                              |
+| Storefront headers | CSP (`'unsafe-inline'` scripts still required), HSTS (prod), `X-Frame-Options: DENY`, `nosniff`                                                                                                                                                                                  |
+| Rate limiting      | `@store/shared` `checkRateLimit` — Redis REST when `REDIS_REST_URL/TOKEN` (or `UPSTASH_*`) set, else the MongoDB store registered via `setRateLimitStore()` in each `instrumentation.ts`, memory as fail-open fallback. Client IP from `CLIENT_IP_HEADER` (default header chain) |
+| API caching        | `responseHelpers` default to `Cache-Control: no-store`; public catalog JSON opts in to `s-maxage`                                                                                                                                                                                |
+| Error logging      | `onRequestError` in both `instrumentation.ts` → structured pino log with `requestId` (`REQUEST_ID_HEADER`, default `x-request-id` / `x-vercel-id` / `cf-ray` / … → UUID)                                                                                                         |
 
 ---
 
@@ -262,13 +262,13 @@ flowchart LR
 
 ## What is not in this repo
 
-| Item                     | Note                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------ |
-| Seed scripts             | Catalog via Admin                                                                          |
-| Standalone API server    | Next.js route handlers                                                                     |
-| Job queue                | Inline / `after()` side effects; two daily Vercel crons (`seo-reconcile`, `expire-orders`) |
-| Migration framework      | One-off scripts in `scripts/` (e.g. `migrate-order-indexes.mjs`)                           |
-| Low-stock email/WhatsApp | Dashboard + bell only                                                                      |
+| Item                     | Note                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seed scripts             | Catalog via Admin                                                                                                                                                         |
+| Standalone API server    | Next.js route handlers                                                                                                                                                    |
+| Job queue                | Inline / `after()` side effects; two HTTP cron endpoints (`seo-reconcile`, `expire-orders`) called by any scheduler — GitHub Actions, `scripts/run-cron.mjs`, Vercel Cron |
+| Migration framework      | One-off scripts in `scripts/` (e.g. `migrate-order-indexes.mjs`)                                                                                                          |
+| Low-stock email/WhatsApp | Dashboard + bell only                                                                                                                                                     |
 
 ---
 

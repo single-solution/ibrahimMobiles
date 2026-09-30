@@ -7,11 +7,11 @@
  * - Max 5 attempts total per hour per phone.
  * - Max 5 requests per 15 minutes per client IP (shared rate-limit store).
  * - Store-wide hourly delivery cap (see `issueCode`).
- * - Only Pakistani mobile numbers are accepted.
+ * - Only mobile numbers of the store country (`STORE_COUNTRY`, PK by default) are accepted.
  * - Always returns 200 { phoneTail, expiresAt } for valid phones.
  */
 
-import { badRequest, isPakistanMobileNumber, ok, parseBody, phoneFingerprint, serverError, SHORT_BURST_WINDOW_MS, tooManyRequests } from "@store/shared";
+import { badRequest, isStoreMobileNumber, ok, parseBody, phoneFingerprint, serverError, SHORT_BURST_WINDOW_MS, tooManyRequests } from "@store/shared";
 import { enforcePublicRateLimit } from "@/lib/api/publicRateLimit";
 import { issueCode } from "@/lib/otp/service";
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 	}
 	const phone = typeof parsed.phoneNumber === "string" ? parsed.phoneNumber.trim() : "";
 
-	if (!phone || !phoneFingerprint(phone) || !isPakistanMobileNumber(phone)) {
+	if (!phone || !phoneFingerprint(phone) || !isStoreMobileNumber(phone)) {
 		return badRequest(INVALID_PHONE_MESSAGE);
 	}
 

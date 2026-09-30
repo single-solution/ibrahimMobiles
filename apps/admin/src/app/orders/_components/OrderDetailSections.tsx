@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, STORE_TIME_ZONE } from "@store/shared";
+import { formatPrice, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
 import type { AdminOrder, AdminActivityEntry } from "@/types/models";
 import { ActivityDetailGrid } from "@/components/shared/ActivityDetailGrid";
 import { formatActivityAction } from "@/lib/activityLabels";
@@ -54,7 +54,7 @@ export function OrderActivityTimeline({ activity }: { activity: AdminActivityEnt
 					<li key={entry.id} className="rounded-[var(--radius-md)] border border-[var(--color-ink-100)] bg-[var(--color-surface)] px-3 py-2 text-sm">
 						<div className="mb-1 flex items-center justify-between">
 							<span className="font-medium text-[var(--color-ink-900)]">{formatActivityAction(entry.action)}</span>
-							<span className="text-xs text-[var(--color-ink-500)]">{new Date(entry.createdAt).toLocaleString("en-PK", { timeZone: STORE_TIME_ZONE })}</span>
+							<span className="text-xs text-[var(--color-ink-500)]">{new Date(entry.createdAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}</span>
 						</div>
 						{entry.actorName ? (
 							<p className="text-xs text-[var(--color-ink-600)] mb-1">

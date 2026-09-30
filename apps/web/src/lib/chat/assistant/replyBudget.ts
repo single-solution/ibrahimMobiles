@@ -2,8 +2,8 @@
  * Daily LLM budgets for the chat assistant (audit #35). Each assistant reply
  * can cost up to four provider calls, so an open chat endpoint is an easy way
  * to burn the provider bill. Three independent caps, all per UTC-ish rolling
- * window of 24h via the shared rate limiter (Upstash-backed when configured,
- * in-memory per instance otherwise):
+ * window of 24h via the shared rate limiter (Redis REST or MongoDB-backed,
+ * in-memory per instance only as a fail-open fallback):
  *
  *   - per client IP          — `ASSISTANT_DAILY_PER_IP`       (default 60)
  *   - per customer / thread  — `ASSISTANT_DAILY_PER_CUSTOMER` (default 40)

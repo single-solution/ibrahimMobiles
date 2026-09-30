@@ -3,6 +3,7 @@ import { badRequest, conflict, created, isValidId, notFound, parseBody } from "@
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 import { recordActivity } from "@/lib/services/activityLog";
 import { findDuplicateVariantError, validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
@@ -65,6 +66,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			detail: "Variant added",
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (updated) scheduleIndexNow(productIndexNowPaths({ slug: updated.slug, categorySlug: updated.categorySlug }));
 		return created(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);

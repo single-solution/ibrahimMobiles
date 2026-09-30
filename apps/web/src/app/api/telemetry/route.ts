@@ -122,6 +122,8 @@ export async function POST(request: Request) {
 	}
 
 	const ua = request.headers.get("user-agent") ?? "";
+	// Optional edge geo headers (Vercel, Cloudflare). Hosts without them just
+	// record no location — analytics shows "Unknown".
 	const rawCity = request.headers.get("x-vercel-ip-city") ?? request.headers.get("cf-ipcity");
 	const rawRegion = request.headers.get("x-vercel-ip-country-region");
 	const country = request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry") ?? undefined;

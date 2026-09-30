@@ -1,6 +1,7 @@
 import { configureDevDnsResolvers } from "@store/shared/devDns";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import type { NextConfig } from "next";
+import { storageMediaCspHosts, storageRemoteHostnames } from "@store/shared/storageCspHosts";
 
 // Image optimizer workers inherit this process DNS list — must run before Next boots.
 configureDevDnsResolvers();
@@ -13,6 +14,10 @@ configureDevDnsResolvers();
  * upload-only) and lives in apps/admin/next.config.ts.
  */
 const isProduction = process.env.NODE_ENV === "production";
+
+function nextOutputMode(): NextConfig["output"] {
+	return process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined;
+}
 
 /** Hosts `MarketingPixels` loads scripts from (inline loaders + `<Script src>`). */
 const MARKETING_SCRIPT_HOSTS = ["https://www.googletagmanager.com", "https://connect.facebook.net", "https://analytics.tiktok.com"] as const;
@@ -28,34 +33,12 @@ const MARKETING_CONNECT_HOSTS = [
 	"https://analytics-ipv6.tiktok.com",
 ] as const;
 
-function buildS3ImageHosts(): string[] {
-	// R2 public buckets use `*.r2.dev`; custom CDN domains come from AWS_S3_PUBLIC_URL_BASE.
-	const hosts = ["https://*.amazonaws.com", "https://*.s3.amazonaws.com", "https://*.r2.dev", "https://*.r2.cloudflarestorage.com", "https://*.cloudflarestorage.com"];
-	const hostname = publicAssetHostname();
-	if (hostname) {
-		hosts.push(`https://${hostname}`);
-	}
-	return hosts;
-}
-
-const S3_IMAGE_HOSTS = buildS3ImageHosts();
+/** Media storage origins from env (`AWS_S3_*`, `CSP_EXTRA_MEDIA_HOSTS`) — see `storage/cspHosts.ts`. */
+const STORAGE_MEDIA_HOSTS = storageMediaCspHosts();
 
 /** Space-joined CSP source list without duplicates (order preserved). */
 function uniqueSources(sources: readonly string[]): string {
 	return Array.from(new Set(sources)).join(" ");
-}
-
-/** Hostname of `AWS_S3_PUBLIC_URL_BASE` (R2 custom domain / CDN), if set and valid. */
-function publicAssetHostname(): string | null {
-	const publicBase = process.env.AWS_S3_PUBLIC_URL_BASE?.trim();
-	if (!publicBase) {
-		return null;
-	}
-	try {
-		return new URL(publicBase).hostname || null;
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -84,11 +67,11 @@ function buildContentSecurityPolicy(): string {
 		"object-src 'none'",
 		`script-src ${scriptSrc.join(" ")}`,
 		"style-src 'self' 'unsafe-inline'",
-		`img-src ${uniqueSources(["'self'", "blob:", "data:", "https:", "https://images.unsplash.com", "https://images.pexels.com", "https://cdn.simpleicons.org", "https://*.public.blob.vercel-storage.com", "https://www.facebook.com", ...S3_IMAGE_HOSTS])}`,
+		`img-src ${uniqueSources(["'self'", "blob:", "data:", "https:", "https://images.unsplash.com", "https://images.pexels.com", "https://cdn.simpleicons.org", "https://www.facebook.com", ...STORAGE_MEDIA_HOSTS])}`,
 		"font-src 'self' data:",
 		`connect-src 'self' ${MARKETING_CONNECT_HOSTS.join(" ")}`,
 		// Grade inspection `<video>` may be hosted on the same R2/CDN hosts as images.
-		`media-src ${uniqueSources(["'self'", "blob:", ...S3_IMAGE_HOSTS])}`,
+		`media-src ${uniqueSources(["'self'", "blob:", ...STORAGE_MEDIA_HOSTS])}`,
 		"manifest-src 'self'",
 		// Iframe sources:
 		//   - Google Maps embed lives on www.google.com / maps.google.com via the
@@ -123,6 +106,10 @@ const baseSecurityHeaders = [
 const securityHeaders = isProduction ? [...baseSecurityHeaders, { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : baseSecurityHeaders;
 
 const nextConfig: NextConfig = {
+	// `NEXT_OUTPUT=standalone` (set by the Dockerfiles) emits a minimal
+	// `server.js` bundle for Docker / VPS / any Node host. Unset = default
+	// output, which Vercel and `next start` use.
+	output: nextOutputMode(),
 	poweredByHeader: false,
 	reactStrictMode: true,
 	// Don't let `next dev` write AGENTS.md / CLAUDE.md into the app root.
@@ -147,9 +134,9 @@ const nextConfig: NextConfig = {
 	// worker.js'` followed by "the worker thread exited" in dev).
 	serverExternalPackages: ["pino", "pino-pretty", "thread-stream", "pino-abstract-transport", "sonic-boom", "mongoose"],
 	images: {
-		// Variants are pre-sized WebP served straight from R2, so the runtime
-		// optimizer is unnecessary — disabling it avoids Vercel image-optimization
-		// usage and keeps CDN cache-hit ratio near 100%. (Optimizer-only keys —
+		// Variants are pre-sized WebP served straight from object storage, so the
+		// runtime optimizer is unnecessary — disabling it avoids host image-
+		// optimization usage/CPU and keeps CDN cache-hit ratio near 100%. (Optimizer-only keys —
 		// `formats`, `minimumCacheTTL` — were dead config and are gone.)
 		// `qualities` stays: next/image still validates `quality` props against
 		// it in dev (must list every quality `ProductImage` passes).
@@ -159,18 +146,50 @@ const nextConfig: NextConfig = {
 		remotePatterns: [
 			{ protocol: "https", hostname: "images.unsplash.com" },
 			{ protocol: "https", hostname: "cdn.simpleicons.org" },
-			{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
-			{ protocol: "https", hostname: "*.r2.dev" },
-			{ protocol: "https", hostname: "*.cloudflarestorage.com" },
-			{ protocol: "https", hostname: "*.amazonaws.com" },
-			...(publicAssetHostname() ? [{ protocol: "https" as const, hostname: publicAssetHostname() as string }] : []),
+			...storageRemoteHostnames().map((hostname) => ({ protocol: "https" as const, hostname })),
 		],
 	},
 	async headers() {
 		return [{ source: "/:path*", headers: securityHeaders }];
 	},
 	async redirects() {
-		return [{ source: "/wishlist", destination: "/", permanent: true }];
+		// SEO URL hygiene (owned by the SEO workstream — keep self-contained).
+		// Redirects run before rewrites and are never re-evaluated on a
+		// rewritten path, so the internal-route rules below only ever match
+		// *direct* hits on `/_listing/…` / `/_search`, not the rewrites.
+		type RedirectRule = { source: string; destination: string; permanent: boolean; has?: Array<{ type: "host"; value: string } | { type: "header"; key: string; value: string }> };
+		const rules: RedirectRule[] = [
+			{ source: "/wishlist", destination: "/", permanent: true },
+			// Internal rewrite targets must never be indexed or canonical — send
+			// direct hits to the public URL (query string is carried over).
+			{ source: "/_listing/:category", destination: "/:category", permanent: true },
+			{ source: "/_search", destination: "/", permanent: true },
+		];
+
+		// Canonical origin (scheme + www/apex) from the configured public URL —
+		// host-agnostic: whichever of `www.` / apex the env names wins, the
+		// other 308s to it. Skipped for localhost / http origins (dev) and when
+		// `CANONICAL_HOST_REDIRECT=off` (e.g. multi-domain setups). Trailing
+		// slashes are already 308'd by Next (`trailingSlash: false`); uppercase
+		// catalog URLs are folded in the category / PDP routes.
+		const configuredOrigin = process.env.STOREFRONT_BASE_URL?.trim() || process.env.NEXT_PUBLIC_STOREFRONT_URL?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim() || "";
+		let canonical: URL | null = null;
+		try {
+			canonical = configuredOrigin ? new URL(configuredOrigin) : null;
+		} catch {
+			canonical = null;
+		}
+		const isLocalHost = (host: string) => host === "localhost" || host.endsWith(".localhost") || host.startsWith("127.") || host === "[::1]";
+		if (canonical && canonical.protocol === "https:" && !isLocalHost(canonical.hostname) && process.env.CANONICAL_HOST_REDIRECT !== "off") {
+			const host = canonical.hostname;
+			const alternateHost = host.startsWith("www.") ? host.slice(4) : `www.${host}`;
+			rules.unshift(
+				{ source: "/:path*", has: [{ type: "host", value: alternateHost }], destination: `${canonical.origin}/:path*`, permanent: true },
+				// Plain-HTTP requests behind a TLS-terminating proxy (Vercel already upgrades; this covers self-hosting).
+				{ source: "/:path*", has: [{ type: "header", key: "x-forwarded-proto", value: "http" }], destination: `${canonical.origin}/:path*`, permanent: true },
+			);
+		}
+		return rules;
 	},
 	async rewrites() {
 		return {

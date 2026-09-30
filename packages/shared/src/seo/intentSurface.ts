@@ -3,6 +3,7 @@
  */
 
 import { truncateSerpDescription, truncateSerpTitle } from "./productSeoFacts";
+import { formatCurrencyAmount } from "../storeLocale";
 
 export interface IntentSurfaceKey {
 	categorySlug: string;
@@ -196,10 +197,10 @@ export function buildIntentSurfaceFormulaDescription(input: {
 	const priceLead =
 		typeof minPriceRupees === "number" && typeof maxPriceRupees === "number"
 			? minPriceRupees === maxPriceRupees
-				? `from Rs. ${minPriceRupees.toLocaleString("en-PK")}`
-				: `from Rs. ${minPriceRupees.toLocaleString("en-PK")} to Rs. ${maxPriceRupees.toLocaleString("en-PK")}`
+				? `from ${formatCurrencyAmount(minPriceRupees)}`
+				: `from ${formatCurrencyAmount(minPriceRupees)} to ${formatCurrencyAmount(maxPriceRupees)}`
 			: typeof minPriceRupees === "number"
-				? `from Rs. ${minPriceRupees.toLocaleString("en-PK")}`
+				? `from ${formatCurrencyAmount(minPriceRupees)}`
 				: "";
 	const countLead = `${productCount} ${productCount === 1 ? "model" : "models"}, ${inStockVariantCount} in-stock configurations`;
 	const priceSegment = priceLead ? `${priceLead}. ` : "";

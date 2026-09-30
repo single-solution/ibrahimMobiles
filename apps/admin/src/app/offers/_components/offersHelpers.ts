@@ -1,5 +1,6 @@
 import {
 	extractOfferScenarios,
+	formatPrice,
 	formatRelativeDate,
 	getPaymentMethodLabel,
 	isCheckoutOnlyOffer,
@@ -81,7 +82,7 @@ export function summarizeAction(action: OfferAction): string {
 		return `${action.value}% off ${target}`;
 	}
 	if (action?.type === "fixed_amount_discount") {
-		return `Rs ${action.value} off ${target}`;
+		return `${formatPrice(action.value)} off ${target}`;
 	}
 	return "Discount";
 }
@@ -104,7 +105,7 @@ export function summarizeOfferScope(conditions: OfferCondition[]): string {
 			return `Checkout · ${getPaymentMethodLabel(paymentMethod.value)}`;
 		}
 		if (cartTotal && typeof cartTotal.value === "number") {
-			return `Checkout · Rs ${cartTotal.value}+`;
+			return `Checkout · ${formatPrice(cartTotal.value)}+`;
 		}
 		return "Checkout";
 	}

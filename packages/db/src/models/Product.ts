@@ -78,6 +78,12 @@ export interface ProductAttributes {
 	 * product + brand + category + Settings.
 	 */
 	seo?: SeoMeta;
+	/**
+	 * Slugs this product was published under before a rename. The storefront
+	 * PDP 308-redirects `/<category>/<oldSlug>` to the current URL so links
+	 * and rankings survive slug edits. Maintained by the admin update route.
+	 */
+	previousSlugs?: string[];
 }
 
 const variantSchema = new Schema<VariantAttributes>(
@@ -165,9 +171,16 @@ const productSchema = new Schema<ProductAttributes>(
 			default: undefined,
 		},
 		seo: { type: seoSchema, default: () => ({}) },
+		previousSlugs: {
+			type: [{ type: String, lowercase: true, trim: true, maxlength: PRODUCT_SLUG_MAX_LENGTH }],
+			default: undefined,
+		},
 	},
 	{ timestamps: true },
 );
+
+// Old-slug lookup for PDP redirects (multikey; sparse keeps untouched products out).
+productSchema.index({ previousSlugs: 1 }, { sparse: true });
 
 productSchema.pre<HydratedDocument<ProductAttributes>>("validate", async function productSlugAutogen() {
 	if (this?.slug && this.slug.length > 0) {

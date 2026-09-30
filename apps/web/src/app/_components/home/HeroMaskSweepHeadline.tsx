@@ -25,6 +25,12 @@ type HeroHeadlineDensity = "default" | "compact";
 
 interface HeroMaskSweepHeadlineProps {
 	/**
+	 * Heading element. `h1` on the About hero; `p` where the hero is only a
+	 * banner above a page that owns its own `<h1>` (category listings) — one
+	 * `<h1>` per page.
+	 */
+	as?: "h1" | "p";
+	/**
 	 * `responsive` renders ONE tree (one `<h1>`) whose size/tracking/stroke
 	 * switch at the `md` breakpoint via CSS variables — mobile specs below,
 	 * desktop specs above. Replaces rendering a mobile + a desktop copy.
@@ -188,9 +194,10 @@ export function HeroMaskSweepHeadline({
 	line1Hidden = false,
 	line2 = "Trusted",
 	line2Hidden = false,
+	as: Heading = "h1",
 }: HeroMaskSweepHeadlineProps) {
 	if (variant === "responsive") {
-		return <ResponsiveHeroMaskSweepHeadline align={align} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />;
+		return <ResponsiveHeroMaskSweepHeadline as={Heading} align={align} density={density} line1={line1} line1Hidden={line1Hidden} line2={line2} line2Hidden={line2Hidden} />;
 	}
 	const isCompact = density === "compact";
 	const inspectedSpec = isCompact ? INSPECTED_SPEC_COMPACT[variant] : INSPECTED_SPEC[variant];
@@ -216,7 +223,7 @@ export function HeroMaskSweepHeadline({
 	const srText = [showLine1 ? text1 : "", showLine2 ? text2 : ""].filter(Boolean).join(" ");
 
 	return (
-		<h1 className={`flex flex-col ${alignClass}`}>
+		<Heading className={`flex flex-col ${alignClass}`}>
 			<span className="sr-only">{srText}</span>
 			{showLine1 ? (
 				<span
@@ -254,7 +261,7 @@ export function HeroMaskSweepHeadline({
 					</MaskSweepLine>
 				</span>
 			) : null}
-		</h1>
+		</Heading>
 	);
 }
 
@@ -266,6 +273,7 @@ function ResponsiveHeroMaskSweepHeadline({
 	line1Hidden = false,
 	line2 = "Trusted",
 	line2Hidden = false,
+	as: Heading = "h1",
 }: Omit<HeroMaskSweepHeadlineProps, "variant">) {
 	const isCompact = density === "compact";
 	const inspected = isCompact ? INSPECTED_SPEC_COMPACT : INSPECTED_SPEC;
@@ -311,7 +319,7 @@ function ResponsiveHeroMaskSweepHeadline({
 	} as CSSProperties;
 
 	return (
-		<h1 className={`flex flex-col ${alignClass}`}>
+		<Heading className={`flex flex-col ${alignClass}`}>
 			<span className="sr-only">{srText}</span>
 			{showLine1 ? (
 				<span
@@ -353,6 +361,6 @@ function ResponsiveHeroMaskSweepHeadline({
 					</MaskSweepLine>
 				</span>
 			) : null}
-		</h1>
+		</Heading>
 	);
 }

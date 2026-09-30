@@ -39,6 +39,8 @@ export interface CategoryMeta {
 	sortOrder: number;
 	/** Optional structured copy (summary + icon-tagged bullets). */
 	content?: StructuredContent;
+	/** Admin SEO overrides (title / description / canonical / FAQs / noindex). */
+	seo?: SeoMeta;
 }
 
 function resolveCategorySlug(category: { slug?: string; label?: string }): string | null {
@@ -73,6 +75,7 @@ export async function getCategories(): Promise<CategoryMeta[]> {
 				isActive: category?.isActive ?? false,
 				sortOrder: category?.sortOrder ?? 0,
 				content: attachBulletIconNodes(content),
+				seo: (category as { seo?: SeoMeta }).seo ?? undefined,
 			};
 		});
 	} catch (error) {
@@ -124,6 +127,7 @@ export async function getCategoryMetaBySlug(slug: string): Promise<CategoryMeta 
 		isActive: category?.isActive ?? false,
 		sortOrder: category?.sortOrder ?? 0,
 		content: attachBulletIconNodes(content),
+		seo: (category as { seo?: SeoMeta }).seo ?? undefined,
 	};
 }
 

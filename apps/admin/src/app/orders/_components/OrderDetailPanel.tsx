@@ -9,7 +9,7 @@ import { VideoUpload } from "@/components/shared/uploads/VideoUpload";
 import { useToast } from "@/components/ui/Toast";
 import { WorkspaceDetailHeader } from "@/components/shared/workspaceUi";
 import { apiFetch } from "@/lib/api";
-import { getPaymentMethodLabel, isLoyaltyEarnCredited, STORE_TIME_ZONE } from "@store/shared";
+import { getPaymentMethodLabel, isLoyaltyEarnCredited, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
 import { Button, ButtonLink } from "@store/ui";
 import type { AdminOrder, AdminOrderEditPayload, AdminActivityEntry } from "@/types/models";
 import { OrderEditModal } from "./OrderEditModal";
@@ -157,7 +157,7 @@ export function OrderDetailPanel({ orderId, onBack, canUpdate }: { orderId: stri
 				onBack={onBack}
 				backLabel="Back to orders"
 				title={order.orderNumber}
-				subtitle={`${new Date(order.placedAt).toLocaleString("en-PK", { timeZone: STORE_TIME_ZONE })} · ${getPaymentMethodLabel(order.payment)} · ${order.delivery}`}
+				subtitle={`${new Date(order.placedAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })} · ${getPaymentMethodLabel(order.payment)} · ${order.delivery}`}
 				badge={<StatusPill tone={STATUS_TONE[order.status] ?? "neutral"}>{STATUS_LABELS[order.status] ?? order.status}</StatusPill>}
 			/>
 

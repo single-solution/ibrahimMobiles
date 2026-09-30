@@ -20,6 +20,7 @@ export function CatalogSearchResults({ query, requestedPage }: { query: string; 
 		<>
 			<ShopIntroHero />
 			<div className="mx-auto w-full max-w-[1440px] px-4 pb-24 pt-2 md:px-6 md:pb-16 md:pt-4 lg:px-8">
+				<h1 className="sr-only">{query ? `Search results for “${query}”` : "Shop all products"}</h1>
 				<Suspense fallback={<ShopProductsAreaFallback />}>
 					<SearchResultsList query={query} requestedPage={requestedPage} />
 				</Suspense>

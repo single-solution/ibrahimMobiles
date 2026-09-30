@@ -301,7 +301,8 @@ function evaluateIntegrations(settings: StoreSettings, integration: Awaited<Retu
 		checks.push({
 			id: "notify-smtp-missing",
 			title: "Staff email alerts are not configured",
-			description: "Set SMTP_HOST, SMTP_USER, SMTP_PASS, and SMTP_FROM on the admin and web Vercel projects so password resets and staff alerts send.",
+			description:
+				"Set SMTP_HOST, SMTP_USER, SMTP_PASS, and SMTP_FROM on both the admin and web deployments (or save them in Integrations) so password resets and staff alerts send.",
 			severity: "warn",
 			href: "/settings?tab=integrations",
 		});

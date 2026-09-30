@@ -22,6 +22,11 @@ export async function register(): Promise<void> {
 	configureDevDnsResolvers();
 	server.assertServerEnv({ appName: "admin" });
 
+	// Share rate-limit counters across instances through MongoDB when no Redis
+	// REST store is configured (see `@store/shared` rateLimit.ts).
+	const { setRateLimitStore } = await import("@store/shared");
+	setRateLimitStore(db.createMongoRateLimitStore());
+
 	void db.connectDB().catch(() => {
 		// Logged inside connectDB itself; swallow here so a transient boot blip
 		// doesn't unhandled-reject the worker.

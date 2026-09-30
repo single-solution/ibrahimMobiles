@@ -8,7 +8,7 @@
  * - `kind=video`: stores a small (≤ 4 MB) original video directly. Larger
  *   videos must use `kind=presigned`. Returns `{ url, contentType, sizeBytes }`.
  * - `kind=presigned`: signs direct browser → R2 PUTs so large bodies never
- *   pass through the function (Vercel's 4.5 MB request limit).
+ *   pass through the app (serverless hosts cap bodies, e.g. 4.5 MB on Vercel).
  *   `mediaKind=video` (default) takes `contentType` (mp4/webm) + `sizeBytes`;
  *   `mediaKind=image` takes `size_<variant>`, `blurDataURL`, `width`,
  *   `height` and returns one PUT ticket per variant plus the `StoredImage`.

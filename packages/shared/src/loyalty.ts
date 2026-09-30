@@ -3,6 +3,8 @@
  * Earn rate comes from live `StoreSettings` at call sites.
  */
 
+import { STORE_LOCALE } from "./storeLocale";
+
 export const LOYALTY_PROGRAM_NAME = "Loyalty Points";
 
 const POINT_LABEL_SINGULAR = "point";
@@ -51,7 +53,7 @@ export function maxRedeemable(subtotalRupees: number, balance: number): number {
 /** Format with thousand separators + label, e.g. 1,234 points. */
 export function formatPoints(value: number): string {
 	const absolute = Math.abs(value);
-	const formatted = absolute.toLocaleString("en-PK");
+	const formatted = absolute.toLocaleString(STORE_LOCALE);
 	const label = absolute === 1 ? POINT_LABEL_SINGULAR : POINT_LABEL_PLURAL;
 	return `${value < 0 ? "−" : ""}${formatted} ${label}`;
 }

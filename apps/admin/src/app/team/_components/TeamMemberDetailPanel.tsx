@@ -14,7 +14,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { getInitials } from "@/lib/initials";
 import { formatActivityAction } from "@/lib/activityLabels";
 import { ROLE_DESCRIPTIONS, ROLE_LABEL, ROLE_OPTIONS, ROLE_TAGLINE, ROLE_TONE, rolePermissionCount } from "@/lib/roleCatalog";
-import { FIELD_LIMITS, classNames, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
+import { FIELD_LIMITS, classNames, formatTimeAgo, scheduleStateUpdate, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AdminActivityEntry, AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 
@@ -386,7 +386,7 @@ export function TeamMemberDetailPanel({
 									onChange={(event) => setPhoneNumber(event.target.value)}
 									disabled={!canUpdate}
 									maxLength={FIELD_LIMITS.phoneNumber}
-									placeholder="+92 320 4862403"
+									placeholder={STORE_PHONE_EXAMPLE}
 									autoComplete="tel"
 									inputMode="tel"
 									hint="Optional — only visible to other admins."

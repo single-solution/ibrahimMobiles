@@ -49,7 +49,7 @@ async function postUpload(form: FormData): Promise<unknown> {
 }
 
 /** Mirrors `MAX_SERVER_UPLOAD_BYTES` — the multipart fallback only runs
- *  below Vercel's 4.5 MB function body limit. */
+ *  below the smallest common serverless body limit (4.5 MB on Vercel). */
 const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const IMAGE_VARIANT_NAMES = ["thumb", "card", "detail", "full"] as const;

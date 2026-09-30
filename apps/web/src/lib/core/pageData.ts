@@ -53,8 +53,8 @@ export interface HomePageCategory {
  * instant the hero products land, independent of every other homepage
  * section.
  *
- * Build-time resilience: if Mongo is unreachable (e.g. during a Vercel
- * build with a misconfigured Atlas allowlist), we return empty arrays
+ * Build-time resilience: if Mongo is unreachable (e.g. during a CI /
+ * container build with a misconfigured Atlas allowlist), we return empty arrays
  * so the page still prerenders. ISR (`revalidate: 30`) means the first
  * request after deploy will retry the read and populate the cache, so
  * the degradation lasts at most one render cycle.

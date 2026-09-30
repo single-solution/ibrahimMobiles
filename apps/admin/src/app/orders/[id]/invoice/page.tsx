@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { Order, connectDB } from "@store/db";
-import { formatPrice, isValidId, STORE_TIME_ZONE } from "@store/shared";
+import { Order, connectDB, getStoreSettings } from "@store/db";
+import { formatPrice, isLocalPublicSiteUrlFallback, isValidId, resolvePublicSiteUrl, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
 import { requirePagePermission } from "@/lib/server/requirePageSession";
 import type { OrderLean } from "@/lib/serializers/order";
 import { AutoPrint } from "./_components/AutoPrint";
@@ -16,7 +16,7 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 	}
 
 	await connectDB();
-	const order = await Order.findById(params.id).lean<OrderLean>();
+	const [order, store] = await Promise.all([Order.findById(params.id).lean<OrderLean>(), getStoreSettings()]);
 
 	if (!order) {
 		return notFound();
@@ -24,6 +24,10 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 
 	const paymentLabel = order.payment === "cod" ? "Cash on Delivery" : order.payment;
 	const deliveryLabel = order.delivery === "pickup" ? "Store Pickup" : "Courier";
+	const storeName = store.siteName.trim();
+	const siteUrl = resolvePublicSiteUrl(store.publicSiteUrl);
+	const siteHost = isLocalPublicSiteUrlFallback(siteUrl) ? "" : siteUrl.replace(/^https?:\/\//, "");
+	const storeContact = store.supportPhone.trim() || store.supportEmail.trim();
 
 	return (
 		<div className="mx-auto max-w-3xl bg-white p-8 text-black print:p-0">
@@ -33,9 +37,10 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 					<p className="mt-1 text-sm text-print-500">Order #{order.orderNumber}</p>
 				</div>
 				<div className="text-right">
-					<p className="text-xl font-bold">Ibrahim Mobiles</p>
-					<p className="text-sm text-print-500">Professional Sales & Service</p>
-					<p className="text-sm text-print-500">www.ibrahimmobiles.com</p>
+					<p className="text-xl font-bold">{storeName}</p>
+					{store.siteTagline.trim() ? <p className="text-sm text-print-500">{store.siteTagline.trim()}</p> : null}
+					{siteHost ? <p className="text-sm text-print-500">{siteHost}</p> : null}
+					{storeContact ? <p className="text-sm text-print-500">{storeContact}</p> : null}
 				</div>
 			</div>
 
@@ -49,7 +54,7 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 				<div className="text-right">
 					<h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-print-500">Order Details</h2>
 					<p className="text-sm text-print-700">
-						<span className="font-medium">Date:</span> {new Date(order.createdAt).toLocaleDateString("en-PK", { timeZone: STORE_TIME_ZONE })}
+						<span className="font-medium">Date:</span> {new Date(order.createdAt).toLocaleDateString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}
 					</p>
 					<p className="text-sm text-print-700">
 						<span className="font-medium">Payment:</span> {paymentLabel}
@@ -121,7 +126,7 @@ export default async function InvoicePage(props: { params: Promise<{ id: string 
 			</div>
 
 			<div className="mt-16 border-t border-print-200 pt-8 text-center text-xs text-print-500 print:mt-32">
-				<p>Thank you for shopping with Ibrahim Mobiles!</p>
+				<p>Thank you for shopping with {storeName}!</p>
 				<p className="mt-1">For support or warranty claims, please contact us with this invoice.</p>
 			</div>
 

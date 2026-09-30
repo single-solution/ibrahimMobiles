@@ -21,7 +21,7 @@ export function SessionJourneyModal({
 						<div className="grid grid-cols-2 gap-2">
 							<div>
 								<span className="text-[10px] text-[var(--color-ink-400)] uppercase font-semibold">Location</span>
-								<p className="font-bold text-[var(--color-ink-900)] mt-0.5">{selectedSession.city || "Karachi"}, Pakistan</p>
+								<p className="font-bold text-[var(--color-ink-900)] mt-0.5">{[selectedSession.city || "Unknown", selectedSession.country].filter(Boolean).join(", ")}</p>
 							</div>
 							<div>
 								<span className="text-[10px] text-[var(--color-ink-400)] uppercase font-semibold">Device & Browser</span>

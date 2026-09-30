@@ -5,12 +5,11 @@ import { Footer } from "@/components/layout/Footer";
 import { AppShell } from "@/components/layout/AppShell";
 import { MarketingPixels, MarketingPixelsNoScript } from "@/app/_components/marketing/MarketingPixels";
 import { StorefrontTelemetry } from "@/components/telemetry/StorefrontTelemetry";
-import { SiteJsonLd } from "@/app/_components/seo/SiteJsonLd";
 import { getStorefrontBaseUrl } from "@/lib/core/baseUrl";
 import { getAttributesCached, getCategoriesCached, getGradesCached, getIntegrationSettingsCached, getStoreSettingsCached } from "@/lib/core/cached";
 import { getChatSettings } from "@/lib/chat/chatSettings";
 import { ChatSettingsProvider } from "@/lib/chat/chatSettingsContext";
-import { toClientChatSettings } from "@store/shared";
+import { applyTitleTemplate, openGraphLocale, seoLanguageTag, toClientChatSettings } from "@store/shared";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
 import { firstCategoryHref } from "@/lib/catalog/productPaths";
 import { getAllEngineVerifications } from "@/lib/seo/googleVerification";
@@ -59,6 +58,13 @@ export async function generateMetadata(): Promise<Metadata> {
 		getStorefrontBaseUrl(),
 	]);
 	const defaultOg = seoSettings.defaultOgImageUrl || undefined;
+	const storeName = seoSettings.seoStoreName.trim() || siteName;
+	const defaultTitle = siteTagline.trim() ? `${storeName} — ${siteTagline.trim()}` : storeName;
+	const defaultDescription = seoSettings.defaultDescription.trim() || siteTagline;
+	// Admin title template (`{title} | {storeName}`) drives every simple page
+	// title. Pages whose composed SEO title already carries the store name
+	// pass `title: { absolute }` so the brand is never appended twice.
+	const titleTemplate = applyTitleTemplate(seoSettings.titleTemplate || "{title} | {storeName}", { title: "%s", storeName });
 
 	/* Build the favicon descriptor list dynamically so the browser
      gets the admin-uploaded mark when present. When neither variant is
@@ -90,27 +96,27 @@ export async function generateMetadata(): Promise<Metadata> {
 	return {
 		metadataBase: new URL(storefrontBaseUrl),
 		title: {
-			default: `${siteName} — ${siteTagline}`,
-			template: `%s · ${siteName}`,
+			default: defaultTitle,
+			template: titleTemplate.includes("%s") ? titleTemplate : `%s | ${storeName}`,
 		},
-		description: siteTagline,
-		applicationName: siteName,
+		description: defaultDescription,
+		applicationName: storeName,
 		// No root `alternates.canonical`: it is inherited by every route that
 		// doesn't set its own, which pointed about/cart/account at `/`.
 		// Indexable pages set their own canonical.
 		openGraph: {
 			type: "website",
-			siteName: siteName,
-			title: `${siteName} — ${siteTagline}`,
-			description: siteTagline,
+			siteName: storeName,
+			title: defaultTitle,
+			description: defaultDescription,
 			url: storefrontBaseUrl,
-			locale: "en_PK",
+			locale: openGraphLocale(),
 			images: defaultOg ? [defaultOg] : undefined,
 		},
 		twitter: {
-			card: "summary_large_image",
-			title: `${siteName} — ${siteTagline}`,
-			description: siteTagline,
+			card: defaultOg ? "summary_large_image" : "summary",
+			title: defaultTitle,
+			description: defaultDescription,
 			images: defaultOg ? [defaultOg] : undefined,
 		},
 		robots: {
@@ -185,7 +191,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
 	const imageOrigin = resolveImageOrigin(integration.awsS3PublicUrlBase);
 	return (
 		<html
-			lang="en"
+			lang={seoLanguageTag()}
 			className={`${bricolageGrotesque.variable} ${oswald.variable}`}
 			// Tells Next.js the smooth scroll on <html> is intentional and that
 			// it should *disable* it temporarily during route transitions
@@ -222,7 +228,6 @@ export default async function RootLayout({ children }: RootLayoutProps) {
 				<Suspense fallback={null}>
 					<StorefrontTelemetry />
 				</Suspense>
-				<SiteJsonLd />
 				<MarketingPixelsNoScript googleTagManagerId={settings.googleTagManagerId} />
 				<StoreSettingsProvider value={storefrontSettings}>
 					<ChatSettingsProvider value={toClientChatSettings(chatSettings)}>

@@ -17,12 +17,8 @@ interface ShopCategoryRailProps {
  * categories to many without pushing the product grid far down the page.
  */
 export function ShopCategoryRail({ activeSlug, categories }: ShopCategoryRailProps) {
-	const activeCategory = categories.find((category) => category.slug === activeSlug);
-
 	return (
 		<div className="min-w-0 flex-1">
-			{activeCategory ? <h1 className="sr-only">{activeCategory.label}</h1> : null}
-
 			<nav aria-label="Shop categories" className="flex min-w-0 flex-1 flex-wrap justify-start gap-2 md:gap-2.5">
 				{categories.map((category) => (
 					<CategoryRailPill key={category.slug} category={category} isActive={category.slug === activeSlug} />

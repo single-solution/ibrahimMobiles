@@ -1,0 +1,81 @@
+name: Scheduled jobs
+
+# Host-agnostic scheduler for the storefront's cron endpoints — works for any
+# deployment (Docker/VPS, Render, Railway, Fly, Netlify, Vercel) because it
+# only makes an authenticated HTTPS call. On Vercel you can use
+# apps/web/vercel.json crons instead (or both — the jobs are idempotent).
+#
+# Configure (Settings → Secrets and variables → Actions):
+#   Variable  STOREFRONT_URL   public storefront origin, e.g. https://shop.example.com
+#   Secret    CRON_SECRET      same value as the storefront's CRON_SECRET env
+# Each run skips cleanly until both are set.
+#
+# GitHub may delay scheduled runs by several minutes under load and disables
+# schedules on repos with no activity for 60 days; use system cron with
+# scripts/run-cron.mjs if you need tighter guarantees.
+
+on:
+  schedule:
+    - cron: "5 * * * *" # expire-orders — hourly
+    - cron: "0 21 * * *" # seo-reconcile — daily 21:00 UTC
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Job to run
+        required: true
+        default: expire-orders
+        type: choice
+        options:
+          - expire-orders
+          - seo-reconcile
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-jobs-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STOREFRONT_URL: ${{ vars.STOREFRONT_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Resolve job
+        id: job
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ inputs.job }}
+        run: |
+          if [ -z "$STOREFRONT_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "STOREFRONT_URL variable or CRON_SECRET secret not set — skipping."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$SCHEDULE" in
+            "0 21 * * *") JOB=seo-reconcile ;;
+            "5 * * * *") JOB=expire-orders ;;
+            *) JOB="$INPUT_JOB" ;;
+          esac
+          echo "name=$JOB" >> "$GITHUB_OUTPUT"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.job.outputs.enabled == 'true'
+        with:
+          sparse-checkout: scripts/run-cron.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        if: steps.job.outputs.enabled == 'true'
+        with:
+          node-version: 22
+
+      - name: Run ${{ steps.job.outputs.name }}
+        if: steps.job.outputs.enabled == 'true'
+        env:
+          JOB: ${{ steps.job.outputs.name }}
+        run: node scripts/run-cron.mjs "$JOB"

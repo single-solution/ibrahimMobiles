@@ -6,7 +6,7 @@ import { ArrowRight, KeyRound, MessageCircle, Phone as PhoneIcon } from "lucide-
 import { Button, useStoreSettings } from "@store/ui";
 import { Input } from "@/components/ui/Input";
 import { OtpInput } from "@/components/ui/OtpInput";
-import { buildWhatsAppLink, classNames, OTP_CODE_LENGTH } from "@store/shared";
+import { buildWhatsAppLink, classNames, OTP_CODE_LENGTH, STORE_PHONE_EXAMPLE } from "@store/shared";
 
 import { setSignedIn } from "@/lib/auth/useIsSignedIn";
 import { resolvePublicErrorMessage } from "@/lib/errors/publicErrorMessage";
@@ -29,7 +29,7 @@ export interface PhoneOtpProps {
 	autoFocusPhone?: boolean;
 }
 
-export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phonePlaceholder = "+92 300 1234567", autoFocusPhone = false }: PhoneOtpProps) {
+export function PhoneOtp({ phoneSubmitLabel, codeSubmitLabel, onVerified, phonePlaceholder = STORE_PHONE_EXAMPLE, autoFocusPhone = false }: PhoneOtpProps) {
 	const { whatsappNumber, supportPhone } = useStoreSettings();
 	const [step, setStep] = useState<"phone" | "code">("phone");
 	const [phone, setPhone] = useState("");

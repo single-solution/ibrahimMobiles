@@ -6,8 +6,8 @@ export const DAYS_PER_WEEK = 7;
 export const PERCENT_DENOMINATOR = 100;
 
 /**
- * Dashboard calendar math runs in the store's time zone (Asia/Karachi), not
- * the server's (UTC on Vercel) — otherwise "today" spans 05:00→05:00 PKT and
+ * Dashboard calendar math runs in the store's time zone (`STORE_TIME_ZONE`),
+ * not the server's (usually UTC) — otherwise "today" is offset by the zone and
  * late-evening orders land on the wrong day.
  *
  * Technique: shift an instant into "wall-clock as UTC" (instant + zone

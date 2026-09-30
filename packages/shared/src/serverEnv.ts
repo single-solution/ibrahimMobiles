@@ -36,12 +36,12 @@ const RECOMMENDED_VARS: Record<string, Array<{ names: string[]; impact: string }
 	web: [
 		{ names: ["REVALIDATE_SECRET"], impact: "admin edits won't refresh cached storefront pages for up to 1h" },
 		{ names: ["CRON_SECRET"], impact: "SEO reconcile and unpaid-order expiry crons return 401" },
-		{ names: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"], impact: "rate limits are per-instance only (weak on serverless)" },
+		{ names: ["CLIENT_IP_HEADER"], impact: "rate limits trust a default client-IP header chain that may be spoofable behind your proxy" },
 		{ names: ["SETTINGS_ENCRYPTION_KEY"], impact: "integration secrets are stored in plaintext" },
 	],
 	admin: [
 		{ names: ["REVALIDATE_SECRET"], impact: "admin edits won't refresh cached storefront pages for up to 1h" },
-		{ names: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"], impact: "login rate limits are per-instance only" },
+		{ names: ["CLIENT_IP_HEADER"], impact: "login rate limits trust a default client-IP header chain that may be spoofable behind your proxy" },
 		{ names: ["SETTINGS_ENCRYPTION_KEY"], impact: "integration secrets are stored in plaintext" },
 	],
 };

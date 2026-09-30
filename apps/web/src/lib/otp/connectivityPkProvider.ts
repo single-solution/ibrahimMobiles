@@ -11,7 +11,7 @@
  */
 
 import type { IntegrationSettingsValues } from "@store/shared";
-import { logger, maskPhone } from "@store/shared";
+import { DEFAULT_OTP_MESSAGE_TEMPLATE, logger, maskPhone, toInternationalDigits } from "@store/shared";
 import type { OtpDeliveryRequest, OtpProvider } from "@/lib/otp/provider";
 
 const DEFAULT_CONNECTIVITY_API_URL = "https://connectivity.pk/api/messages/chat";
@@ -45,20 +45,6 @@ function resolveConnectivityApiUrl(rawUrl: string): string {
 	}
 }
 
-function formatPakistanWhatsAppNumber(rawPhone: string): string {
-	const digits = rawPhone.replace(/\D/g, "");
-	if (digits.startsWith("92") && digits.length === 12) {
-		return digits;
-	}
-	if (digits.startsWith("03") && digits.length === 11) {
-		return `92${digits.slice(1)}`;
-	}
-	if (digits.startsWith("3") && digits.length === 10) {
-		return `92${digits}`;
-	}
-	return digits;
-}
-
 class ConnectivityPkOtpProvider implements OtpProvider {
 	readonly id = "connectivity-pk";
 	private readonly token: string;
@@ -72,7 +58,7 @@ class ConnectivityPkOtpProvider implements OtpProvider {
 
 		this.apiUrl = resolveConnectivityApiUrl(settings.connectivityApiUrl.trim() || (process.env.CONNECTIVITY_API_URL ?? "").trim());
 
-		this.messageTemplate = settings.connectivityOtpMessage.trim() || "Your Ibrahim Mobiles verification code is {{code}}. Valid for {{minutes}} minutes.";
+		this.messageTemplate = settings.connectivityOtpMessage.trim() || DEFAULT_OTP_MESSAGE_TEMPLATE;
 	}
 
 	async send({ phoneRaw, code, expiresInMinutes, brand }: OtpDeliveryRequest): Promise<void> {
@@ -80,7 +66,7 @@ class ConnectivityPkOtpProvider implements OtpProvider {
 			throw new Error("Connectivity.pk API Token is missing. Please enter it in Admin → Settings → Integrations.");
 		}
 
-		const formattedPhone = formatPakistanWhatsAppNumber(phoneRaw);
+		const formattedPhone = toInternationalDigits(phoneRaw);
 		const messageText = this.messageTemplate
 			.replace(/\{\{code\}\}/g, code)
 			.replace(/\{\{minutes\}\}/g, String(expiresInMinutes))

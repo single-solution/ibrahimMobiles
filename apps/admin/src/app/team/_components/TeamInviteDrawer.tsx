@@ -8,7 +8,7 @@ import { SelectField } from "@/components/forms/SelectField";
 import { Switch } from "@/components/forms/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api";
-import { FIELD_LIMITS } from "@store/shared";
+import { FIELD_LIMITS, STORE_PHONE_EXAMPLE } from "@store/shared";
 import { ROLE_OPTIONS, ROLE_TAGLINE, ROLE_LABEL } from "@/lib/roleCatalog";
 import type { AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
@@ -129,7 +129,7 @@ export function TeamInviteDrawer({ isOpen, isCurrentUserSuperAdmin, onClose, onC
 					value={phoneNumber}
 					onChange={(event) => setPhoneNumber(event.target.value)}
 					maxLength={FIELD_LIMITS.phoneNumber}
-					placeholder="+92 320 4862403"
+					placeholder={STORE_PHONE_EXAMPLE}
 					autoComplete="tel"
 					inputMode="tel"
 					hint="Optional — only visible to other admins."

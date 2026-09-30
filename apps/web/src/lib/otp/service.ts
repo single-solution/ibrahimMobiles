@@ -13,7 +13,18 @@
  */
 
 import { OtpCode, connectDB, getStoreSettings } from "@store/db";
-import { checkRateLimit, hashOtpCode, isPakistanMobileNumber, logger, maskPhone, OTP_CODE_LENGTH, PHONE_TAIL_LENGTH, phoneFingerprint, verifyOtpCode } from "@store/shared";
+import {
+	checkRateLimit,
+	hashOtpCode,
+	isStoreMobileNumber,
+	logger,
+	maskPhone,
+	OTP_CODE_LENGTH,
+	PHONE_TAIL_LENGTH,
+	phoneFingerprint,
+	STORE_SETTING_DEFAULTS,
+	verifyOtpCode,
+} from "@store/shared";
 
 import { getOtpProvider } from "@/lib/otp/provider";
 
@@ -99,7 +110,7 @@ function generateOtp(): string {
 
 export async function issueCode(input: { phoneRaw: string; purpose: "customer-signin" }): Promise<IssueResponse> {
 	const fingerprint = phoneFingerprint(input.phoneRaw);
-	if (!fingerprint || !isPakistanMobileNumber(input.phoneRaw)) {
+	if (!fingerprint || !isStoreMobileNumber(input.phoneRaw)) {
 		return { ok: false, error: "invalid-phone" };
 	}
 
@@ -170,7 +181,7 @@ export async function issueCode(input: { phoneRaw: string; purpose: "customer-si
 			phoneRaw: input.phoneRaw,
 			code,
 			expiresInMinutes: Math.round(OTP_TTL_MS / MS_PER_MINUTE),
-			brand: siteName || "Ibrahim Mobiles",
+			brand: siteName || STORE_SETTING_DEFAULTS.siteName,
 		});
 	} catch (error) {
 		logger.error({ error, phoneMasked: maskPhone(fingerprint) }, "OTP delivery failed");

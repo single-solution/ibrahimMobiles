@@ -27,6 +27,7 @@ import {
 	STORE_SETTING_KEYS,
 	toStoreSettingKey,
 	type StoreSettings,
+	STORE_LOCALE,
 } from "@store/shared";
 
 const LOW_STOCK_THRESHOLD_MAX = 1000;
@@ -143,7 +144,7 @@ export async function PUT(request: Request) {
 		if (field === "returnPolicyHtml" || field === "privacyPolicyHtml") {
 			const trimmed = typeof coerced === "string" ? coerced.trim() : "";
 			if (trimmed.length > POLICY_HTML_MAX_LENGTH) {
-				return badRequest(`Policy HTML must be at most ${POLICY_HTML_MAX_LENGTH.toLocaleString("en-PK")} characters.`);
+				return badRequest(`Policy HTML must be at most ${POLICY_HTML_MAX_LENGTH.toLocaleString(STORE_LOCALE)} characters.`);
 			}
 			// Sanitize before persisting — the storefront and the admin editor
 			// both render this HTML.

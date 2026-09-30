@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Activity, Archive, CheckCircle2, KeyRound, LogIn, LogOut, Mail, Pencil, Plus, RefreshCcw, Trash2, type LucideIcon } from "lucide-react";
-import { classNames, STORE_TIME_ZONE } from "@store/shared";
+import { classNames, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
 import { StatusPill, type StatusTone } from "@/components/shared/StatusPill";
 import { WorkspaceEmptyPane, WorkspaceFilterChip, WorkspaceFrame, WorkspacePaneHeader, WorkspaceSearchField, WorkspaceSidebarNavItem } from "@/components/shared/workspaceUi";
 import { formatActivityAction, resolveResourceUrl } from "@/lib/activityLabels";
@@ -69,7 +69,7 @@ function resourceLabel(type: AdminActivityResourceType): string {
 }
 
 function formatTimestamp(value: string): string {
-	return new Date(value).toLocaleString("en-PK", {
+	return new Date(value).toLocaleString(STORE_LOCALE, {
 		timeZone: STORE_TIME_ZONE,
 		day: "2-digit",
 		month: "short",

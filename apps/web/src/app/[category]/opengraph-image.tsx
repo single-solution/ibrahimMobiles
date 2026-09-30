@@ -8,6 +8,8 @@
 
 import { ImageResponse } from "next/og";
 
+import { STORE_SETTING_DEFAULTS } from "@store/shared";
+
 import { getCategoryMetaBySlug, getProducts } from "@/lib/core/queries";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
 
@@ -57,7 +59,7 @@ export default async function CategoryOgImage({ params }: OgPageParams) {
 	const { category } = await params;
 	const data = await loadCategoryOgData(category);
 	if (!data) {
-		return fallbackImage("ibrahimMobiles");
+		return fallbackImage(STORE_SETTING_DEFAULTS.siteName);
 	}
 	return new ImageResponse(<CategoryCard {...data} />, size);
 }

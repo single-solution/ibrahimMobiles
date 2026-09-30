@@ -1,3 +1,4 @@
+import { STORE_TIME_ZONE } from "../storeLocale";
 import type { OfferSchedule } from "./offerTypes";
 
 const MINUTES_IN_HOUR = 60;
@@ -5,11 +6,11 @@ const DAYS_IN_WEEK = 7;
 
 /**
  * Offer day/time windows are authored in store-local time. Evaluating them
- * through `Intl` with a fixed zone gives the same answer on a PKT browser
- * and a UTC Vercel function, so the discount the shopper sees is the one the
- * server bills.
+ * through `Intl` with the fixed store zone gives the same answer in a
+ * store-local browser and a UTC server function, so the discount the shopper
+ * sees is the one the server bills.
  */
-const OFFER_SCHEDULE_TIME_ZONE = "Asia/Karachi";
+const OFFER_SCHEDULE_TIME_ZONE = STORE_TIME_ZONE;
 
 const WEEKDAY_INDEX: Readonly<Record<string, number>> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
@@ -69,7 +70,7 @@ export function isOfferUsageExhausted(offer: OfferUsageFields): boolean {
 
 /**
  * True when `now` falls inside the offer's date range, weekday list and daily
- * time window — all evaluated in Asia/Karachi. A window whose start is after
+ * time window — all evaluated in the store zone. A window whose start is after
  * its end (e.g. 22:00–02:00) wraps past midnight; the after-midnight part
  * counts toward the weekday the window *started* on.
  */

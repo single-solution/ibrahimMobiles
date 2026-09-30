@@ -24,6 +24,7 @@ import { parseSeoPayload } from "@/lib/api/seoPayload";
 
 import { toCategoryResponse, type CategoryLean } from "@/lib/serializers/category";
 import { cascadeCategorySlugChange, categorySlugTaken, slugFromCatalogLabel } from "@/lib/services/catalogSlugSync";
+import { recordCategorySlugChange, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 
 interface RouteContext {
 	params: Promise<{ id: string }>;
@@ -166,7 +167,10 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 		if (typeof update.slug === "string" && update.slug !== current.slug) {
 			await cascadeCategorySlugChange(current.slug, update.slug as string);
+			// Old `/<oldSlug>` and `/<oldSlug>/<product>` URLs 308 to the new ones.
+			await recordCategorySlugChange(id, current.slug, doc.slug);
 		}
+		scheduleIndexNow(current.slug !== doc.slug ? [`/${doc.slug}`, `/${current.slug}`] : [`/${doc.slug}`]);
 
 		await recordActivity({
 			actor,

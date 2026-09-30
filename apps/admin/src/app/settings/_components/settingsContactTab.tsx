@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { ExternalLink, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
-import { STORE_SETTING_GROUPS, isValidWhatsappNumber, normalizeWhatsappNumber } from "@store/shared";
+import { STORE_SETTING_GROUPS, isValidWhatsappNumber, normalizeWhatsappNumber, STORE_PHONE_EXAMPLE, STORE_WHATSAPP_EXAMPLE } from "@store/shared";
 import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
 import { FormGrid, SettingsTabHero, type SettingsHeroMetric } from "@/app/settings/_components/settingsWorkspaceUi";
@@ -95,7 +95,7 @@ export function ContactSettings({ draft, saved, setField, onSaved, canUpdate }: 
 						label="Support phone"
 						value={draft.supportPhone}
 						onChange={(event) => setField("supportPhone", event.target.value)}
-						placeholder="+92 320 4862403"
+						placeholder={STORE_PHONE_EXAMPLE}
 						inputMode="tel"
 						autoComplete="tel"
 						hint="Callers reach this for sales and support. Not used for WhatsApp chat links."
@@ -126,10 +126,10 @@ export function ContactSettings({ draft, saved, setField, onSaved, canUpdate }: 
 						label="Customer WhatsApp number"
 						value={draft.whatsappNumber}
 						onChange={(event) => setField("whatsappNumber", event.target.value)}
-						placeholder="923204862403"
+						placeholder={STORE_WHATSAPP_EXAMPLE}
 						inputMode="tel"
 						hint="Storefront chat only — separate from support phone. Footer chat button appears when this is valid."
-						errorText={whatsappInvalid ? "Use 10–15 digits (e.g. 923204862403)." : undefined}
+						errorText={whatsappInvalid ? `Use 10–15 digits (e.g. ${STORE_WHATSAPP_EXAMPLE}).` : undefined}
 						leadingIcon={<MessageCircle size={14} />}
 						disabled={!canUpdate}
 					/>

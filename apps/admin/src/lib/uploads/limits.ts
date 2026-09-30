@@ -17,7 +17,8 @@ export const MAX_VIDEO_MB = 64;
 export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 
 /**
- * Vercel caps a function request body at 4.5 MB. Anything larger must go
+ * Serverless hosts cap request bodies (4.5 MB on Vercel), so the limit is
+ * kept below that to stay portable across hosts. Anything larger must go
  * browser → R2 via a presigned PUT; the multipart fallback is only used
  * below this size.
  */

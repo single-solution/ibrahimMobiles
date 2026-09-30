@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Check, MapPin, Pencil, Phone, Plus, Trash2, User } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@store/ui";
-import { classNames } from "@store/shared";
+import { classNames, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AccountAddress, AccountCustomer } from "@/lib/core/account";
 import { STOREFRONT_SHELL_CLASS } from "@/lib/layout/storefrontShell";
 
@@ -379,7 +379,7 @@ function AddressEditor({ draft, onSave, onCancel, isSaving }: AddressEditorProps
 					onChange={setPhoneNumber}
 					inputMode="tel"
 					autoComplete="tel"
-					placeholder="+92 320 4862403"
+					placeholder={STORE_PHONE_EXAMPLE}
 					isLoading={isSaving}
 					disabled={isSaving}
 				/>

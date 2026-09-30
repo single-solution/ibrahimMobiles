@@ -6,7 +6,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { TextField } from "@/components/forms/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FIELD_LIMITS } from "@store/shared";
+import { FIELD_LIMITS, STORE_PHONE_EXAMPLE } from "@store/shared";
 import type { AdminCustomer } from "@/types/models";
 import { CustomerErrorBanner } from "./customerDetailUi";
 
@@ -104,7 +104,7 @@ export function CustomerCreateDrawer({ isOpen, onClose, onCreated }: CustomerCre
 					onChange={(event) => setPhoneNumber(event.target.value)}
 					required
 					maxLength={FIELD_LIMITS.phoneNumber}
-					placeholder="+92 320 4862403"
+					placeholder={STORE_PHONE_EXAMPLE}
 					inputMode="tel"
 					autoComplete="tel"
 					hint="The customer signs in with this number. They can't change it later from admin."

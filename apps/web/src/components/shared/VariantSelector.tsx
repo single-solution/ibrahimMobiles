@@ -13,6 +13,7 @@ import {
 	type GradeDescriptor,
 	type Product,
 	type Variant,
+	productDisplayName,
 } from "@store/shared";
 
 import { toAttributeLabelSource } from "@/lib/catalog/attributeLabels";
@@ -249,7 +250,7 @@ export function VariantSelector({ product, brandName }: VariantSelectorProps) {
 			<div className="space-y-3 md:flex md:min-h-0 md:flex-col md:gap-3 md:space-y-0">
 				<header className="shrink-0 rounded-[var(--radius-lg)] border border-[var(--color-ink-100)] bg-gradient-to-br from-[var(--color-surface)] via-[var(--color-surface)] to-[var(--color-accent-50)]/40 px-3 py-2.5 shadow-[var(--shadow-sm)] md:px-4 md:py-3">
 					<h1 className="text-lg font-semibold leading-tight tracking-tight text-[var(--color-ink-900)] sm:text-xl md:text-4xl md:leading-[1.08] md:tracking-[-0.02em]">
-						{`${brandName} ${product.name}`}
+						{productDisplayName(brandName, product.name)}
 					</h1>
 				</header>
 

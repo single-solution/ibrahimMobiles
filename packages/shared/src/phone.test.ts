@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPakistanMobileNumber, normalizePhoneNumber, phoneFingerprint } from "./phone";
+import { isPakistanMobileNumber, isStoreMobileNumber, normalizePhoneNumber, phoneFingerprint, STORE_PHONE_CALLING_CODE, toInternationalDigits } from "./phone";
 
 describe("isPakistanMobileNumber", () => {
 	it.each(["03204862403", "0320-4862403", "+92 320 4862403", "923204862403", "3204862403", "0300 1234567", "0345-1234567", "0355-1234567"])("accepts %s", (input) => {
@@ -28,5 +28,21 @@ describe("phone normalisation", () => {
 			expect(normalizePhoneNumber(input)).toBe("+923204862403");
 		}
 		expect(phoneFingerprint("123")).toBeNull();
+	});
+});
+
+describe("store-country phone rules (default PK)", () => {
+	it("uses the PK calling code and keeps the legacy alias", () => {
+		expect(STORE_PHONE_CALLING_CODE).toBe("+92");
+		expect(isPakistanMobileNumber).toBe(isStoreMobileNumber);
+	});
+
+	it.each([
+		["03204862403", "923204862403"],
+		["+92 320 4862403", "923204862403"],
+		["3204862403", "923204862403"],
+		["44 20 7946 0958", "442079460958"],
+	])("toInternationalDigits(%s) → %s", (input, expected) => {
+		expect(toInternationalDigits(input)).toBe(expected);
 	});
 });

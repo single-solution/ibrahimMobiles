@@ -21,7 +21,7 @@ export interface StoreSettings {
 	/** One-line storefront tagline used in the homepage hero / OG metadata. */
 	siteTagline: string;
 	/**
-	 * Public storefront origin (e.g. `https://ibrahimmobiles.com`). Used by the
+	 * Public storefront origin (e.g. `https://www.yourstore.com`). Used by the
 	 * admin's "View storefront" links and as the canonical base for SEO tags.
 	 * Empty string falls back to the `*_SITE_URL` / `STOREFRONT_BASE_URL` env
 	 * vars so existing deploys keep working without an admin save.

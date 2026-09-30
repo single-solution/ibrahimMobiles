@@ -7,7 +7,7 @@ import { TextArea } from "@/components/forms/TextArea";
 import { SelectField } from "@/components/forms/SelectField";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiFetch } from "@/lib/api";
-import { FIELD_LIMITS, formatPrice, STORE_TIME_ZONE } from "@store/shared";
+import { FIELD_LIMITS, formatPrice, STORE_TIME_ZONE, STORE_LOCALE } from "@store/shared";
 import type { AdminLoyaltyAccount } from "@/types/models";
 import { CustomerErrorBanner, CustomerStatCard } from "./customerDetailUi";
 
@@ -131,7 +131,7 @@ export function CustomerLoyaltyTab({
 								<p className="font-semibold text-[var(--color-ink-900)]">
 									{transaction.kind} · {transaction.amount > 0 ? `+${transaction.amount}` : transaction.amount} pts
 								</p>
-								<p className="text-[10px] text-[var(--color-ink-500)]">{new Date(transaction.occurredAt).toLocaleString("en-PK", { timeZone: STORE_TIME_ZONE })}</p>
+								<p className="text-[10px] text-[var(--color-ink-500)]">{new Date(transaction.occurredAt).toLocaleString(STORE_LOCALE, { timeZone: STORE_TIME_ZONE })}</p>
 								<p className="text-[var(--color-ink-700)]">{transaction.reason}</p>
 							</li>
 						))}

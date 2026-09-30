@@ -11,7 +11,18 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { Customer, connectDB } from "@store/db";
-import { checkRateLimit, clearRateLimit, getClientIp, logger, maskPhone, normalizePhoneNumber, PHONE_TAIL_LENGTH, phoneFingerprint, SHORT_BURST_WINDOW_MS } from "@store/shared";
+import {
+	checkRateLimit,
+	clearRateLimit,
+	getClientIp,
+	logger,
+	maskPhone,
+	normalizePhoneNumber,
+	PHONE_TAIL_LENGTH,
+	phoneFingerprint,
+	SHORT_BURST_WINDOW_MS,
+	STORE_PHONE_CALLING_CODE,
+} from "@store/shared";
 
 import { authConfig } from "@/lib/authConfig";
 import { verifyCode } from "@/lib/otp/service";
@@ -66,11 +77,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 				}
 
 				await connectDB();
-				// Key on the canonical +92… form so a customer always resolves to the
+				// Key on the canonical E.164 (+92…) form so a customer always resolves to the
 				// same record regardless of how they typed their number this time, and
 				// so admin-created accounts (which store the same canonical form) link
 				// to their self-service sign-in.
-				const phoneNumber = normalizePhoneNumber(result.phoneRaw) ?? `+92${result.phoneFingerprint}`;
+				const phoneNumber = normalizePhoneNumber(result.phoneRaw) ?? `${STORE_PHONE_CALLING_CODE}${result.phoneFingerprint}`;
 				const customer = await Customer.findOneAndUpdate(
 					{ phoneNumber },
 					{

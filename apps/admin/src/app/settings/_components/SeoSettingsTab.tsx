@@ -9,9 +9,18 @@ import { uploadGalleryImages } from "@/components/shared/uploads/imageStaging";
 import { SettingsFormPanel, SettingsLoadErrorPanel, SettingsLoadingPanel, SettingsSaveFooter, SettingsSaveHeader } from "@/app/settings/_components/settingsWorkspaceUi";
 import { useToast } from "@/components/ui/Toast";
 import { SeoFeedsHub } from "./SeoFeedsHub";
-import { SeoCrawlPolicySection, SeoMetadataDefaultsSection, SeoVerificationsSection } from "./SeoGlobalDefaultsSections";
+import { SeoCrawlPolicySection, SeoLocalSeoSection, SeoMetadataDefaultsSection, SeoVerificationsSection } from "./SeoGlobalDefaultsSections";
 import { SeoLocalBusinessSection, SeoSocialPixelsSection, SeoStorefrontIdentitySection } from "./SeoStoreProfileSections";
-import { SEO_DEFAULTS, STORE_FIELDS_TO_SAVE, asString, parseRobotsDisallow, type SeoGlobalDraft, type SettingsListResponse } from "./seoSettingsModel";
+import {
+	SEO_DEFAULTS,
+	STORE_FIELDS_TO_SAVE,
+	asString,
+	parseGeoDraft,
+	parseLocalSeoDraft,
+	parseRobotsDisallow,
+	type SeoGlobalDraft,
+	type SettingsListResponse,
+} from "./seoSettingsModel";
 
 interface SeoSettingsTabProps {
 	draft: StoreSettings;
@@ -28,7 +37,7 @@ export function SeoSettingsTab({
 	setField: setStoreField,
 	onSaved: onStoreSaved,
 	canUpdate,
-	envFallbackStorefrontUrl = "https://www.ibrahimmobilestore.com",
+	envFallbackStorefrontUrl = "",
 }: SeoSettingsTabProps) {
 	const toast = useToast();
 	const [seoDraft, setSeoDraft] = useState<SeoGlobalDraft>(SEO_DEFAULTS);
@@ -64,6 +73,7 @@ export function SeoSettingsTab({
 					yandexSiteVerification: asString(map.get("seo.yandexSiteVerification")),
 					facebookDomainVerification: asString(map.get("seo.facebookDomainVerification")),
 					robotsDisallow: parseRobotsDisallow(map.get("seo.robotsDisallow")),
+					...parseLocalSeoDraft(map),
 				};
 				setSeoDraft(state);
 				setSeoSaved(state);
@@ -155,6 +165,12 @@ export function SeoSettingsTab({
 					persist("seo.yandexSiteVerification", seoDraft.yandexSiteVerification.trim(), "seo"),
 					persist("seo.facebookDomainVerification", seoDraft.facebookDomainVerification.trim(), "seo"),
 					persist("seo.robotsDisallow", disallowPaths, "seo"),
+					persist("seo.aiTrainingCrawlers", seoDraft.aiTrainingCrawlers, "seo"),
+					// Street stays the store address line 1 (single source); only the parts JSON-LD needs separately live here.
+					persist("seo.organization.address", { city: seoDraft.orgCity.trim(), region: seoDraft.orgRegion.trim(), postalCode: seoDraft.orgPostalCode.trim() }, "seo"),
+					persist("seo.organization.geo", parseGeoDraft(seoDraft.orgLatitude, seoDraft.orgLongitude), "seo"),
+					persist("seo.organization.businessType", seoDraft.businessType, "seo"),
+					persist("seo.organization.priceRange", seoDraft.priceRange.trim(), "seo"),
 				]);
 				setSeoDraft(savedDraft);
 				setSeoSaved(savedDraft);
@@ -213,6 +229,9 @@ export function SeoSettingsTab({
 
 				{/* 4. Physical Location & Contact (Schema.org LocalBusiness) */}
 				<SeoLocalBusinessSection storeDraft={storeDraft} setStoreField={setStoreField} canUpdate={canUpdate} />
+
+				{/* 4b. Structured address, map pin & business type (LocalBusiness JSON-LD) */}
+				<SeoLocalSeoSection seoDraft={seoDraft} setSeoField={setSeoField} canUpdate={canUpdate} />
 
 				{/* 5. Social Profile Links & Marketing Tracking Pixels */}
 				<SeoSocialPixelsSection storeDraft={storeDraft} setStoreField={setStoreField} canUpdate={canUpdate} />

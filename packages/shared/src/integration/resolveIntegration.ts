@@ -1,4 +1,4 @@
-import type { IntegrationSettingsValues } from "./integrationSettingsSchema";
+import { DEFAULT_OTP_MESSAGE_TEMPLATE, type IntegrationSettingsValues } from "./integrationSettingsSchema";
 
 function pickString(dbValue: string, envValue: string | undefined): string {
 	const fromDb = dbValue.trim();
@@ -15,7 +15,7 @@ export function resolveIntegrationSettings(db: IntegrationSettingsValues): Integ
 		connectivityApiKey: pickString(db.connectivityApiKey, process.env.CONNECTIVITY_API_KEY),
 		connectivitySenderId: pickString(db.connectivitySenderId, process.env.CONNECTIVITY_SENDER_ID || process.env.CONNECTIVITY_INSTANCE_ID),
 		connectivityApiUrl: pickString(db.connectivityApiUrl, process.env.CONNECTIVITY_API_URL) || "https://connectivity.pk/api/messages/chat",
-		connectivityOtpMessage: db.connectivityOtpMessage || "Your Ibrahim Mobiles verification code is {{code}}. Valid for 5 minutes.",
+		connectivityOtpMessage: db.connectivityOtpMessage || DEFAULT_OTP_MESSAGE_TEMPLATE,
 
 		smtpHost: pickString(db.smtpHost, process.env.SMTP_HOST),
 		smtpPort: pickString(db.smtpPort, process.env.SMTP_PORT) || "587",

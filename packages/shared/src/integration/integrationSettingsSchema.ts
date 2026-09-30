@@ -26,12 +26,18 @@ export interface IntegrationSettingsValues {
 	awsS3Endpoint: string;
 }
 
+/**
+ * Default OTP text. Placeholders: `{{brand}}` (store name from settings),
+ * `{{code}}`, `{{minutes}}` (the real code lifetime).
+ */
+export const DEFAULT_OTP_MESSAGE_TEMPLATE = "Your {{brand}} verification code is {{code}}. Valid for {{minutes}} minutes. Do not share this code.";
+
 export const INTEGRATION_SETTING_DEFAULTS: IntegrationSettingsValues = {
 	otpProvider: "auto",
 	connectivityApiKey: "",
 	connectivitySenderId: "",
 	connectivityApiUrl: "https://connectivity.pk/api/messages/chat",
-	connectivityOtpMessage: "Your Ibrahim Mobiles verification code is {{code}}. Valid for 5 minutes. Do not share this code.",
+	connectivityOtpMessage: DEFAULT_OTP_MESSAGE_TEMPLATE,
 
 	smtpHost: "",
 	smtpPort: "587",

@@ -12,7 +12,7 @@
 import type { PipelineStage } from "mongoose";
 
 import { Brand, Category, connectDB, getStoreSettings, Product } from "@store/db";
-import { escapeRegex, MAX_INPUT_LENGTH } from "@store/shared";
+import { escapeRegex, MAX_INPUT_LENGTH, STORE_SETTING_DEFAULTS } from "@store/shared";
 
 import type { ListResponse } from "@/lib/api/listOptions";
 import { brandLookupKey, summariseProduct, type ProductLean } from "@/lib/serializers/product";
@@ -134,7 +134,7 @@ async function summarise(docs: ProductLean[]): Promise<AdminProductSummary[]> {
 	const brandSlugs = [...new Set(docs.map((doc) => doc.brandSlug))];
 	const [brandDocs, storeSettings] = await Promise.all([Brand.find({ slug: { $in: brandSlugs } }).lean<BrandLean[]>(), getStoreSettings()]);
 	const brandsByCategoryAndSlug = new Map(brandDocs.flatMap((brand) => brand.categorySlugs.map((categorySlug) => [brandLookupKey(categorySlug, brand.slug), brand] as const)));
-	const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
+	const storeName = storeSettings.siteName?.trim() || STORE_SETTING_DEFAULTS.siteName;
 	return docs.map((doc) => summariseProduct(doc, brandsByCategoryAndSlug, storeName));
 }
 

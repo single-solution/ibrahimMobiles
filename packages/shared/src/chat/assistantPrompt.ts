@@ -13,6 +13,7 @@
  */
 
 import { buildLanguageLockBlock, type CustomerMessageLanguage } from "./assistantLanguage";
+import { STORE_CURRENCY, STORE_CURRENCY_SYMBOL } from "../storeLocale";
 
 export interface AssistantStoreContext {
 	siteName: string;
@@ -62,7 +63,7 @@ export const ASSISTANT_CORE_RULES: readonly string[] = [
  * admin-editable) and kept terse — this is resent on every model round.
  */
 export const STORE_HOW_IT_WORKS: readonly string[] = [
-	"Market: Pakistani mobile shop. Prices are in Rs (PKR). Customers often compare on price, condition grade, warranty, and COD trust — lead with those when relevant.",
+	`Market: Pakistani mobile shop. Prices are in ${STORE_CURRENCY_SYMBOL} (${STORE_CURRENCY}). Customers often compare on price, condition grade, warranty, and COD trust — lead with those when relevant.`,
 	'Sign-in: phone number + one-time code on WhatsApp (Meta Business) — no email login and no password. If the code doesn\'t arrive: double-check the number, tap resend, or use "I have a code from our team" on the sign-in screen; if still stuck, offer a teammate — NEVER tell them to check email or spam.',
 	"Condition grades: brand-new (sealed), open-box (opened, unused), genuine-used (pre-owned, working), good-condition (more cosmetic wear), refurbished (restored and tested). Higher grades cost more; eligible items carry the stated warranty.",
 	'Product page configurator: tap one option per row (storage, colour, condition). Greyed-out options are not stocked with the current pick — tapping adjusts to the nearest available combo. "Closest match shown" means the exact combo is not in stock; offer to source it or suggest the closest in-stock option.',

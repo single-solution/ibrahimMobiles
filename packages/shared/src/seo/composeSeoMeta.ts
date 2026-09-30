@@ -16,6 +16,8 @@ import {
 } from "./productSeoFacts";
 import { buildAttributeGlossaryDescription, buildAttributeGlossaryTitle, buildGradeGlossaryDescription, buildGradeGlossaryTitle } from "./glossarySeoFacts";
 import type { IntentSurfaceKey } from "./intentSurface";
+import { fitMetaDescription } from "./listingSurface";
+import { storeCountryName } from "./seoLocale";
 import { buildRobotsDirective, type SeoMeta } from "./seoMeta";
 import { applyTitleTemplate } from "./titleTemplate";
 
@@ -219,12 +221,16 @@ export function composeProductPageSeo({
 }
 
 export function composeCategorySeo({ category, settings, seo }: { category: CategorySeoRef; settings: SeoSettings; seo?: SeoMeta }): ResolvedSeoMeta {
-	const baseTitle = `${category.label} in Pakistan — Used & Brand New`;
+	const country = storeCountryName();
+	const baseTitle = `${category.label} in ${country} — Used & Brand New`;
 	const path = `/${category.slug}`;
 	const store = resolveStoreName(settings);
-	const derivedDescription =
-		category.description?.trim() ||
-		`Buy certified ${category.label.toLowerCase()} in Pakistan with warranty and Cash on Delivery at ${store}. Inspected pre-owned and new stock from Hall Road, Lahore.`;
+	// Admin copy first; padded with true, store-agnostic sentences so the
+	// snippet lands in the 120–160 char window instead of a 40-char stub.
+	const derivedDescription = fitMetaDescription(category.description?.trim() || `Buy inspected ${category.label.toLowerCase()} in ${country} at ${store}.`, [
+		`Graded condition, warranty and delivery across ${country}.`,
+		`Compare prices by grade and configuration at ${store}.`,
+	]);
 
 	return {
 		title: resolveTitle(seo?.title, baseTitle, settings, {
@@ -274,9 +280,10 @@ export function composeOfferSeo({ offer, settings, seo }: { offer: Offer; settin
 export function composeHomeSeo({ settings, seo }: { settings: SeoSettings; seo?: SeoMeta }): ResolvedSeoMeta {
 	const store = resolveStoreName(settings);
 	const baseTitle = settings.siteTagline?.trim() ? `${store} — ${settings.siteTagline.trim()}` : store;
+	const country = storeCountryName();
 	const derivedDescription =
 		settings.defaultDescription?.trim() ||
-		`Buy certified pre-owned & brand new smartphones, gadgets, and accessories in Pakistan with warranty and nationwide Cash on Delivery at ${store} (Hall Road, Lahore).`;
+		`Buy inspected pre-owned and brand new smartphones, gadgets and accessories in ${country} with warranty and nationwide delivery at ${store}.`;
 	return {
 		title: resolveTitle(seo?.title, baseTitle, settings),
 		description: resolveDescription(seo?.description, derivedDescription, settings.defaultDescription),

@@ -4,7 +4,17 @@
 
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { CheckoutPolicyNotice } from "@/app/checkout/_components/CheckoutPolicyNotice";
-import { LOYALTY_MAX_REDEEM_PERCENT, LOYALTY_MIN_REDEEM, LOYALTY_PROGRAM_NAME, classNames, formatPoints, formatPrice, getPaymentMethods, pointsToRupees } from "@store/shared";
+import {
+	LOYALTY_MAX_REDEEM_PERCENT,
+	LOYALTY_MIN_REDEEM,
+	LOYALTY_PROGRAM_NAME,
+	classNames,
+	formatPoints,
+	formatPrice,
+	getPaymentMethods,
+	pointsToRupees,
+	STORE_LOCALE,
+} from "@store/shared";
 import { Button, useStoreSettings } from "@store/ui";
 import { Card } from "@/components/ui/Card";
 import { PanelHeader, SummaryRow } from "@/app/checkout/_components/CheckoutPrimitives";
@@ -159,7 +169,11 @@ export function OrderSummaryPanel({ totals, payment, delivery, isPlacing, isVali
 					tone={totals.deliveryRupees > 0 ? "default" : "success"}
 				/>
 				{totals.pointsRedeemedRupees > 0 && (
-					<SummaryRow label={`${LOYALTY_PROGRAM_NAME} (${pointsRedeemed.toLocaleString("en-PK")} pts)`} value={`− ${formatPrice(totals.pointsRedeemedRupees)}`} tone="success" />
+					<SummaryRow
+						label={`${LOYALTY_PROGRAM_NAME} (${pointsRedeemed.toLocaleString(STORE_LOCALE)} pts)`}
+						value={`− ${formatPrice(totals.pointsRedeemedRupees)}`}
+						tone="success"
+					/>
 				)}
 				<hr className="border-[var(--color-ink-100)]" />
 				<div className="flex items-baseline justify-between">

@@ -6,8 +6,8 @@
  * OG image from settings.
  *
  * Every hex literal mirrors the official palette so the OG card stays
- * in-brand without depending on runtime CSS variables (Vercel OG runs
- * in an isolated edge runtime that can't read globals.css).
+ * in-brand without depending on runtime CSS variables (`next/og`
+ * renders in isolation and can't read globals.css).
  *   #00272c -> --color-ink-900
  *   #0a3035 -> --color-ink-800
  *   #1a3f44 -> --color-ink-700
@@ -16,6 +16,8 @@
 
 import { ImageResponse } from "next/og";
 
+import { STORE_SETTING_DEFAULTS } from "@store/shared";
+
 import { getStoreSettingsCached } from "@/lib/core/cached";
 import { getSeoSettings } from "@/lib/seo/seoSettings";
 
@@ -23,7 +25,7 @@ export const runtime = "nodejs";
 export const contentType = "image/png";
 export const size = { width: 1200, height: 630 };
 export const revalidate = 86_400;
-export const alt = "ibrahimMobiles";
+export const alt = STORE_SETTING_DEFAULTS.siteName;
 
 interface HomeOgData {
 	siteName: string;
@@ -129,7 +131,7 @@ function fallbackImage() {
 				fontWeight: 800,
 			}}
 		>
-			ibrahimMobiles
+			{STORE_SETTING_DEFAULTS.siteName}
 		</div>,
 		size,
 	);

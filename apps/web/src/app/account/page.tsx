@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStoreSettings } from "@store/db";
-import { classNames, formatPrice, LOYALTY_PROGRAM_NAME } from "@store/shared";
+import { classNames, formatPrice, LOYALTY_PROGRAM_NAME, STORE_LOCALE } from "@store/shared";
 import { ChevronRight, LayoutDashboard, MapPin, Package, ShieldCheck, Sparkles, Truck, User } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 
@@ -105,18 +105,18 @@ function LoyaltyCard({ loyalty }: { loyalty: { balance: number; lifetimeEarned: 
 					<p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-800)]">{LOYALTY_PROGRAM_NAME}</p>
 				</div>
 				<div>
-					<p className="font-headline text-[36px] font-semibold leading-[1] tracking-tight text-[var(--color-ink-900)] md:text-[44px]">{balance.toLocaleString("en-PK")}</p>
+					<p className="font-headline text-[36px] font-semibold leading-[1] tracking-tight text-[var(--color-ink-900)] md:text-[44px]">{balance.toLocaleString(STORE_LOCALE)}</p>
 					<p className="mt-1 text-[12px] font-medium text-[var(--color-accent-800)]">
 						{LOYALTY_PROGRAM_NAME.toLowerCase()} available · worth <span className="font-semibold text-[var(--color-ink-900)]">{formatPrice(balance)}</span> off
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[var(--color-ink-700)]">
 					<span>
-						<span className="font-semibold text-[var(--color-ink-900)]">{lifetimeEarned.toLocaleString("en-PK")}</span> lifetime
+						<span className="font-semibold text-[var(--color-ink-900)]">{lifetimeEarned.toLocaleString(STORE_LOCALE)}</span> lifetime
 					</span>
 					{pendingFromShipping > 0 && (
 						<span>
-							<span className="font-semibold text-[var(--color-ink-900)]">{pendingFromShipping.toLocaleString("en-PK")}</span> pending
+							<span className="font-semibold text-[var(--color-ink-900)]">{pendingFromShipping.toLocaleString(STORE_LOCALE)}</span> pending
 						</span>
 					)}
 				</div>

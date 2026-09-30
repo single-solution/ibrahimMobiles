@@ -48,14 +48,14 @@ const DNS_RETRY_BASE_DELAY_MS = 250;
 const MONGO_CONNECT_OPTIONS: ConnectOptions = {
 	bufferCommands: false,
 	// Force IPv4. Node 18+ prefers IPv6 by default, which can cause intermittent
-	// DNS resolution failures with MongoDB Atlas SRV records on Vercel.
+	// DNS resolution failures with MongoDB Atlas SRV records on some hosts.
 	family: IP_FAMILY_V4,
 	// 5s ceiling on server selection + initial TCP. Serverless functions are
 	// billed on wall/CPU time — a dead or unreachable cluster must fail fast
 	// (ISR keeps serving the last good page) instead of hanging each request.
 	serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
 	connectTimeoutMS: CONNECT_TIMEOUT_MS,
-	// Connection-pool sizing. In serverless environments (Vercel), each
+	// Connection-pool sizing. In serverless environments each
 	// concurrent instance holds its own pool; Atlas M0 caps connections at 500.
 	// 5 per instance covers a render's parallel reads without exhausting it.
 	maxPoolSize: MAX_POOL_SIZE,

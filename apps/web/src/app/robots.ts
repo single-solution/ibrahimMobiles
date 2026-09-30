@@ -1,54 +1,54 @@
 /**
  * Public crawl policy for the storefront.
  *
- * The disallow list comes from the admin-managed `seo.robotsDisallow`
- * Setting. Falls back to safe code defaults if the Setting is missing or invalid.
+ *   - `*`: everything except internal/private routes. `/_listing/` and
+ *     `/_search` are the internal rewrite targets (the public URLs are
+ *     `/<category>?…` and `/?q=`), `/api/` are route handlers, and account /
+ *     cart / checkout are private. Internal search result URLs (`?q=`) are
+ *     blocked too — Google's guidance for infinite, thin search pages.
+ *     Admin-managed `seo.robotsDisallow` paths are added on top.
+ *   - AI *search / answer* crawlers (OAI-SearchBot, ChatGPT-User,
+ *     PerplexityBot, Claude-SearchBot, …) always follow the `*` rules so the
+ *     store can be cited. With the admin "Block AI model-training crawlers"
+ *     setting, training-only bots get a full disallow group.
+ *   - `Sitemap:` points at the sitemap index.
  *
- * `/api/` is always disallowed regardless of admin config — there's no
- * legitimate reason to expose route handlers to crawlers.
- *
- * A single `*` group: a named-bot group with identical rules was redundant
- * (bots fall back to `*`) and risked drifting out of sync with it.
+ * Note: a named group REPLACES `*` for that bot, so named groups repeat the
+ * full rule set.
  */
 import type { MetadataRoute } from "next";
 
-import { connectDB, Setting } from "@store/db";
-
 import { getStorefrontBaseUrl } from "@/lib/core/baseUrl";
+import { getCrawlPolicySettings } from "@/lib/seo/siteIdentity";
 
-const HARD_DISALLOW = ["/api/"];
-const FALLBACK_DISALLOW = ["/admin", "/account", "/cart", "/checkout"];
+/** Never crawlable, regardless of admin config. */
+const HARD_DISALLOW = ["/_listing/", "/_search", "/api/", "/account", "/cart", "/checkout", "/*?q=", "/*&q="];
+const FALLBACK_DISALLOW = ["/admin"];
+
+/** Crawlers that only collect model-training data (not search / live answers). */
+const AI_TRAINING_CRAWLERS = [
+	"GPTBot",
+	"Google-Extended",
+	"CCBot",
+	"ClaudeBot",
+	"anthropic-ai",
+	"Applebot-Extended",
+	"Bytespider",
+	"meta-externalagent",
+	"cohere-training-data-crawler",
+];
 
 export const revalidate = 3600;
 
-interface RawSettingDoc {
-	key: string;
-	value: unknown;
-}
-
-async function loadDisallowList(): Promise<string[]> {
-	try {
-		await connectDB();
-		const doc = await Setting.findOne({ key: "seo.robotsDisallow" }).select({ value: 1 }).lean<RawSettingDoc | null>();
-		if (!doc?.value || !Array.isArray(doc.value)) return FALLBACK_DISALLOW;
-		return doc.value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
-	} catch {
-		return FALLBACK_DISALLOW;
-	}
-}
-
 export default async function robots(): Promise<MetadataRoute.Robots> {
-	const base = await getStorefrontBaseUrl();
-	const adminDisallow = await loadDisallowList();
-	const disallow = Array.from(new Set([...adminDisallow, ...HARD_DISALLOW]));
+	const [base, policy] = await Promise.all([getStorefrontBaseUrl(), getCrawlPolicySettings().catch(() => ({ disallow: null, blockAiTraining: false }))]);
+	const disallow = Array.from(new Set([...(policy.disallow ?? FALLBACK_DISALLOW), ...HARD_DISALLOW]));
+	const rules: Array<{ userAgent: string | string[]; allow?: string; disallow: string | string[] }> = [{ userAgent: "*", allow: "/", disallow }];
+	if (policy.blockAiTraining) {
+		rules.push({ userAgent: AI_TRAINING_CRAWLERS, disallow: "/" });
+	}
 	return {
-		rules: [
-			{
-				userAgent: "*",
-				allow: "/",
-				disallow,
-			},
-		],
+		rules,
 		sitemap: `${base}/sitemap.xml`,
 	};
 }

@@ -17,6 +17,29 @@ interface RawSeoInput {
 	focusKeyword?: unknown;
 	noindex?: unknown;
 	nofollow?: unknown;
+	faqs?: unknown;
+}
+
+/** Visible FAQ pairs (category / product). Blank rows are dropped; lengths clipped to the storage limits. */
+function parseFaqs(raw: unknown): SeoMeta["faqs"] | Response {
+	if (!Array.isArray(raw)) {
+		return badRequest("`seo.faqs` must be an array.");
+	}
+	const faqs: NonNullable<SeoMeta["faqs"]> = [];
+	for (const row of raw) {
+		if (!row || typeof row !== "object") continue;
+		const question = typeof (row as { question?: unknown }).question === "string" ? (row as { question: string }).question.trim() : "";
+		const answer = typeof (row as { answer?: unknown }).answer === "string" ? (row as { answer: string }).answer.trim() : "";
+		if (!question || !answer) continue;
+		if (question.length > SEO_META_FIELD_LIMITS.faqQuestion || answer.length > SEO_META_FIELD_LIMITS.faqAnswer) {
+			return badRequest(`FAQ questions must be ≤ ${SEO_META_FIELD_LIMITS.faqQuestion} and answers ≤ ${SEO_META_FIELD_LIMITS.faqAnswer} characters.`);
+		}
+		faqs.push({ question, answer });
+	}
+	if (faqs.length > SEO_META_FIELD_LIMITS.maxFaqs) {
+		return badRequest(`At most ${SEO_META_FIELD_LIMITS.maxFaqs} FAQs.`);
+	}
+	return faqs;
 }
 
 export type SeoParseResult = { seo: SeoMeta } | { response: Response } | { skip: true };
@@ -85,6 +108,15 @@ export function parseSeoPayload(raw: unknown): SeoParseResult {
 	}
 	if (input.nofollow !== undefined) {
 		result.nofollow = Boolean(input.nofollow);
+	}
+	if (input.faqs !== undefined && input.faqs !== null) {
+		const faqs = parseFaqs(input.faqs);
+		if (faqs instanceof Response) {
+			return { response: faqs };
+		}
+		if (faqs && faqs.length > 0) {
+			result.faqs = faqs;
+		}
 	}
 
 	return { seo: result };

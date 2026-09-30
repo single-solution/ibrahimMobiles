@@ -9,7 +9,7 @@
  *
  *   2. Next.js `unstable_cache` — dedupes across **HTTP requests** for a
  *      1h window. Admin mutations bust the tags below through the web app's
- *      `POST /api/revalidate` (separate Vercel project), so the long TTL is
+ *      `POST /api/revalidate` (separate deployment), so the long TTL is
  *      only a safety net. Free-text search and arbitrary filter combos are
  *      NOT cross-request cached (unbounded keys) — React `cache()` only.
  *

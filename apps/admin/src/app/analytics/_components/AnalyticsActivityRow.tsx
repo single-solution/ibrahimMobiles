@@ -52,7 +52,7 @@ export function AnalyticsActivityRow({ initialSummary, onSelectSession }: { init
 										<span className="font-mono text-[11px] text-[var(--color-ink-800)] truncate block max-w-[200px] sm:max-w-xs">{evt.path}</span>
 									</td>
 									<td className="px-3 py-2 text-[11px] text-[var(--color-ink-600)]">
-										{evt.city || "Karachi"} · {evt.device}
+										{evt.city || "Unknown"} · {evt.device}
 									</td>
 									<td className="px-4 py-2 text-right text-[var(--color-accent-800)] font-semibold">→</td>
 								</tr>
@@ -75,6 +75,7 @@ export function AnalyticsActivityRow({ initialSummary, onSelectSession }: { init
 				</div>
 
 				<div className="mt-3 divide-y divide-[var(--color-ink-50)] text-xs">
+					{initialSummary.brokenLinks.length === 0 ? <p className="py-2 text-[var(--color-ink-500)]">No data yet for this period.</p> : null}
 					{initialSummary.brokenLinks.map((b, idx) => (
 						<div key={idx} className="py-2">
 							<p className="font-mono font-semibold text-danger-700 truncate">{b.path}</p>

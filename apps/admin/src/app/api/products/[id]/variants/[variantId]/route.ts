@@ -3,6 +3,7 @@ import { badRequest, conflict, isValidId, notFound, ok, parseBody } from "@store
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
 import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { productIndexNowPaths, scheduleIndexNow } from "@/lib/seo/seoUrlHistory";
 import { recordActivity } from "@/lib/services/activityLog";
 import { findDuplicateVariantError, validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
@@ -118,6 +119,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			detail: `Variant ${variantId} updated`,
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (updated) scheduleIndexNow(productIndexNowPaths({ slug: updated.slug, categorySlug: updated.categorySlug }));
 		return ok(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);
@@ -158,6 +160,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			detail: `Variant ${variantId} removed`,
 		});
 		bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		if (updated) scheduleIndexNow(productIndexNowPaths({ slug: updated.slug, categorySlug: updated.categorySlug }));
 		return ok(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);
