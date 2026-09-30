@@ -4,13 +4,13 @@ Intent Surface Engine for Ibrahim Mobiles: automated discovery for graded-invent
 
 **Decisions locked (2026-07-06):**
 
-| Decision | Choice |
-|----------|--------|
-| Primary goals (6-month) | Google organic, AI search citations (GEO/AIO), and Google/Meta Shopping equally |
-| Intent page coverage | Aggressive: all qualifying `category × brand × grade` combos (see index eligibility) |
-| Copy generation | **Formula first** → AI polish on save → human override only when wrong |
-| Admin SEO role | Review and fix exceptions — staff do not author titles/descriptions at scale |
-| Legacy plugins | Yoast/Rank Math patterns (manual meta boxes) do not fit this catalog; SEO is a catalog output |
+| Decision                | Choice                                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| Primary goals (6-month) | Google organic, AI search citations (GEO/AIO), and Google/Meta Shopping equally               |
+| Intent page coverage    | Aggressive: all qualifying `category × brand × grade` combos (see index eligibility)          |
+| Copy generation         | **Formula first** → AI polish on save → human override only when wrong                        |
+| Admin SEO role          | Review and fix exceptions — staff do not author titles/descriptions at scale                  |
+| Legacy plugins          | Yoast/Rank Math patterns (manual meta boxes) do not fit this catalog; SEO is a catalog output |
 
 ---
 
@@ -22,20 +22,20 @@ Staff cannot write good titles for hundreds of products — and should not have 
 
 **Correct split:**
 
-| Layer | What people search | What we index |
-|-------|-------------------|---------------|
-| Intent | "used iPhone 15 PTA", "like new Samsung S24" | Category + filter landing pages |
-| Product | "iPhone 15 price Ibrahim Mobiles" | One PDP per product |
-| SKU | "iPhone 15 256GB black grade A" | Merchant feed + JSON-LD `hasVariant` — not separate indexable web URLs |
+| Layer   | What people search                           | What we index                                                          |
+| ------- | -------------------------------------------- | ---------------------------------------------------------------------- |
+| Intent  | "used iPhone 15 PTA", "like new Samsung S24" | Category + filter landing pages                                        |
+| Product | "iPhone 15 price Ibrahim Mobiles"            | One PDP per product                                                    |
+| SKU     | "iPhone 15 256GB black grade A"              | Merchant feed + JSON-LD `hasVariant` — not separate indexable web URLs |
 
 **Variant URL policy (ban-safe, shipped):**
 
-| URL type | Indexed? | Title/copy | Canonical |
-|----------|----------|------------|-----------|
-| Clean PDP `/{category}/{slug}` | Yes (unless staff `noindex`) | Aggregate formula (all in-stock grades/prices) | Self |
-| PDP with `?grade=&storage=` | **No** (`noindex,follow`) | Runtime variant-specific (WhatsApp/social shares) | Clean PDP |
-| Intent surface `?brand=&grade=` | Yes when eligible | Stored `SeoSurface` copy | Self |
-| Merchant feed row | N/A (Shopping/Meta) | Per-variant title | Variant PDP link |
+| URL type                        | Indexed?                     | Title/copy                                        | Canonical        |
+| ------------------------------- | ---------------------------- | ------------------------------------------------- | ---------------- |
+| Clean PDP `/{category}/{slug}`  | Yes (unless staff `noindex`) | Aggregate formula (all in-stock grades/prices)    | Self             |
+| PDP with `?grade=&storage=`     | **No** (`noindex,follow`)    | Runtime variant-specific (WhatsApp/social shares) | Clean PDP        |
+| Intent surface `?brand=&grade=` | Yes when eligible            | Stored `SeoSurface` copy                          | Self             |
+| Merchant feed row               | N/A (Shopping/Meta)          | Per-variant title                                 | Variant PDP link |
 
 **Why not stored SEO per variant combo:** duplicate-content risk, cannibalization, and Google/Merchant policy violations on thin near-duplicate pages. One indexable PDP + feed rows + intent landings captures demand without hundreds of URLs per phone.
 
@@ -74,21 +74,21 @@ flowchart LR
   H -->|rare fix| OUT
 ```
 
-| Layer | Runs | Output | Blocks publish? |
-|-------|------|--------|-----------------|
-| **1. Formula** | Every save; recomputed when variants/prices/stock change | Title + description from facts (price range, grades, attributes, store name) | No — always available |
-| **2. AI polish** | Product publish, material variant change, combo first-seen, grade/attribute save | Natural-language title, description, FAQs/H1 intro → persisted in DB | No — falls back to Layer 1 |
-| **3. Human override** | Admin only when auto copy is wrong | `seo.title` / `seo.description` override fields | No — optional |
+| Layer                 | Runs                                                                             | Output                                                                       | Blocks publish?            |
+| --------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------- |
+| **1. Formula**        | Every save; recomputed when variants/prices/stock change                         | Title + description from facts (price range, grades, attributes, store name) | No — always available      |
+| **2. AI polish**      | Product publish, material variant change, combo first-seen, grade/attribute save | Natural-language title, description, FAQs/H1 intro → persisted in DB         | No — falls back to Layer 1 |
+| **3. Human override** | Admin only when auto copy is wrong                                               | `seo.title` / `seo.description` override fields                              | No — optional              |
 
 **Formula inputs (from variant matrix):** `minPrice`, `maxPrice`, `gradesInStock`, `inStockVariantCount`, `topAttributes` (e.g. PTA, 256GB, color count), `categoryLabel`, `brandName`, `storeName`.
 
 **Example product formulas (code picks best-fit pattern per category):**
 
-| Pattern | Example title |
-|---------|---------------|
-| Price + grades | `iPhone 15 from Rs. 185,000 — Grade A & B \| Ibrahim Mobiles` |
-| Intent + attributes | `Used iPhone 15 — PTA, 256GB, 3 colors in stock` |
-| Brand + condition | `Apple iPhone 15 (Like New & Grade A) \| Ibrahim Mobiles` |
+| Pattern             | Example title                                                 |
+| ------------------- | ------------------------------------------------------------- |
+| Price + grades      | `iPhone 15 from Rs. 185,000 — Grade A & B \| Ibrahim Mobiles` |
+| Intent + attributes | `Used iPhone 15 — PTA, 256GB, 3 colors in stock`              |
+| Brand + condition   | `Apple iPhone 15 (Like New & Grade A) \| Ibrahim Mobiles`     |
 
 **Example product description (one sentence, formula):**
 
@@ -96,20 +96,20 @@ flowchart LR
 
 **Filter page formulas (Phase 3):**
 
-| Field | Formula example |
-|-------|-----------------|
-| Title | `Used {brand} {category} — {grade} \| {storeName}` |
+| Field            | Formula example                                              |
+| ---------------- | ------------------------------------------------------------ |
+| Title            | `Used {brand} {category} — {grade} \| {storeName}`           |
 | Meta description | Short template from combo facts (product count, price range) |
-| H1 + intro | AI on first-seen → `SeoSurface` |
+| H1 + intro       | AI on first-seen → `SeoSurface`                              |
 
 **Focus keyword:** optional in admin; auto-derived from product name + category for checklist scoring. Not required for publish.
 
 **Character limits:**
 
-| Use | Limit | Notes |
-|-----|-------|-------|
-| SERP display (checklist pass) | Title 30–60, description 120–160 | Aligns with `seoChecklist.ts` |
-| DB storage | Title ≤ 200, description ≤ 320 | `SEO_META_FIELD_LIMITS` — truncate at render for SERP |
+| Use                           | Limit                            | Notes                                                 |
+| ----------------------------- | -------------------------------- | ----------------------------------------------------- |
+| SERP display (checklist pass) | Title 30–60, description 120–160 | Aligns with `seoChecklist.ts`                         |
+| DB storage                    | Title ≤ 200, description ≤ 320   | `SEO_META_FIELD_LIMITS` — truncate at render for SERP |
 
 ---
 
@@ -159,17 +159,17 @@ flowchart TB
 
 ### Phase 1 — PDP intelligence (foundation)
 
-*Ship first. Improves all three channels without new routes. Formula layer before AI wiring.*
+_Ship first. Improves all three channels without new routes. Formula layer before AI wiring._
 
-| Task | Detail |
-|------|--------|
+| Task                   | Detail                                                                                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Variant-aware formulas | Extend `composeProductSeo` with `buildProductSeoFacts(product)` → min/max in-stock price, grade list, attribute summary. Feed into title/description patterns (§2). Expose new template vars (`{minPrice}`, `{gradeList}`, etc.) via `titleTemplate`. |
-| JSON-LD upgrade | `productJsonLd` → `ProductGroup` + `hasVariant` / `AggregateOffer` so all in-stock configs appear on one canonical URL. Match visible on-page facts block or risk rich-result drop. |
-| FAQ schema | Auto from grade copy, warranty, attribute labels on PDP. |
-| Visible facts block | ~~Human-readable "specs at a glance"~~ — removed from PDP (facts stay in JSON-LD only). |
-| AI on product publish | Layer 2: facts block in prompt → `seo.title`, `seo.description`, 3–5 FAQs → persist in `product.seo`. |
-| Template fallback | Layer 1 formula always live; AI failure never blocks publish. |
-| Admin UX reframe | SEO tab = **preview** (SERP + social), "Auto-generated" / "AI-generated" badge, one-click **Regenerate**, overrides labeled "Fix only if wrong". Hide focus-keyword guilt for empty field. |
+| JSON-LD upgrade        | `productJsonLd` → `ProductGroup` + `hasVariant` / `AggregateOffer` so all in-stock configs appear on one canonical URL. Match visible on-page facts block or risk rich-result drop.                                                                   |
+| FAQ schema             | Auto from grade copy, warranty, attribute labels on PDP.                                                                                                                                                                                              |
+| Visible facts block    | ~~Human-readable "specs at a glance"~~ — removed from PDP (facts stay in JSON-LD only).                                                                                                                                                               |
+| AI on product publish  | Layer 2: facts block in prompt → `seo.title`, `seo.description`, 3–5 FAQs → persist in `product.seo`.                                                                                                                                                 |
+| Template fallback      | Layer 1 formula always live; AI failure never blocks publish.                                                                                                                                                                                         |
+| Admin UX reframe       | SEO tab = **preview** (SERP + social), "Auto-generated" / "AI-generated" badge, one-click **Regenerate**, overrides labeled "Fix only if wrong". Hide focus-keyword guilt for empty field.                                                            |
 
 **Phase 1 gate:** validate Product/FAQ rich results in Search Console before scaling Phase 3.
 
@@ -179,15 +179,15 @@ flowchart TB
 
 ### Phase 2 — Grade and attribute glossary
 
-*GEO moat; internal links from every PDP and filter page.*
+_GEO moat; internal links from every PDP and filter page._
 
-| Task | Detail |
-|------|--------|
-| Public routes | `/grades/{slug}`, `/attributes/{slug}` from existing admin content. |
+| Task                 | Detail                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Public routes        | `/grades/{slug}`, `/attributes/{slug}` from existing admin content.                                            |
 | Formula + AI on save | Title: `What is {grade}? \| {storeName}`. AI expands grade/attribute records into glossary prose + FAQ schema. |
-| Collection JSON-LD | `ItemList` of in-stock products per grade/attribute. |
-| Sitemap | All active grades and attributes. |
-| Internal linking | PDP and filter pages link to relevant glossary entries. |
+| Collection JSON-LD   | `ItemList` of in-stock products per grade/attribute.                                                           |
+| Sitemap              | All active grades and attributes.                                                                              |
+| Internal linking     | PDP and filter pages link to relevant glossary entries.                                                        |
 
 **Touch files:** new `apps/web/src/app/grades/[slug]/page.tsx`, `apps/web/src/app/attributes/[slug]/page.tsx`, `apps/web/src/app/sitemap.ts`, grade/attribute admin save hooks.
 
@@ -195,28 +195,28 @@ flowchart TB
 
 ### Phase 3 — Intent surfaces (quality-gated)
 
-*All qualifying `category × brand × grade` combos — not merely stock ≥ 1.*
+_All qualifying `category × brand × grade` combos — not merely stock ≥ 1._
 
-| Task | Detail |
-|------|--------|
-| Filter-aware metadata | Category `generateMetadata` reads `searchParams` (brand, grade, attributes). |
-| Canonical normalization | Self-referencing canonical **includes full query string** for indexed combos. Fixed param order (`brand` before `grade`). Non-whitelisted param combos → `noindex`. |
-| Unique copy per combo | Formula title/meta + AI H1 + intro on first-seen → `SeoSurface`. |
-| `SeoSurface` store | Keyed by `categorySlug + brandSlug + gradeSlug` (+ optional attribute axes later). Cache copy; invalidate on stock/catalog change. |
-| Index eligibility | All rules must pass before `index` + sitemap (see table below). |
-| Sitemap expansion | Products + categories + brand filters + eligible combos. Optional cap: prioritize by stock depth / product count if total URLs exceed budget (e.g. 5k). |
-| Collection JSON-LD | `CollectionPage` + `ItemList` per filter surface. |
-| Cannibalization | Clear title/H1 hierarchy: brand-only vs brand+grade. Breadcrumbs parent → child. Data-driven `noindex` on thin brand-only pages when stocked grade child exists (later). |
+| Task                    | Detail                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Filter-aware metadata   | Category `generateMetadata` reads `searchParams` (brand, grade, attributes).                                                                                             |
+| Canonical normalization | Self-referencing canonical **includes full query string** for indexed combos. Fixed param order (`brand` before `grade`). Non-whitelisted param combos → `noindex`.      |
+| Unique copy per combo   | Formula title/meta + AI H1 + intro on first-seen → `SeoSurface`.                                                                                                         |
+| `SeoSurface` store      | Keyed by `categorySlug + brandSlug + gradeSlug` (+ optional attribute axes later). Cache copy; invalidate on stock/catalog change.                                       |
+| Index eligibility       | All rules must pass before `index` + sitemap (see table below).                                                                                                          |
+| Sitemap expansion       | Products + categories + brand filters + eligible combos. Optional cap: prioritize by stock depth / product count if total URLs exceed budget (e.g. 5k).                  |
+| Collection JSON-LD      | `CollectionPage` + `ItemList` per filter surface.                                                                                                                        |
+| Cannibalization         | Clear title/H1 hierarchy: brand-only vs brand+grade. Breadcrumbs parent → child. Data-driven `noindex` on thin brand-only pages when stocked grade child exists (later). |
 
 **Index eligibility matrix (all required):**
 
-| Rule | Threshold |
-|------|-----------|
-| In-stock variants | ≥ 3 across the combo |
-| Distinct products | ≥ 2 |
-| Copy exists | Formula title + (`SeoSurface` intro OR category has description) |
-| Canonical | Normalized query string matches whitelist |
-| Stock | Re-check nightly; zero stock → `noindex` + drop from sitemap |
+| Rule              | Threshold                                                        |
+| ----------------- | ---------------------------------------------------------------- |
+| In-stock variants | ≥ 3 across the combo                                             |
+| Distinct products | ≥ 2                                                              |
+| Copy exists       | Formula title + (`SeoSurface` intro OR category has description) |
+| Canonical         | Normalized query string matches whitelist                        |
+| Stock             | Re-check nightly; zero stock → `noindex` + drop from sitemap     |
 
 **Risk:** aggressive URL count only works with aggressive **quality** controls. One unit in stock = not indexable.
 
@@ -226,15 +226,15 @@ flowchart TB
 
 ### Phase 4 — Shopping feed
 
-*SKU-level discovery without extra web URLs.*
+_SKU-level discovery without extra web URLs._
 
-| Task | Detail |
-|------|--------|
-| Feed format | XML/CSV: one row per in-stock variant (grade, attributes, price, image, availability). |
-| Link target | PDP URL with correct query params (`productHref` / `productAbsoluteUrl`). |
+| Task               | Detail                                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feed format        | XML/CSV: one row per in-stock variant (grade, attributes, price, image, availability).                                                                                             |
+| Link target        | PDP URL with correct query params (`productHref` / `productAbsoluteUrl`).                                                                                                          |
 | Used/refurb fields | `condition` (used/refurbished), accurate `availability`, stable variant `id`, `identifier_exists` when no GTIN. Align with Google Merchant product data spec for used electronics. |
-| Destinations | Google Merchant Center, Meta catalog. |
-| Refresh | On product/variant save + scheduled reconciliation. |
+| Destinations       | Google Merchant Center, Meta catalog.                                                                                                                                              |
+| Refresh            | On product/variant save + scheduled reconciliation.                                                                                                                                |
 
 **Note:** Feed approval is often the Shopping bottleneck — not feed generation.
 
@@ -244,25 +244,25 @@ flowchart TB
 
 ## 5. AI batch — guardrails
 
-| Rule | Why |
-|------|-----|
-| Store output in DB; never call AI at request time | Fast pages, predictable latency and cost |
-| Facts block required in every prompt | "Use only these facts. Do not invent specs." |
-| Regenerate on catalog drift | Variants, prices, stock, grade labels/copy, attribute labels |
-| SERP limits enforced post-generation | Title ≤ 60, description ≤ 160 for checklist pass; truncate at render |
-| Formula fallback always | Publish never blocked |
-| Admin: badge + Regenerate + override | Review workflow, not authoring workflow |
-| Log prompt version + model id per generation | Audit and rollback |
+| Rule                                              | Why                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| Store output in DB; never call AI at request time | Fast pages, predictable latency and cost                             |
+| Facts block required in every prompt              | "Use only these facts. Do not invent specs."                         |
+| Regenerate on catalog drift                       | Variants, prices, stock, grade labels/copy, attribute labels         |
+| SERP limits enforced post-generation              | Title ≤ 60, description ≤ 160 for checklist pass; truncate at render |
+| Formula fallback always                           | Publish never blocked                                                |
+| Admin: badge + Regenerate + override              | Review workflow, not authoring workflow                              |
+| Log prompt version + model id per generation      | Audit and rollback                                                   |
 
 **Trigger matrix:**
 
-| Event | Layer 1 (formula) | Layer 2 (AI) |
-|-------|-------------------|--------------|
-| Product publish / material variant change | Recompute immediately | `seo.title`, `seo.description`, PDP FAQs |
-| Price or stock change (material) | Recompute | Regenerate if title/description references price/grades |
-| Grade / attribute save | Glossary title formula | Glossary body, glossary FAQs |
-| Grade label or copy change | — | Regenerate affected product FAQs + filter intros |
-| New eligible combo (category × brand × grade) | Filter title + meta | H1 + intro → `SeoSurface` |
+| Event                                         | Layer 1 (formula)      | Layer 2 (AI)                                            |
+| --------------------------------------------- | ---------------------- | ------------------------------------------------------- |
+| Product publish / material variant change     | Recompute immediately  | `seo.title`, `seo.description`, PDP FAQs                |
+| Price or stock change (material)              | Recompute              | Regenerate if title/description references price/grades |
+| Grade / attribute save                        | Glossary title formula | Glossary body, glossary FAQs                            |
+| Grade label or copy change                    | —                      | Regenerate affected product FAQs + filter intros        |
+| New eligible combo (category × brand × grade) | Filter title + meta    | H1 + intro → `SeoSurface`                               |
 
 ---
 
@@ -270,38 +270,38 @@ flowchart TB
 
 To ensure the storefront UX and data integrity remain pristine, the SEO pipeline guarantees:
 
-| Guarantee | Enforcement |
-|-----------|-------------|
-| **Strict Separation** | SEO generation writes exclusively to `seo.title` and `seo.description`. It **never** modifies `product.name`, H1 tags, variants, or storefront UI. |
-| **Override Supremacy** | A manual override in the admin `SeoPanel` **always** wins. Automated regeneration will never overwrite a human-provided value. |
-| **Writing Style Rules** | AI prompts must enforce `writing-style.md` (plain ASCII, no emojis, no marketing fluff, no invented specs). |
-| **Length Validation** | Generated copy must pass `seoChecklist.ts` length limits before saving to the DB. |
+| Guarantee               | Enforcement                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Strict Separation**   | SEO generation writes exclusively to `seo.title` and `seo.description`. It **never** modifies `product.name`, H1 tags, variants, or storefront UI. |
+| **Override Supremacy**  | A manual override in the admin `SeoPanel` **always** wins. Automated regeneration will never overwrite a human-provided value.                     |
+| **Writing Style Rules** | AI prompts must enforce `writing-style.md` (plain ASCII, no emojis, no marketing fluff, no invented specs).                                        |
+| **Length Validation**   | Generated copy must pass `seoChecklist.ts` length limits before saving to the DB.                                                                  |
 
 ---
 
 ## 7. Copy source reference
 
-| Field | Layer 1 (formula) | Layer 2 (AI) | Layer 3 (human) |
-|-------|-------------------|--------------|-----------------|
-| Product title | Always (variant-aware) | Polish on publish | Override if wrong |
-| Product meta description | Always | Polish on publish | Override if wrong |
-| PDP FAQ schema | — | Primary | — |
-| Filter page title / meta | Primary | Polish optional | Override if wrong |
-| Filter page H1 + intro | — | Primary on first-seen | Override if wrong |
-| Glossary title | Primary | — | Override if wrong |
-| Glossary body | — | Primary on save | Override if wrong |
-| `CollectionPage` / `ProductGroup` JSON-LD | Template only | No | No |
-| Sitemap / index rules | Rule engine only | No | No |
+| Field                                     | Layer 1 (formula)      | Layer 2 (AI)          | Layer 3 (human)   |
+| ----------------------------------------- | ---------------------- | --------------------- | ----------------- |
+| Product title                             | Always (variant-aware) | Polish on publish     | Override if wrong |
+| Product meta description                  | Always                 | Polish on publish     | Override if wrong |
+| PDP FAQ schema                            | —                      | Primary               | —                 |
+| Filter page title / meta                  | Primary                | Polish optional       | Override if wrong |
+| Filter page H1 + intro                    | —                      | Primary on first-seen | Override if wrong |
+| Glossary title                            | Primary                | —                     | Override if wrong |
+| Glossary body                             | —                      | Primary on save       | Override if wrong |
+| `CollectionPage` / `ProductGroup` JSON-LD | Template only          | No                    | No                |
+| Sitemap / index rules                     | Rule engine only       | No                    | No                |
 
 ---
 
 ## 8. Success metrics
 
-| Channel | Signal | Horizon |
-|---------|--------|---------|
-| Google organic | Impressions/clicks on category, filter, PDP URLs in Search Console; rich result coverage for Product/FAQ | 6 months |
-| GEO / AIO | Glossary citations; branded queries in Perplexity/ChatGPT; AI crawler referrers (noisy) | 12 months — less predictable than organic |
-| Shopping | Feed approval rate; impression share per variant row; ROAS | 6 months |
+| Channel        | Signal                                                                                                   | Horizon                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Google organic | Impressions/clicks on category, filter, PDP URLs in Search Console; rich result coverage for Product/FAQ | 6 months                                  |
+| GEO / AIO      | Glossary citations; branded queries in Perplexity/ChatGPT; AI crawler referrers (noisy)                  | 12 months — less predictable than organic |
+| Shopping       | Feed approval rate; impression share per variant row; ROAS                                               | 6 months                                  |
 
 ---
 
@@ -327,16 +327,16 @@ To ensure the storefront UX and data integrity remain pristine, the SEO pipeline
 
 ## 11. Related code
 
-| Area | Path |
-|------|------|
-| SEO composition | `packages/shared/src/seo/composeSeoMeta.ts` |
-| Title template | `packages/shared/src/seo/titleTemplate.ts` |
-| SEO checklist | `packages/shared/src/seo/seoChecklist.ts` |
-| SEO field limits | `packages/shared/src/seo/seoMeta.ts` |
-| JSON-LD | `apps/web/src/lib/seo/jsonLd.ts` |
-| PDP metadata | `apps/web/src/app/[category]/[slug]/page.tsx` |
-| Category metadata | `apps/web/src/app/[category]/page.tsx` |
-| Sitemap | `apps/web/src/app/sitemap.ts` |
-| Product URLs | `apps/web/src/lib/catalog/productPaths.ts` |
-| Admin SEO panel | `apps/admin/src/app/settings/_components/SeoPanel.tsx` |
-| Admin SEO preview | `apps/admin/src/lib/seo/resolveCatalogSeo.ts` |
+| Area              | Path                                                   |
+| ----------------- | ------------------------------------------------------ |
+| SEO composition   | `packages/shared/src/seo/composeSeoMeta.ts`            |
+| Title template    | `packages/shared/src/seo/titleTemplate.ts`             |
+| SEO checklist     | `packages/shared/src/seo/seoChecklist.ts`              |
+| SEO field limits  | `packages/shared/src/seo/seoMeta.ts`                   |
+| JSON-LD           | `apps/web/src/lib/seo/jsonLd.ts`                       |
+| PDP metadata      | `apps/web/src/app/[category]/[slug]/page.tsx`          |
+| Category metadata | `apps/web/src/app/[category]/page.tsx`                 |
+| Sitemap           | `apps/web/src/app/sitemap.ts`                          |
+| Product URLs      | `apps/web/src/lib/catalog/productPaths.ts`             |
+| Admin SEO panel   | `apps/admin/src/app/settings/_components/SeoPanel.tsx` |
+| Admin SEO preview | `apps/admin/src/lib/seo/resolveCatalogSeo.ts`          |

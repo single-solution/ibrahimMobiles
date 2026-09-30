@@ -22,10 +22,10 @@ Shoppers only see products that pass the [visibility cascade](../README.md#1-cat
 
 Create under each category — e.g. `storage`, `color`, `pta-status`, `ram`.
 
-| Field | Purpose |
-| ----- | ------- |
-| **Options** | Template values + labels (e.g. `128gb` / `128 GB`) |
-| **Visibility** | Shop filters: always, by brand, or by grade |
+| Field             | Purpose                                            |
+| ----------------- | -------------------------------------------------- |
+| **Options**       | Template values + labels (e.g. `128gb` / `128 GB`) |
+| **Visibility**    | Shop filters: always, by brand, or by grade        |
 | **Card position** | Product card display: overlay, title chips, hidden |
 
 **Rule:** Model-specific colors → product **custom options**, not new global options.
@@ -48,23 +48,23 @@ flowchart LR
 
 ### Step 2 — Attributes & variants
 
-| Field | Purpose |
-| ----- | ------- |
-| `attributeSlugs` | Enabled category attributes |
-| `attributeOptionPool` | Whitelisted global option values per slug |
-| `attributeCustomOptions` | Product-only values + labels |
-| `attributeDefaults` | Pre-fill for new variant rows |
+| Field                    | Purpose                                   |
+| ------------------------ | ----------------------------------------- |
+| `attributeSlugs`         | Enabled category attributes               |
+| `attributeOptionPool`    | Whitelisted global option values per slug |
+| `attributeCustomOptions` | Product-only values + labels              |
+| `attributeDefaults`      | Pre-fill for new variant rows             |
 
 **Each variant row**
 
-| Field | Rule |
-| ----- | ---- |
-| Grade | Active grade for category |
-| Price | Integer PKR |
-| Quantity | Stock count |
-| Warranty days | Optional; ≥30 days shown as months on storefront |
-| In stock toggle | `forceOutOfStock` — sold out UI, qty unchanged |
-| Attribute picks | From pool only |
+| Field           | Rule                                             |
+| --------------- | ------------------------------------------------ |
+| Grade           | Active grade for category                        |
+| Price           | Integer PKR                                      |
+| Quantity        | Stock count                                      |
+| Warranty days   | Optional; ≥30 days shown as months on storefront |
+| In stock toggle | `forceOutOfStock` — sold out UI, qty unchanged   |
+| Attribute picks | From pool only                                   |
 
 **Admin rejects:** duplicate combos per grade; values outside pool; zero variants.
 
@@ -84,22 +84,22 @@ flowchart TD
 
 ### Hide without deleting
 
-| Action | Effect |
-| ------ | ------ |
+| Action                      | Effect                                      |
+| --------------------------- | ------------------------------------------- |
 | Deactivate (`isActive` off) | Hidden on storefront; orders keep snapshots |
-| Archive | Hidden + off default admin list |
-| Force sold out | Variant shows sold out; qty preserved |
+| Archive                     | Hidden + off default admin list             |
+| Force sold out              | Variant shows sold out; qty preserved       |
 
 ---
 
 ## Storefront behavior
 
-| Surface | Behavior |
-| ------- | -------- |
-| Listing filters | Only values present on visible variants in result set |
-| PDP configurator | Product `attributeSlugs` + merged pool labels |
-| URL params | Grade + attributes; invalid → client reset |
-| Closest match | Snap to nearest stocked variant + WhatsApp CTA |
+| Surface          | Behavior                                              |
+| ---------------- | ----------------------------------------------------- |
+| Listing filters  | Only values present on visible variants in result set |
+| PDP configurator | Product `attributeSlugs` + merged pool labels         |
+| URL params       | Grade + attributes; invalid → client reset            |
+| Closest match    | Snap to nearest stocked variant + WhatsApp CTA        |
 
 ---
 
@@ -111,11 +111,11 @@ flowchart LR
   LINE --> ORD[Order immutable price/name]
 ```
 
-| Change | Past orders | Open carts |
-| ------ | ----------- | ---------- |
-| Edit price/qty same `_id` | Unchanged | Re-prices on fetch |
-| Replace all variants (new `_id`s) | Unchanged | May fail at checkout — refresh cart |
-| Rename product | Unchanged | Name updates on fetch |
+| Change                            | Past orders | Open carts                          |
+| --------------------------------- | ----------- | ----------------------------------- |
+| Edit price/qty same `_id`         | Unchanged   | Re-prices on fetch                  |
+| Replace all variants (new `_id`s) | Unchanged   | May fail at checkout — refresh cart |
+| Rename product                    | Unchanged   | Name updates on fetch               |
 
 ---
 

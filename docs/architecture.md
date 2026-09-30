@@ -6,29 +6,32 @@ Technical map of the Ibrahim Mobiles monorepo — apps, packages, MongoDB, secur
 
 ## Stack
 
-| Layer | Choice |
-| ----- | ------ |
-| Runtime | Node.js 22+ |
-| Monorepo | npm workspaces + Turborepo |
-| Framework | Next.js 16 (App Router), React 19 |
-| Database | MongoDB via Mongoose (`packages/db`) |
-| Auth | Auth.js — separate sessions for customers and admin |
-| Storage | Cloudflare R2 (S3-compatible, `AWS_S3_ENDPOINT`) |
-| Styling | Tailwind CSS 4 |
-| Customer OTP | Console — codes print to server logs (Meta WhatsApp Cloud not enabled) |
-| Online payments | Not enabled — bank transfer and/or cash on delivery only |
-| Staff alerts | SMTP email to all active team members |
-| Customer contact | Store WhatsApp number as a link (not Meta Cloud API) |
-| AI chat | OpenAI, Google Gemini, or Anthropic (optional; DB or env keys) |
+| Layer            | Choice                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Runtime          | Node.js 22.x (`engines`, `.nvmrc`, `.node-version`)                                                               |
+| Monorepo         | npm workspaces + Turborepo                                                                                        |
+| Framework        | Next.js 16 (App Router), React 19                                                                                 |
+| Database         | MongoDB via Mongoose (`packages/db`)                                                                              |
+| Auth             | Auth.js — separate sessions for customers and admin                                                               |
+| Storage          | Cloudflare R2 (S3-compatible, `AWS_S3_ENDPOINT`)                                                                  |
+| Styling          | Tailwind CSS 4                                                                                                    |
+| Hosting          | Vercel — two projects (`apps/web`, `apps/admin`), see [go-live.md](go-live.md)                                    |
+| Customer OTP     | Connectivity.pk WhatsApp gateway (`apps/web/src/lib/otp/connectivityPkProvider.ts`); console provider is dev-only |
+| Payments         | Bank transfer and/or cash on delivery only — online card / gateway code removed                                   |
+| Staff alerts     | SMTP email to all active team members                                                                             |
+| Customer contact | Store WhatsApp number as a link (not Meta Cloud API)                                                              |
+| AI chat          | OpenAI, Google Gemini, or Anthropic (optional; DB or env keys)                                                    |
+| Rate limits      | Upstash Redis REST (shared) when configured; per-instance memory fallback                                         |
+| Tests            | Vitest (`vitest.config.ts`, colocated `*.test.ts`)                                                                |
 
 ---
 
 ## Applications
 
-| App | Package | Dev port | Role |
-| --- | ------- | -------- | ---- |
-| Storefront | `@store/web` | 3000 | Shop, cart, checkout, account, chat |
-| Admin | `@store/admin` | 3001 | Catalog, orders, customers, offers, settings |
+| App        | Package        | Dev port | Role                                         |
+| ---------- | -------------- | -------- | -------------------------------------------- |
+| Storefront | `@store/web`   | 3000     | Shop, cart, checkout, account, chat          |
+| Admin      | `@store/admin` | 3001     | Catalog, orders, customers, offers, settings |
 
 Both share one MongoDB database and one Cloudflare R2 bucket.
 
@@ -44,6 +47,8 @@ graph TB
   end
   subgraph external [External services]
     RS[SMTP]
+    OTP[Connectivity.pk WhatsApp]
+    RL[Upstash Redis]
   end
   WEB --> MONGO
   ADM --> MONGO
@@ -51,18 +56,22 @@ graph TB
   ADM --> BLOB
   ADM --> RS
   WEB --> RS
+  WEB --> OTP
+  WEB --> RL
+  ADM --> RL
+  ADM -->|POST /api/revalidate| WEB
 ```
 
 ---
 
 ## Packages
 
-| Package | Purpose |
-| ------- | ------- |
-| `@store/db` | Models, connection, inventory, order numbers, staff notify contacts, atomic order/offer transitions |
-| `@store/shared` | Client-safe domain logic — pricing, offers, attributes, chat, validation, formatters |
-| `@store/shared/server` | **Server-only** — notifications (email/WhatsApp), `assertServerEnv`, `resolveStorageProvider` (imports `@store/db`) |
-| `@store/ui` | Buttons, selects, quantity stepper |
+| Package                | Purpose                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@store/db`            | Models, connection, inventory, order numbers (counter), order transitions + expiry, integration settings (encrypted), staff notify contacts |
+| `@store/shared`        | Client-safe domain logic — pricing, offers, attributes, chat, validation, formatters                                                        |
+| `@store/shared/server` | **Server-only** — notifications (SMTP email), `assertServerEnv`, `resolveStorageProvider`                                                   |
+| `@store/ui`            | Buttons, selects, quantity stepper                                                                                                          |
 
 **Import rule:** Client components and shared UI **must not** import `@store/shared/server` or anything that pulls Mongo into the browser bundle. Server route handlers and `packages/db` use `@store/shared/server` for outbound notifications.
 
@@ -88,10 +97,10 @@ sequenceDiagram
   A-->>N: void staff/customer notify
 ```
 
-| App | API location | Rules |
-| --- | ------------ | ----- |
-| Storefront | `apps/web/src/app/api/` | Prices + stock re-validated at order placement; idempotency key required |
-| Admin | `apps/admin/src/app/api/` | Permission per handler; activity log non-blocking |
+| App        | API location              | Rules                                                                                            |
+| ---------- | ------------------------- | ------------------------------------------------------------------------------------------------ |
+| Storefront | `apps/web/src/app/api/`   | Prices + stock re-validated at order placement (one Mongo transaction); idempotency key required |
+| Admin      | `apps/admin/src/app/api/` | Permission per handler; activity log non-blocking                                                |
 
 **Serializers** per app — different DTO shapes for the same Mongo documents.
 
@@ -101,7 +110,7 @@ sequenceDiagram
 2. Authenticate customer (when required)
 3. Parse + validate body (shared Zod-style validators)
 4. Execute business logic + DB (atomic where status/stock/offers change)
-5. Fire-and-forget notifications (`void` — never block response)
+5. Fire-and-forget side effects (`void` / `after()` — never block response)
 6. Respond with safe DTO
 
 ### Admin API handler sequence
@@ -117,28 +126,36 @@ sequenceDiagram
 
 ## Security boundaries
 
-| Concern | Implementation |
-| ------- | -------------- |
-| Checkout pricing | Server-only; offers filtered by eligibility + schedule; `incrementOfferUsageCounts` atomic |
-| Payment webhooks | Signature/hash verification; PayFast uses constant-time compare |
-| Order status races | `claimOrderStatusTransition` — conditional updates |
-| Admin sessions | JWT includes `passwordChangedAtMs`; invalidated on reset |
-| Settings writes | Allowlisted keys per route (e.g. SEO fields scoped) |
-| Storefront headers | CSP, HSTS (prod), `X-Frame-Options: DENY`, `nosniff` |
-| Rate limiting | In-memory token bucket (`@store/shared/rateLimit`) — swap for Redis at scale |
+| Concern            | Implementation                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Checkout pricing   | Server-only; offers filtered by eligibility + schedule; `incrementOfferUsageCounts` atomic                                                                         |
+| Order status races | `claimOrderStatusTransition` conditional updates + `canTransitionOrderStatus` matrix; loyalty / offer-usage / stock side effects guarded by idempotent order flags |
+| Order idempotency  | Compound unique index `{ customerId, idempotencyKey }` (migrate with `scripts/migrate-order-indexes.mjs`)                                                          |
+| Secrets at rest    | Integration secrets AES-256-GCM encrypted with `SETTINGS_ENCRYPTION_KEY`; plaintext legacy values still read                                                       |
+| Cron / revalidate  | `CRON_SECRET` / `REVALIDATE_SECRET` bearer tokens, constant-time compare                                                                                           |
+| Admin sessions     | JWT includes `passwordChangedAtMs`; invalidated on reset                                                                                                           |
+| Settings writes    | Allowlisted keys per route (e.g. SEO fields scoped)                                                                                                                |
+| Storefront headers | CSP (`'unsafe-inline'` scripts still required), HSTS (prod), `X-Frame-Options: DENY`, `nosniff`                                                                    |
+| Rate limiting      | `@store/shared` `checkRateLimit` — Upstash Redis REST when `UPSTASH_REDIS_REST_URL/TOKEN` set, else per-instance memory. Client IP from `x-vercel-forwarded-for`   |
+| API caching        | `responseHelpers` default to `Cache-Control: no-store`; public catalog JSON opts in to `s-maxage`                                                                  |
+| Error logging      | `onRequestError` in both `instrumentation.ts` → structured pino log with `requestId` (`x-vercel-id`)                                                               |
 
 ---
 
 ## Performance (storefront)
 
-| Mechanism | Location | Effect |
-| --------- | -------- | ------ |
-| ISR `revalidate = 30` | Hot routes | Fresh catalog without per-hit DB on every view |
-| `warmStorefrontReadCaches()` | `instrumentation.ts` → `cached.ts` | Settings/categories/grades/attributes warm after Mongo connect |
-| `generateStaticParams` | Category pages | Prebuild active category slugs |
-| `IdleRoutePrefetch` | `AppShell` | Prefetch likely next routes after idle |
-| Image optimizer | `next.config` | AVIF/WebP + 7-day optimizer cache |
-| Motion | `RevealRoot`, `NavigationProgress`, `RouteTransition` | UX polish — separate from data caching |
+| Mechanism                                 | Location                                                                                                           | Effect                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `unstable_cache` 1h (offers 5 min) + tags | `apps/web/src/lib/core/cached.ts`                                                                                  | Tags `storefront` / `settings` / `catalog` / `offers`; freshness is tag-driven, not time-driven |
+| Cross-app revalidate                      | Admin `bustAdminCaches()` → `after()` → storefront `POST /api/revalidate` (Bearer `REVALIDATE_SECRET`, `{ tags }`) | Admin edits visible on next storefront request                                                  |
+| Static routes                             | `/` (ISR redirect), `/{category}` (SSG/ISR + `generateStaticParams`), `/deals`, `/about`                           | CDN-served; filters resolve client-side via `/api/products` + `/api/facets`                     |
+| Rewrites                                  | `next.config.ts`                                                                                                   | `/?q=` → `/_search` (noindex); filtered document URLs → dynamic `/_listing/{category}`          |
+| Proxy                                     | `apps/web/src/proxy.ts` matcher `/account/:path*` only                                                             | No JWT decode on public pages                                                                   |
+| `IdleRoutePrefetch`                       | `AppShell`                                                                                                         | Prefetch catalog home + `/deals` after idle (fast connections only)                             |
+| Images                                    | `next.config` `images.unoptimized`                                                                                 | Pre-sized R2 WebP served directly                                                               |
+| Motion                                    | `RevealRoot`, `NavigationProgress`, `RouteTransition`                                                              | UX polish — separate from data caching                                                          |
+
+Mongo connection (`packages/db/src/connection.ts`): 5s selection/connect timeouts, `maxPoolSize` 5, zlib compression, IPv4. No query warming at boot — `instrumentation.ts` only validates env and opens the connection.
 
 ---
 
@@ -161,7 +178,7 @@ flowchart LR
     ISN[inquiryStaffNotify]
     STAFF[staffAlertDispatch]
     RS[smtpEmail]
-    WA[whatsappCloudApi]
+    WA[whatsappCloudApi — dormant]
   end
   OP --> FIRE --> OEN --> STAFF
   CH --> ISN --> STAFF
@@ -172,28 +189,31 @@ flowchart LR
   FIRE --> TARGETS
 ```
 
-Configuration merges **Integrations** document (Mongo) with env fallbacks. Shop Health (`apps/admin/src/lib/server/shopHealth.ts`) reads the same sources.
+Configuration merges **Integrations** document (Mongo) with env fallbacks. Shop Health (`apps/admin/src/lib/server/shopHealth.ts`) reads the same sources. WhatsApp dispatch returns early because no template names are configured — email is the only live channel.
 
 ---
 
 ## MongoDB collections
 
-| Collection | Domain |
-| ---------- | ------ |
-| `categories` | Catalog groupings |
-| `brands` | Brands per category |
-| `grades` | Condition tiers |
-| `attributes` | Filter/config dimensions |
-| `products` | Listings + embedded `variants[]` |
-| `offers` | Promotional rules + usage counters |
-| `orders` | Checkout snapshots + status + idempotency key |
-| `customers` | Phone identity, addresses |
-| `loyaltyaccounts` | Balances + ledger |
-| `inquiries` | Chat threads + bot pause fields |
-| `users` | Admin accounts |
-| `settings` | Store configuration |
-| `otpcodes` | Customer sign-in codes |
-| `activityentries` | Admin audit log |
+| Collection        | Domain                                                             |
+| ----------------- | ------------------------------------------------------------------ |
+| `categories`      | Catalog groupings                                                  |
+| `brands`          | Brands per category                                                |
+| `grades`          | Condition tiers                                                    |
+| `attributes`      | Filter/config dimensions                                           |
+| `products`        | Listings + embedded `variants[]`                                   |
+| `offers`          | Promotional rules + usage counters                                 |
+| `orders`          | Checkout snapshots + status + idempotency key + reservation expiry |
+| `counters`        | Per-year order-number sequence                                     |
+| `customers`       | Phone identity, addresses                                          |
+| `loyaltyaccounts` | Balances + ledger                                                  |
+| `inquiries`       | Chat threads + bot pause fields                                    |
+| `users`           | Admin accounts                                                     |
+| `settings`        | Store configuration                                                |
+| `otpcodes`        | Customer sign-in codes                                             |
+| `activityentries` | Admin audit log                                                    |
+| `analyticsevents` | Storefront telemetry (TTL 90 days)                                 |
+| `seosurfaces`     | Intent-landing SEO stats (nightly reconcile)                       |
 
 ### Product document
 
@@ -216,13 +236,13 @@ classDiagram
 
 ### Inquiry chat fields
 
-| Field | Purpose |
-| ----- | ------- |
-| `assistantMuted` | Bot paused on thread |
-| `assistantMuteReason` | `escalation` or `manual` |
-| `assistantMutedAt` | When paused |
+| Field                    | Purpose                   |
+| ------------------------ | ------------------------- |
+| `assistantMuted`         | Bot paused on thread      |
+| `assistantMuteReason`    | `escalation` or `manual`  |
+| `assistantMutedAt`       | When paused               |
 | `assistantMutedByUserId` | Admin who paused (manual) |
-| `escalatedAt` | Escalation timestamp |
+| `escalatedAt`            | Escalation timestamp      |
 
 ---
 
@@ -242,12 +262,13 @@ flowchart LR
 
 ## What is not in this repo
 
-| Item | Note |
-| ---- | ---- |
-| Seed scripts | Catalog via Admin |
-| Standalone API server | Next.js route handlers |
-| Job queue / Redis | Inline side effects; rate limits in-process |
-| Low-stock email/WhatsApp | Dashboard + bell only |
+| Item                     | Note                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| Seed scripts             | Catalog via Admin                                                                          |
+| Standalone API server    | Next.js route handlers                                                                     |
+| Job queue                | Inline / `after()` side effects; two daily Vercel crons (`seo-reconcile`, `expire-orders`) |
+| Migration framework      | One-off scripts in `scripts/` (e.g. `migrate-order-indexes.mjs`)                           |
+| Low-stock email/WhatsApp | Dashboard + bell only                                                                      |
 
 ---
 
@@ -257,4 +278,3 @@ flowchart LR
 - [go-live.md](go-live.md) — production launch
 - [website-audit.md](website-audit.md) — audit checklist
 - [setup.md](setup.md) — install
-

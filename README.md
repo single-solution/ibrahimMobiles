@@ -6,15 +6,15 @@ Domain specification for the storefront, checkout, chat, loyalty, orders, and ad
 
 ## Documentation
 
-| Document | Purpose |
-| -------- | ------- |
-| [Setup & onboarding](docs/setup.md) | Install, env vars, local dev, troubleshooting |
-| [Go-live runbook](docs/go-live.md) | Production deploy, integrations, smoke test, launch checklist |
-| [Architecture](docs/architecture.md) | Monorepo layout, apps, packages, MongoDB, security boundaries |
-| [Catalog operations](docs/catalog.md) | Products, attributes, pools, variants in Admin |
-| [Website audit guide](docs/website-audit.md) | Checklist for auditing storefront + admin |
+| Document                                             | Purpose                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Setup & onboarding](docs/setup.md)                  | Install, env vars, local dev, troubleshooting                                   |
+| [Go-live runbook](docs/go-live.md)                   | Production deploy, integrations, smoke test, launch checklist                   |
+| [Architecture](docs/architecture.md)                 | Monorepo layout, apps, packages, MongoDB, security boundaries                   |
+| [Catalog operations](docs/catalog.md)                | Products, attributes, pools, variants in Admin                                  |
+| [Website audit guide](docs/website-audit.md)         | Checklist for auditing storefront + admin                                       |
 | [Engineering handbook](docs/engineering-handbook.md) | Project standards, optimizations inventory, vibeCodingRules gaps, new-dev rules |
-| [SEO automation plan](docs/seo-automation-plan.md) | Intent surfaces, AI batch copy, glossary, feeds (GEO/AIO + organic + Shopping) |
+| [SEO automation plan](docs/seo-automation-plan.md)   | Intent surfaces, AI batch copy, glossary, feeds (GEO/AIO + organic + Shopping)  |
 
 ```mermaid
 graph LR
@@ -69,11 +69,11 @@ flowchart TB
   G --> V
 ```
 
-| Layer | Where | Purpose |
-| ----- | ----- | ------- |
-| **Category attribute** | `attributes` collection | Shared dimensions (Storage, Color, PTA, …) with `options[]` for filters and labels. |
-| **Product config** | `attributeSlugs`, pools, custom options, defaults | Which dimensions apply; whitelisted values; product-only values. |
-| **Variant row** | `products.variants[]` | SKU: `gradeSlug`, `priceRupees`, `quantity`, `forceOutOfStock`, `warrantyDays` (default **14 days** when unset), attributes. |
+| Layer                  | Where                                             | Purpose                                                                                                                      |
+| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Category attribute** | `attributes` collection                           | Shared dimensions (Storage, Color, PTA, …) with `options[]` for filters and labels.                                          |
+| **Product config**     | `attributeSlugs`, pools, custom options, defaults | Which dimensions apply; whitelisted values; product-only values.                                                             |
+| **Variant row**        | `products.variants[]`                             | SKU: `gradeSlug`, `priceRupees`, `quantity`, `forceOutOfStock`, `warrantyDays` (default **14 days** when unset), attributes. |
 
 **Rule:** Variant values must sit in the product pool. Duplicate combinations within the same grade are rejected.
 
@@ -96,14 +96,14 @@ flowchart TD
 
 ### Core entities
 
-| Entity | Key rules |
-| ------ | --------- |
-| **Category** | Slug, marketing content, SEO. Inactive → all products hidden. |
-| **Brand** | Per-category scope. Product form filters brands by category. |
-| **Grade** | Condition tier — badge, color, notes, video on PDP. |
-| **Attribute** | Filter visibility (always / by brand / by grade); card position on listings. |
-| **Product** | Up to **8** shared images; `isActive`, `isArchived`, `isFeatured`. |
-| **Variant** | In stock when `quantity > 0` and not `forceOutOfStock`. Stock reserved at order placement. |
+| Entity        | Key rules                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| **Category**  | Slug, marketing content, SEO. Inactive → all products hidden.                              |
+| **Brand**     | Per-category scope. Product form filters brands by category.                               |
+| **Grade**     | Condition tier — badge, color, notes, video on PDP.                                        |
+| **Attribute** | Filter visibility (always / by brand / by grade); card position on listings.               |
+| **Product**   | Up to **8** shared images; `isActive`, `isArchived`, `isFeatured`.                         |
+| **Variant**   | In stock when `quantity > 0` and not `forceOutOfStock`. Stock reserved at order placement. |
 
 ---
 
@@ -128,29 +128,29 @@ flowchart TB
   end
 ```
 
-| Surface | Behavior |
-| ------- | -------- |
-| **Desktop header** | Home, Deals, About, Search overlay, Account/Sign in, Cart dropdown. |
-| **Mobile tab bar** | Home, Deals, **Support** (chat), Cart, Account. |
-| **Chat** | On **every** storefront page when enabled — desktop FAB + mobile Support tab. Disabled → WhatsApp. |
-| **Notice banner** | Optional; dismissible per session (Settings → Notices). |
-| **Chat / search load** | Deferred after idle (~1.5s) to reduce initial blocking. |
+| Surface                | Behavior                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| **Desktop header**     | Home, Deals, About, Search overlay, Account/Sign in, Cart dropdown.                                |
+| **Mobile tab bar**     | Home, Deals, **Support** (chat), Cart, Account.                                                    |
+| **Chat**               | On **every** storefront page when enabled — desktop FAB + mobile Support tab. Disabled → WhatsApp. |
+| **Notice banner**      | Optional; dismissible per session (Settings → Notices).                                            |
+| **Chat / search load** | Deferred after idle (~1.5s) to reduce initial blocking.                                            |
 
 ### Route map
 
-| Route | Behavior |
-| ----- | -------- |
-| `/` | No `?q=` → first active category. `/?q=` → global search (24/page, max 100 chars). |
-| `/{category}` | Listing + URL filters. Inactive → coming soon. |
-| `/{category}/{slug}` | PDP; wrong category in URL → canonical redirect. |
-| `/deals` | Catalog deal pills + checkout offer chips + product grid. |
-| `/cart` | Full-page cart (browser storage). |
-| `/checkout` | Guests can view; **place order requires sign-in**. |
-| `/checkout/success?order=` | Confirmation — auth required. |
-| `/about` | Marketing — hero, categories, process, grades, visit store. |
-| `/account/*` | Protected except `/account/sign-in`. |
+| Route                      | Behavior                                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                        | Static (ISR) redirect to the first active category. `/?q=` is rewritten to the internal `/_search` route → global search (24/page, max 100 chars, `noindex`).                                                                                                 |
+| `/{category}`              | Static (SSG/ISR) listing; filters resolve client-side via `/api/products` + `/api/facets`. A filtered **document** request (shared link, crawler) is rewritten to the internal `/_listing/{category}` route for server-rendered HTML. Inactive → coming soon. |
+| `/{category}/{slug}`       | PDP; wrong category in URL → canonical redirect.                                                                                                                                                                                                              |
+| `/deals`                   | Catalog deal pills + checkout offer chips + product grid.                                                                                                                                                                                                     |
+| `/cart`                    | Full-page cart (browser storage).                                                                                                                                                                                                                             |
+| `/checkout`                | Guests can view; **place order requires sign-in**.                                                                                                                                                                                                            |
+| `/checkout/success?order=` | Confirmation — auth required.                                                                                                                                                                                                                                 |
+| `/about`                   | Marketing — hero, categories, process, grades, visit store.                                                                                                                                                                                                   |
+| `/account/*`               | Protected except `/account/sign-in`.                                                                                                                                                                                                                          |
 
-Reserved segments (not categories): `about`, `account`, `api`, `cart`, `checkout`, `deals`.
+Reserved segments (not categories): `about`, `account`, `api`, `cart`, `checkout`, `deals`. Only `/account/*` runs the auth proxy (`apps/web/src/proxy.ts`); every other route stays CDN-cacheable.
 
 ---
 
@@ -166,24 +166,24 @@ flowchart LR
   LIVE --> SUBMIT[Submit to /?q=]
 ```
 
-| Rule | Value |
-| ---- | ----- |
-| Debounce | ~220ms |
-| Recent searches | 5 in browser storage |
-| API rate | 60/min/IP |
-| Search backend | Atlas Search when index exists; regex fallback otherwise |
+| Rule            | Value                                                    |
+| --------------- | -------------------------------------------------------- |
+| Debounce        | ~350ms                                                   |
+| Recent searches | 5 in browser storage                                     |
+| API rate        | 60/min/IP                                                |
+| Search backend  | Atlas Search when index exists; regex fallback otherwise |
 
 ### Category listing
 
-| Filter (AND) | URL param |
-| ------------ | --------- |
-| Brand | `brand` |
-| Grade | `grade` |
-| Price | `min`, `max` |
-| In stock only | `stock=1` |
-| Sort | `sort` |
-| Text | `q` |
-| Attributes | `attr.{slug}` |
+| Filter (AND)  | URL param     |
+| ------------- | ------------- |
+| Brand         | `brand`       |
+| Grade         | `grade`       |
+| Price         | `min`, `max`  |
+| In stock only | `stock=1`     |
+| Sort          | `sort`        |
+| Text          | `q`           |
+| Attributes    | `attr.{slug}` |
 
 **Pagination:** 24/page (max 60); infinite scroll + load-more fallback.
 
@@ -212,13 +212,13 @@ flowchart TD
   PDP_CTX[Chat context] -.->|open from PDP| CHAT[Support chat]
 ```
 
-| Feature | Rule |
-| ------- | ---- |
-| URL sync | `grade` + attribute slugs; invalid combos reset client-side. |
-| Qty cap | min(stock − cart qty, **10**/line). |
+| Feature       | Rule                                                            |
+| ------------- | --------------------------------------------------------------- |
+| URL sync      | `grade` + attribute slugs; invalid combos reset client-side.    |
+| Qty cap       | min(stock − cart qty, **10**/line).                             |
 | Catalog deals | Badge on gallery + guidance pill; checkout offers never on PDP. |
-| Closest match | Nearest stocked variant + WhatsApp when exact combo missing. |
-| Related | Same category + brand — show **4** from pool of **8**. |
+| Closest match | Nearest stocked variant + WhatsApp when exact combo missing.    |
+| Related       | Same category + brand — show **4** from pool of **8**.          |
 
 ---
 
@@ -255,43 +255,43 @@ flowchart TD
 
 ### Cart limits
 
-| Rule | Value |
-| ---- | ----- |
-| Max lines | 20 product+variant pairs |
-| Max qty / line | 10 (or stock cap) |
-| Storage | Browser localStorage; cross-tab sync |
-| Catalog offers | Locked on line at add-to-cart |
+| Rule           | Value                                |
+| -------------- | ------------------------------------ |
+| Max lines      | 20 product+variant pairs             |
+| Max qty / line | 10 (or stock cap)                    |
+| Storage        | Browser localStorage; cross-tab sync |
+| Catalog offers | Locked on line at add-to-cart        |
 
 ### Checkout steps
 
-| Step | Rules |
-| ---- | ----- |
-| **Contact** | Name min 2 chars; phone read-only from account. |
-| **Delivery** | **Pickup** — free. **Courier** — flat fee (default **Rs 1,500**, admin-configurable) unless subtotal **after offers** ≥ threshold (default **Rs 50,000**) → free, or a checkout offer grants free shipping. Address min 2 chars for courier. |
-| **Payment** | **Bank transfer** and/or **cash on delivery**. Admin toggles each method. **Bank transfer (default):** transfer online → send payment screenshot on WhatsApp (contact number) → admin confirms. **COD:** order confirms immediately; pay cash on delivery. **COD surcharge:** admin % on merchandise subtotal after offers. Optional chip notes per method. Online card gateways are not enabled. |
-| **Loyalty** | Min **100** pts; max **20%** of subtotal; 1 pt = Rs 1. Blocked when checkout offer disallows points. |
-| **Policies** | Placing order agrees to return + privacy policies. Links open **modals** with admin HTML — no checkbox. |
-| **Placement** | Idempotency key **required**; max **5** orders / **15 min**; atomic stock reservation; server re-prices every line from DB. |
+| Step          | Rules                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Contact**   | Name min 2 chars; phone read-only from account.                                                                                                                                                                                                                                                                                                                                                |
+| **Delivery**  | **Pickup** — free. **Courier** — flat fee (default **Rs 1,500**, admin-configurable) unless subtotal **after offers** ≥ threshold (default **Rs 50,000**) → free, or a checkout offer grants free shipping. Courier requires recipient, street (min 2 chars) and **city**.                                                                                                                     |
+| **Payment**   | **Bank transfer** and/or **cash on delivery**. Admin toggles each method. **Bank transfer (default):** transfer online → send payment screenshot on WhatsApp (contact number) → admin confirms. **COD:** order confirms immediately; pay cash on delivery. **COD surcharge:** admin % on merchandise subtotal after offers. Optional chip notes per method. Online card payments were removed. |
+| **Loyalty**   | Min **100** pts; max **20%** of subtotal; 1 pt = Rs 1. Blocked when checkout offer disallows points.                                                                                                                                                                                                                                                                                           |
+| **Policies**  | Placing order agrees to return + privacy policies. Links open **modals** with admin HTML — no checkbox.                                                                                                                                                                                                                                                                                        |
+| **Placement** | Idempotency key **required** (unique per customer); max **5** placements / **15 min**; max **3** open `pending-payment` orders per customer; server re-prices every line from DB; stock, offer usage, loyalty debit and order insert run in one Mongo transaction (step-by-step compensation on a standalone dev server).                                                                      |
 
 ### Checkout security (server authority)
 
-| Rule | Behavior |
-| ---- | -------- |
-| **Pricing** | Totals computed only on server from live variant prices — client cart amounts are never trusted. |
-| **Offers** | Only active + eligible offers apply; discount capped at subtotal; catalog line offer must match server lock; usage reserved atomically before order create (rolled back on failure). |
-| **Idempotency** | `idempotencyKey` required on `POST /api/orders` — duplicate parallel submits return the same order. |
-| **Stock** | Reserved at placement; released on cancel / refund / return paths. |
-| **Payments** | Bank transfer and COD only — no online card gateway on this deployment. |
-| **Rate limits** | Checkout, cancel, OTP, chat, and public catalog APIs rate-limited per IP + identifier. |
+| Rule            | Behavior                                                                                                                                                                                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Pricing**     | Totals computed only on server from live variant prices — client cart amounts are never trusted.                                                                                                                                                                                                              |
+| **Offers**      | Only active + eligible offers apply; discount capped at subtotal; catalog line offer must match server lock; usage reserved atomically before order create (rolled back on failure).                                                                                                                          |
+| **Idempotency** | `idempotencyKey` required on `POST /api/orders` — duplicate parallel submits return the same order.                                                                                                                                                                                                           |
+| **Stock**       | Reserved at placement; released on cancel / refund before delivery. Delivery **consumes** the stock — delivered/returned goods are never auto-restocked (staff restock returns by hand). Unpaid bank-transfer orders are auto-cancelled after `ORDER_RESERVATION_HOURS` (default **48**) by the nightly cron. |
+| **Payments**    | Bank transfer and COD only — all online card / gateway code, webhooks and settings were removed.                                                                                                                                                                                                              |
+| **Rate limits** | Checkout, cancel, OTP, chat, and public catalog APIs rate-limited per IP + identifier. Shared across instances via Upstash Redis when configured; per-instance memory otherwise.                                                                                                                              |
 
 ### Payment methods (checkout)
 
-| Method | ID | Notes |
-| ------ | -- | ----- |
-| Bank transfer | `bank-transfer` | Toggle: `paymentBankTransferEnabled` (default on). Enter bank name and account number or IBAN in **Settings → Payments** — chip hidden and API blocked until details exist. Order stays **`pending-payment`** until admin confirms after WhatsApp screenshot. |
-| Cash on delivery | `cod` | Toggle: `paymentCodEnabled`; surcharge: `codSurchargePercent`. Order status **`confirmed`** on placement; pay cash when the parcel arrives. |
+| Method           | ID              | Notes                                                                                                                                                                                                                                                         |
+| ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bank transfer    | `bank-transfer` | Toggle: `paymentBankTransferEnabled` (default on). Enter bank name and account number or IBAN in **Settings → Payments** — chip hidden and API blocked until details exist. Order stays **`pending-payment`** until admin confirms after WhatsApp screenshot. |
+| Cash on delivery | `cod`           | Toggle: `paymentCodEnabled`; surcharge: `codSurchargePercent`. Order status **`confirmed`** on placement; pay cash when the parcel arrives.                                                                                                                   |
 
-**Rule:** Pay online / card checkout is locked off (`paymentCardEnabled` always false).
+**Rule:** No online payment. `card` survives only as a stored value on legacy orders, which display **“Message us to pay”**.
 
 ---
 
@@ -305,30 +305,31 @@ sequenceDiagram
 
   User->>UI: Enter phone
   UI->>API: Request OTP
-  Note over API: 6-digit code printed to server logs
+  Note over API: 6-digit code sent on WhatsApp (Connectivity.pk)
   User->>UI: Enter code
   UI->>API: Verify
   API-->>UI: Session cookie 30 days
   Note over API: Claims guest chat threads
 ```
 
-| Rule | Value |
-| ---- | ----- |
-| Identity | Phone only; no passwords |
-| OTP | 6 digits; **5 min** TTL; **5** max wrong guesses |
-| Rate limits | **5** issues / **15 min**; **10** verifies / **15 min** |
-| OTP resend | **1 min** throttle; UI cooldown **30s** |
-| Delivery | Codes print to **server logs** (Meta WhatsApp Cloud is not enabled) |
-| Addresses | Max **6**; cannot delete last |
-| Sign-out | Clears session, guest chat cookies, cart |
+| Rule          | Value                                                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity      | Phone only; no passwords                                                                                                                                                                                     |
+| OTP           | 6 digits; **5 min** TTL; **5** max wrong guesses                                                                                                                                                             |
+| Phone format  | Pakistani mobile numbers only                                                                                                                                                                                |
+| Issue limits  | Per phone **5** / hour + **1 min** resend throttle (UI cooldown **30s**); per IP **5** / **15 min**; store-wide `OTP_GLOBAL_HOURLY_CAP` (default **300**) / hour                                             |
+| Verify limits | **10** / **15 min** per IP + phone; wrong guesses counted atomically                                                                                                                                         |
+| Delivery      | **Connectivity.pk WhatsApp gateway** (`OTP_PROVIDER=connectivity-pk`; credentials in Admin → Integrations or `CONNECTIVITY_*` env). `console` provider prints codes in **dev only** and throws in production |
+| Addresses     | Max **6**; cannot delete last                                                                                                                                                                                |
+| Sign-out      | Clears session, guest chat cookies, cart                                                                                                                                                                     |
 
 ### Account pages
 
-| Page | Content |
-| ---- | ------- |
-| `/account` | Stats, order filters, loyalty card |
-| `/account/profile` | Name, city, addresses |
-| `/account/orders/[id]` | Timeline, items, payment, loyalty, **cancel** while `pending-payment` or `confirmed` |
+| Page                   | Content                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `/account`             | Stats, order filters, loyalty card                                                                                |
+| `/account/profile`     | Name, city, addresses                                                                                             |
+| `/account/orders/[id]` | Timeline, items, payment, loyalty, **cancel** while `pending-payment` only (confirmed orders → message the store) |
 
 ---
 
@@ -348,13 +349,14 @@ flowchart LR
   end
 ```
 
-| Rule | Default |
-| ---- | ------- |
-| Guest messages | **5** → sign-in gate |
-| Polling | **5s** focused / **30s** blurred |
-| Message max | **4,000** chars |
-| Anonymous cookie | **90** days |
-| Nudge delay | **7** min idle (dismissible) |
+| Rule                | Default                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Guest messages      | **5** → sign-in gate                                                                                                 |
+| Polling (open chat) | ≥ **10s** focused, backs off when idle; stops when the tab is hidden or after **15 min** idle                        |
+| Unread badge        | One shared poller every **5 min**, only for signed-in customers or browsers that opened a thread; paused when hidden |
+| Message max         | **4,000** chars                                                                                                      |
+| Anonymous cookie    | **90** days                                                                                                          |
+| Nudge delay         | **7** min idle (dismissible)                                                                                         |
 
 ### Bot pause states
 
@@ -370,32 +372,33 @@ stateDiagram
   note right of ManualPause: Agent reply does not resume
 ```
 
-| Pause type | Trigger | Cleared by |
-| ---------- | ------- | ---------- |
+| Pause type     | Trigger                                                         | Cleared by                            |
+| -------------- | --------------------------------------------------------------- | ------------------------------------- |
 | **Escalation** | `escalate_to_human` tool or keywords (`speak to`, `manager`, …) | Agent reply (unless manual pause set) |
-| **Manual** | Admin **Pause bot** | Admin **Resume bot** only |
+| **Manual**     | Admin **Pause bot**                                             | Admin **Resume bot** only             |
 
 ### Customer UI when paused
 
-| Element | Behavior |
-| ------- | -------- |
-| Banner | Highlighted — team reviewing; can still message |
-| Subtitle | “Team is reviewing — you can still message us” |
-| Footer | Reminder that a teammate will follow up |
-| Typing indicator | Hidden while paused |
+| Element          | Behavior                                        |
+| ---------------- | ----------------------------------------------- |
+| Banner           | Highlighted — team reviewing; can still message |
+| Subtitle         | “Team is reviewing — you can still message us”  |
+| Footer           | Reminder that a teammate will follow up         |
+| Typing indicator | Hidden while paused                             |
 
 ### Admin inquiries UI when paused
 
-| Location | Shows |
-| -------- | ----- |
-| Sidebar row | Alert border + icon; **Bot off** or **Escalated** badge |
-| Header | Badge + Pause / Resume bot |
-| Below header | Why / when / who paused |
-| Above composer | **Bot status: Paused** bar |
+| Location       | Shows                                                   |
+| -------------- | ------------------------------------------------------- |
+| Sidebar row    | Alert border + icon; **Bot off** or **Escalated** badge |
+| Header         | Badge + Pause / Resume bot                              |
+| Below header   | Why / when / who paused                                 |
+| Above composer | **Bot status: Paused** bar                              |
 
 ### Assistant capabilities
 
-- Auto-reply when enabled and thread not paused.
+- Auto-reply when enabled and thread not paused. The reply is generated in `after()` so the customer's POST returns immediately.
+- Cost guards: **20s** provider timeout, max **2** tool rounds, daily caps `ASSISTANT_DAILY_CAP` (500 global), `ASSISTANT_DAILY_PER_IP` (60), `ASSISTANT_DAILY_PER_CUSTOMER` (40) — over budget → deterministic data-driven fallback reply.
 - Pacing: read phase → typing phase with character-based delays.
 - Tools: catalog search, stock, deals, session-scoped orders/loyalty.
 - PDP context passed when chat opened from product page.
@@ -420,25 +423,27 @@ flowchart TB
   end
 ```
 
-| Type | Surfaces | Evaluation |
-| ---- | -------- | ------------ |
-| **Catalog deal** | `/deals`, cards, PDP | Per line; cart-total/payment rules ignored on display |
-| **Checkout offer** | Deals chips, cart, checkout | Cart total / payment method; may block loyalty |
-| **COD surcharge** | Checkout only | Admin % — not an offer |
+| Type               | Surfaces                    | Evaluation                                            |
+| ------------------ | --------------------------- | ----------------------------------------------------- |
+| **Catalog deal**   | `/deals`, cards, PDP        | Per line; cart-total/payment rules ignored on display |
+| **Checkout offer** | Deals chips, cart, checkout | Cart total / payment method; may block loyalty        |
+| **COD surcharge**  | Checkout only               | Admin % — not an offer                                |
 
 **Actions:** percentage discount, fixed Rs off, free shipping.
 
 **Conditions:** product, category, brand, grade, attribute, price range, cart total, min line qty, payment method.
 
+**Schedule:** start/end dates and daily windows evaluate in **Asia/Karachi** (overnight windows such as 22:00–02:00 supported). Usage counts are released idempotently on cancel/refund.
+
 ### Loyalty
 
-| Rule | Default |
-| ---- | ------- |
-| Earn | `loyaltyEarnPercent` of **payable order total** (after offers, COD fee, delivery, minus redemption) |
-| Credit | On status → `delivered` |
-| Reversal (earned) | On `cancelled` / `refunded` after delivered — not on `returned` |
-| Redeem refund | On `cancelled` / `refunded` / `returned` — points debited at checkout are credited back |
-| Redeem | Min **100** pts; max **20%** of subtotal **after offers**; 1 pt = Rs 1 |
+| Rule                    | Default                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Earn                    | `loyaltyEarnPercent` of **payable order total** (after offers, COD fee, delivery, minus redemption)                                    |
+| Credit                  | On status → `delivered`                                                                                                                |
+| Reversal (earned)       | On `cancelled` / `refunded` / `returned` once the order was delivered (idempotent flag — never double-reversed)                        |
+| Redeem refund           | On `cancelled` / `refunded` / `returned` — points debited at checkout are credited back                                                |
+| Redeem                  | Min **100** pts; max **20%** of subtotal **after offers**; 1 pt = Rs 1                                                                 |
 | **Balance at checkout** | `POST /api/loyalty-balance` requires a signed-in customer session; returns only the authenticated customer's balance (no phone lookup) |
 
 ---
@@ -448,36 +453,40 @@ flowchart TB
 ```mermaid
 stateDiagram
   [*] --> confirmed: COD placed stock reserved
-  [*] --> pending_payment: Bank transfer or card placed stock reserved
-  pending_payment --> confirmed: Admin confirms transfer OR gateway paid
+  [*] --> pending_payment: Bank transfer placed stock reserved
+  pending_payment --> confirmed: Admin confirms transfer
+  pending_payment --> cancelled: Customer / admin / 48h expiry cron
   confirmed --> packed: Dispatch video
   packed --> dispatched
-  dispatched --> delivered: Loyalty earned
-  pending_payment --> cancelled: Stock released
+  dispatched --> delivered: Stock consumed loyalty earned
   confirmed --> cancelled
   packed --> cancelled
-  delivered --> returned: Stock released
-  delivered --> refunded: Stock released loyalty reversed
+  delivered --> returned: Earned points reversed
+  delivered --> refunded
+  returned --> refunded
 ```
 
-| Status | Admin / system behavior |
-| ------ | ----------------------- |
-| `pending-payment` | **Bank transfer** — awaiting WhatsApp screenshot; editable lines, address, payment, delivery |
-| `confirmed` | **COD lands here on place**; bank transfer after admin confirms. Locked from line edits; fulfillment moves **one step at a time** (no skip to `delivered`) |
-| `packed` | Requires `dispatchVideoUrl` |
-| `dispatched` | No backward step on happy path |
-| `returned` | Only from `delivered` |
-| `delivered` | Credits loyalty |
-| `cancelled` / `refunded` / `returned` | Stock released; earned loyalty reversed on refund after delivered; redeemed points refunded |
-| **Customer cancel** | Account order detail → **Cancel order** while `pending-payment` or `confirmed` (releases stock, refunds redeemed points) |
-| **Admin bank-transfer panel** | Pending bank-transfer orders show store account details on admin order detail for screenshot matching |
+| Status                                | Admin / system behavior                                                                                                                                                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending-payment`                     | **Bank transfer** — awaiting WhatsApp screenshot; editable lines, address, payment, delivery                                                                                                 |
+| `confirmed`                           | **COD lands here on place**; bank transfer after admin confirms. Locked from line edits; fulfillment moves **one step at a time** (no skip to `delivered`)                                   |
+| **Transition matrix**                 | `canTransitionOrderStatus` (`@store/shared`): `cancelled` / `refunded` are final; `delivered` → `returned` / `refunded` only; `returned` → `refunded` only; no backward step once dispatched |
+| `packed`                              | Requires `dispatchVideoUrl`                                                                                                                                                                  |
+| `dispatched`                          | No backward step on happy path                                                                                                                                                               |
+| `returned`                            | Only from `delivered`; no auto-restock                                                                                                                                                       |
+| `delivered`                           | Consumes reserved stock; credits loyalty                                                                                                                                                     |
+| `cancelled` / `refunded` / `returned` | Stock released only if never delivered; earned loyalty reversed if delivered; redeemed points refunded. Each side effect is guarded by an idempotent order flag                              |
+| **Customer cancel**                   | Account order detail → **Cancel order** while `pending-payment` only (releases stock + offer usage, refunds redeemed points)                                                                 |
+| **Unpaid expiry**                     | `GET /api/cron/expire-orders` (daily) cancels bank-transfer orders past `reservationExpiresAt` (`ORDER_RESERVATION_HOURS`, default 48)                                                       |
+| **Order numbers**                     | Per-year sequence from the `counters` collection; year in Asia/Karachi                                                                                                                       |
+| **Admin bank-transfer panel**         | Pending bank-transfer orders show store account details on admin order detail for screenshot matching                                                                                        |
 
 Staff and customer alerts fire **after** successful writes (non-blocking — failure never blocks the order or chat reply).
 
 ### Staff recipients
 
-| Channel | Recipients |
-| ------- | ---------- |
+| Channel   | Recipients                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------- |
 | **Email** | Every active admin `users` row with email + `staffNotifyEmail` (Integrations) + store support email |
 
 ### Customer contact WhatsApp
@@ -486,33 +495,36 @@ Store **Contact** WhatsApp number is a customer link (Support tab / closest-matc
 
 ### Event matrix
 
-| Event | Staff email |
-| ----- | :---------: |
-| Order placed | Yes |
-| Order status changed | Yes |
-| Payment confirmed (admin) | Yes |
-| Order cancelled | Yes |
-| Customer chat message | Yes |
-| Inquiry escalated (AI / keywords) | Yes |
-| Agent reply | — |
+| Event                             | Staff email |
+| --------------------------------- | :---------: |
+| Order placed                      |     Yes     |
+| Order status changed              |     Yes     |
+| Payment confirmed (admin)         |     Yes     |
+| Order cancelled                   |     Yes     |
+| Customer chat message             |     Yes     |
+| Inquiry escalated (AI / keywords) |     Yes     |
+| Agent reply                       |      —      |
 
 **Limit:** Low-stock variants surface in Admin dashboard + bell only — no email for inventory thresholds today.
 
-**Config:** Admin → Settings → Integrations (SMTP via deploy env, staff notify email, admin URL, media storage status). Shop Health warns when SMTP or storage is misconfigured.
+**Config:** Admin → Settings → Integrations (SMTP, staff notify email, admin URL, media storage) with `SMTP_*` / `AWS_S3_*` env as fallback. Shop Health warns when SMTP or storage is misconfigured. Meta WhatsApp Cloud utility-template code remains in `@store/shared/server` but no template names are configured, so no WhatsApp alerts are sent.
 
 ---
 
 ## 9b. Storefront performance & motion
 
-| Layer | Behavior |
-| ----- | -------- |
-| **ISR** | Hot pages revalidate every **30s**; router stale cache tuned for snappy back/forward. |
-| **Boot warm** | On server start: Mongo connect + storefront read caches (settings, categories, grades, attributes). |
-| **Prefetch** | Idle prefetch of home, deals, about, cart, and top category routes. |
-| **Images** | Next.js optimizer — AVIF/WebP; long cache TTL on product photos. |
-| **Deferred UI** | Chat widget + search overlay load after ~**1.5s** idle to protect first paint. |
-| **Motion** | Scroll reveals (`.reveal`), navigation progress bar, route cross-fade — **not removed** for performance; `prefers-reduced-motion` shortens/disables animation only. |
-| **Build resilience** | Store settings, SEO metadata, chat settings, and layout reference data fall back to defaults when Mongo is unreachable at build or boot — pages still render; ISR refreshes on next request. |
+| Layer                | Behavior                                                                                                                                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Data cache**       | `unstable_cache` TTL **1h** (offers **5 min**), tags `storefront` / `settings` / `catalog` / `offers`. Admin edits bust tags on the storefront via `POST /api/revalidate` (next request is fresh). An order that sells out a variant expires `catalog`. |
+| **Static pages**     | `/`, `/{category}`, `/deals`, `/about` are ISR (1h); PDP 60s. Filtering happens client-side against CDN-cached JSON (`/api/products`, `/api/facets`, `/api/search`, `/api/offers` send `s-maxage`).                                                     |
+| **Prefetch**         | Idle prefetch of the catalog home + `/deals` only, on fast connections; hover/intent prefetch on cards.                                                                                                                                                 |
+| **Images**           | Pre-sized WebP ladder uploaded to R2 and served directly (`images.unoptimized`) — no Vercel image optimizer.                                                                                                                                            |
+| **Hero video**       | `preload="none"`, attached after load + idle; skipped on Save-Data / 2g / 3g / reduced motion. Default banner shows until the first frame paints.                                                                                                       |
+| **Deferred UI**      | Chat widget + search overlay load after ~**1.5s** idle to protect first paint.                                                                                                                                                                          |
+| **Polling**          | Offers: no polling (visibility re-check ≤ every 5 min). Chat: see §7.                                                                                                                                                                                   |
+| **Telemetry**        | One batched beacon on page hide; web vitals sampled at **10%**; `AnalyticsEvent` rows expire after **90 days**.                                                                                                                                         |
+| **Motion**           | Scroll reveals (`.reveal`), navigation progress bar, route cross-fade — **not removed** for performance; `prefers-reduced-motion` shortens/disables animation only.                                                                                     |
+| **Build resilience** | Store settings, SEO metadata, chat settings, and layout reference data fall back to defaults when Mongo is unreachable at build — pages still render; ISR refreshes on next request.                                                                    |
 
 ---
 
@@ -534,27 +546,27 @@ flowchart LR
   AC[Activity]
 ```
 
-| Workspace | Permission (typical) | Key actions |
-| --------- | -------------------- | ----------- |
-| **Orders** | `order_view` / `order_update` | Stepper, edits while pending-payment, cancel, invoice |
-| **Inquiries** | `inquiry_view` / `inquiry_reply` | Reply, attach, **pause/resume bot**, assign |
-| **Customers** | `customer_view` | Profile, loyalty, sign-in code |
-| **Products** | `product_*` | Wizard, variants, SEO |
-| **Categories** | `category_manage` | Categories, brands, grades, attributes |
-| **Offers** | `offer_manage` | Banner, rules, publish |
-| **Settings** | `settings_view` | See §11 |
-| **Team** | `team_view` | Roles, invites |
-| **Activity** | `activity_view` | Audit log |
+| Workspace      | Permission (typical)             | Key actions                                           |
+| -------------- | -------------------------------- | ----------------------------------------------------- |
+| **Orders**     | `order_view` / `order_update`    | Stepper, edits while pending-payment, cancel, invoice |
+| **Inquiries**  | `inquiry_view` / `inquiry_reply` | Reply, attach, **pause/resume bot**, assign           |
+| **Customers**  | `customer_view`                  | Profile, loyalty, sign-in code                        |
+| **Products**   | `product_*`                      | Wizard, variants, SEO                                 |
+| **Categories** | `category_manage`                | Categories, brands, grades, attributes                |
+| **Offers**     | `offer_manage`                   | Banner, rules, publish                                |
+| **Settings**   | `settings_view`                  | See §11                                               |
+| **Team**       | `team_view`                      | Roles, invites                                        |
+| **Activity**   | `activity_view`                  | Audit log                                             |
 
 ### Roles
 
-| Role | Access |
-| ---- | ------ |
-| **Owner** | Full; `order_delete` + `data_cleanup` |
-| **Business manager** | Catalog, orders, customers, chat, settings |
-| **Product manager** | Catalog CRUD + media |
-| **Marketing manager** | Offers, categories, brands |
-| **Support staff** | Read ops data; inquiry reply |
+| Role                  | Access                                     |
+| --------------------- | ------------------------------------------ |
+| **Owner**             | Full; `order_delete` + `data_cleanup`      |
+| **Business manager**  | Catalog, orders, customers, chat, settings |
+| **Product manager**   | Catalog CRUD + media                       |
+| **Marketing manager** | Offers, categories, brands                 |
+| **Support staff**     | Read ops data; inquiry reply               |
 
 Super-admin bypasses all permission checks.
 
@@ -564,21 +576,21 @@ Super-admin bypasses all permission checks.
 
 ## 11. Admin settings
 
-| Tab | Configures |
-| --- | ---------- |
-| **Site URLs** | `publicSiteUrl` |
-| **Store details** | Name, tagline, logos, favicons |
-| **Contact** | Phones, email, WhatsApp, address, hours |
-| **Payments** | Bank transfer / COD toggles, COD %, chip notes, bank account details |
-| **Delivery** | Free-delivery threshold + courier flat fee |
-| **Notices** | Global delivery note, site banner |
-| **Policies** | Moneyback days, warranty months, return/privacy HTML → checkout modals |
-| **Loyalty** | Earn % on delivered orders |
-| **Inventory** | Low-stock threshold → dashboard + bell |
-| **SEO** | Global meta, OG, Organization JSON-LD; product formula + AI copy; intent filter URLs; merchant feed URL |
-| **Chat** | Widget, guest limit, assistant, **all provider API keys**, real-time transport, nudge |
-| **Integrations** | Social links, pixels, staff notify email, admin URL, **media storage status** (SMTP + R2 via deploy env) |
-| **Data cleanup** | Owner-only bulk delete |
+| Tab               | Configures                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Site URLs**     | `publicSiteUrl`                                                                                                                                                                                   |
+| **Store details** | Name, tagline, logos, favicons                                                                                                                                                                    |
+| **Contact**       | Phones, email, WhatsApp, address, hours                                                                                                                                                           |
+| **Payments**      | Bank transfer / COD toggles, COD %, chip notes, bank account details                                                                                                                              |
+| **Delivery**      | Free-delivery threshold + courier flat fee                                                                                                                                                        |
+| **Notices**       | Global delivery note, site banner                                                                                                                                                                 |
+| **Policies**      | Moneyback days, warranty months, return/privacy HTML → checkout modals                                                                                                                            |
+| **Loyalty**       | Earn % on delivered orders                                                                                                                                                                        |
+| **Inventory**     | Low-stock threshold → dashboard + bell                                                                                                                                                            |
+| **SEO**           | Global meta, OG, Organization JSON-LD; product formula + AI copy; intent filter URLs; merchant feed URL                                                                                           |
+| **Chat**          | Widget, guest limit, assistant, **all provider API keys**, real-time transport, nudge                                                                                                             |
+| **Integrations**  | Connectivity.pk WhatsApp OTP, SMTP, staff notify email, R2/S3 storage, social links, pixels. Secrets are masked in the UI and AES-256-GCM encrypted at rest when `SETTINGS_ENCRYPTION_KEY` is set |
+| **Data cleanup**  | Owner-only bulk delete                                                                                                                                                                            |
 
 **Alerts bell:** unread inquiries + pending payments + low-stock (permission-scoped).
 
@@ -586,16 +598,16 @@ Super-admin bypasses all permission checks.
 
 ## 12. Storefront SEO (shipped)
 
-| Surface | URL / behavior |
-| ------- | -------------- |
-| **PDP** | `/{category}/{slug}` — one **indexable** URL; aggregate title/description; FAQ + AggregateOffer JSON-LD |
-| **PDP variant links** | `?grade=&attr=` — **noindex**; variant-specific share title; canonical → clean PDP |
-| **Intent landing** | `/{category}?brand={slug}&grade={slug}` — indexable when eligibility passes (≥2 products, ≥3 in-stock variants, copy exists); meta/JSON-LD only (no extra on-page H1 block) |
-| **Thin filters** | Any other active filter params → `noindex,follow`; bare `?brand=` also noindex when a brand+grade surface exists for that brand |
-| **Glossary redirects** | `/grades/...` and `/attributes/...` permanently redirect to the category listing (grade filter when applicable) |
-| **Sitemap** | `/sitemap.xml` — categories, products, indexable intent filter URLs only |
-| **Merchant feed** | `GET /api/feeds/merchant` (XML default; `?format=csv`); optional `Authorization: Bearer {MERCHANT_FEED_TOKEN}` |
-| **Nightly reconcile** | `GET /api/cron/seo-reconcile` with `Authorization: Bearer {CRON_SECRET}` — refreshes `SeoSurface` stats and cache |
+| Surface                | URL / behavior                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PDP**                | `/{category}/{slug}` — one **indexable** URL; aggregate title/description; FAQ + AggregateOffer JSON-LD                                                                     |
+| **PDP variant links**  | `?grade=&attr=` — **noindex**; variant-specific share title; canonical → clean PDP                                                                                          |
+| **Intent landing**     | `/{category}?brand={slug}&grade={slug}` — indexable when eligibility passes (≥2 products, ≥3 in-stock variants, copy exists); meta/JSON-LD only (no extra on-page H1 block) |
+| **Thin filters**       | Any other active filter params → `noindex,follow`; bare `?brand=` also noindex when a brand+grade surface exists for that brand                                             |
+| **Glossary redirects** | `/grades/...` and `/attributes/...` permanently redirect to the category listing (grade filter when applicable)                                                             |
+| **Sitemap**            | `/sitemap.xml` — categories, products, indexable intent filter URLs only                                                                                                    |
+| **Merchant feed**      | `GET /api/feeds/merchant` (XML default; `?format=csv`); optional `Authorization: Bearer {MERCHANT_FEED_TOKEN}`                                                              |
+| **Nightly reconcile**  | `GET /api/cron/seo-reconcile` (Vercel Cron, 21:00 UTC) with `Authorization: Bearer {CRON_SECRET}` — refreshes `SeoSurface` stats and cache                                  |
 
 **Rule:** Copy is formula-first, AI-polished on save, human override optional. Grade/attribute edits cascade affected product SEO and intent surfaces.
 
@@ -603,16 +615,17 @@ Super-admin bypasses all permission checks.
 
 ## 13. Limits reference
 
-| Area | Limit |
-| ---- | ----- |
-| Cart lines | 20 |
-| Cart qty / line | 10 |
-| Courier delivery | Rs 1,500; free above threshold |
-| Payment methods | Bank transfer, pay online, COD (admin toggles) |
-| OTP | 6 digits / 5 min / 5 fails |
-| Guest chat messages | 5 |
-| Loyalty redeem | 100 min; 20% max subtotal |
-| Orders placed | 5 / 15 min per customer |
-| Search query | 100 chars |
-| Products / page | 24 (max 60) |
-| Admin login attempts | 8 / 15 min |
+| Area                 | Limit                                                                            |
+| -------------------- | -------------------------------------------------------------------------------- |
+| Cart lines           | 20                                                                               |
+| Cart qty / line      | 10                                                                               |
+| Courier delivery     | Rs 1,500; free above threshold                                                   |
+| Payment methods      | Bank transfer, COD (admin toggles)                                               |
+| OTP                  | 6 digits / 5 min / 5 fails; 5 sends/hour/phone; 5/15 min/IP; 300/hour store-wide |
+| Guest chat messages  | 5                                                                                |
+| Loyalty redeem       | 100 min; 20% max subtotal                                                        |
+| Orders placed        | 5 / 15 min per customer; max 3 open unpaid                                       |
+| Search query         | 100 chars                                                                        |
+| Products / page      | 24 (max 60)                                                                      |
+| Admin login attempts | 8 / 15 min                                                                       |
+| AI assistant replies | 500/day global; 60/day/IP; 40/day/customer                                       |
