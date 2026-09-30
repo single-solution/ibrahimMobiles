@@ -2,15 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BadgePercent, BarChart3, ExternalLink, FolderTree, LayoutDashboard, MessageSquare, Package, Settings, ShieldCheck, ShoppingCart, UserCircle } from "lucide-react";
+import {
+	Activity,
+	BadgePercent,
+	BarChart3,
+	ExternalLink,
+	FolderTree,
+	LayoutDashboard,
+	MessageSquare,
+	Package,
+	Settings,
+	ShieldCheck,
+	ShoppingCart,
+	UserCircle,
+} from "lucide-react";
 import { classNames } from "@store/shared";
 
 import { SidebarBadge } from "./SidebarBadge";
 import { usePrefetchOnIntent } from "@/lib/navigation/usePrefetchOnIntent";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 
 import type { PermissionKey } from "@/lib/permissionsCatalog";
+import { useStoreSettings } from "@store/ui";
 
 interface SidebarSection {
 	title: string;

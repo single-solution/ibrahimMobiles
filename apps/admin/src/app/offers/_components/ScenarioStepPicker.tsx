@@ -4,11 +4,9 @@ import { useRef, useState, type MouseEvent } from "react";
 
 import { ChevronDown, X } from "lucide-react";
 
-import { SearchableSelectPanel } from "@store/ui";
+import { SearchableSelectPanel, Popover } from "@store/ui";
 
 import { classNames } from "@store/shared";
-
-import { Popover } from "@/components/ui/Popover";
 
 interface ScenarioStepOption {
 	value: string;

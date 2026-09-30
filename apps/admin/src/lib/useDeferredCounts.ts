@@ -25,12 +25,12 @@ interface DeferredCounts<TCounts> {
 
 export function useDeferredCounts<TCounts>(endpoint: string, refreshKey: unknown): DeferredCounts<TCounts> {
 	const [counts, setCounts] = useState<TCounts | null>(null);
-	const [isLoading, setIsLoading] = useState(true);
+	/** The request inputs the last settled fetch was for; loading is derived from it. */
+	const [settled, setSettled] = useState<{ endpoint: string; refreshKey: unknown } | null>(null);
+	const isLoading = settled === null || settled.endpoint !== endpoint || settled.refreshKey !== refreshKey;
 
 	useEffect(() => {
 		let cancelled = false;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate loading state start
-		setIsLoading(true);
 		void (async () => {
 			try {
 				const data = await apiFetch<TCounts>(endpoint);
@@ -42,7 +42,7 @@ export function useDeferredCounts<TCounts>(endpoint: string, refreshKey: unknown
 				// don't pulse forever on a transient failure.
 			} finally {
 				if (!cancelled) {
-					setIsLoading(false);
+					setSettled({ endpoint, refreshKey });
 				}
 			}
 		})();

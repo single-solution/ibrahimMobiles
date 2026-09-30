@@ -21,8 +21,8 @@
  */
 import { unstable_cache } from "next/cache";
 
-import { ActivityEntry, Brand, connectDB, Customer, getStoreSettings, Inquiry, Offer, Order, ORDER_STATUSES, Product, SIGNED_IN_INQUIRY_FILTER, User } from "@store/db";
-import { escapeRegex, LOYALTY_POINT_TO_RUPEE, MAX_INPUT_LENGTH } from "@store/shared";
+import { ActivityEntry, connectDB, Customer, getStoreSettings, Inquiry, Offer, Order, ORDER_STATUSES, SIGNED_IN_INQUIRY_FILTER, User } from "@store/db";
+import { escapeRegex, isLocalPublicSiteUrlFallback, logger, LOYALTY_POINT_TO_RUPEE, MAX_INPUT_LENGTH, resolvePublicSiteUrl } from "@store/shared";
 
 import {
 	loadDashboardDailyRevenue as loadDashboardDailyRevenueRaw,
@@ -34,15 +34,14 @@ import type { PerformanceCompare, PerformanceRange } from "@/lib/dashboard/perfo
 import { loadShopHealth as loadShopHealthRaw } from "@/lib/server/shopHealth";
 import { loadProductWizardCatalog as loadProductWizardCatalogRaw, type ProductWizardCatalog } from "@/lib/products/loadProductWizardCatalog";
 import { toActivityResponse, type ActivityEntryLean } from "@/lib/serializers/activity";
-import { type BrandLean } from "@/lib/serializers/brand";
 import { summariseInquiry, type InquiryLean } from "@/lib/serializers/inquiry";
 import { toOfferResponse, type OfferLean } from "@/lib/serializers/offer";
 import { summariseOrder, type OrderLean } from "@/lib/serializers/order";
 import { loadCustomerListCounts, loadCustomerListPage, type CustomerListParams } from "@/lib/server/customerListQuery";
+import { loadProductCategoryCounts, loadProductListPage, type ProductListPage, type ProductListParams } from "@/lib/server/productListQuery";
 import type { ListResponse } from "@/lib/api/listOptions";
-import { brandLookupKey, summariseProduct, type ProductLean } from "@/lib/serializers/product";
 import { toUserResponse, type UserLean } from "@/lib/serializers/user";
-import type { AdminActivityEntry, AdminCustomerSummary, AdminInquirySummary, AdminOffer, AdminOrderSummary, AdminProductSummary, AdminUser } from "@/types/models";
+import type { AdminActivityEntry, AdminCustomerSummary, AdminInquirySummary, AdminOffer, AdminOrderSummary, AdminUser } from "@/types/models";
 
 /** Tag for admin reads. Any admin mutation that should reflect
  *  immediately should call `revalidateTag(ADMIN_CACHE_TAG)`. */
@@ -87,11 +86,25 @@ export const loadPerformanceSummaryCached = unstable_cache(
 export const loadShopHealthCached = unstable_cache(() => loadShopHealthRaw(), ["admin-dashboard-shop-health"], { revalidate: ADMIN_CACHE_TTL_SECONDS, tags: [ADMIN_CACHE_TAG] });
 
 import { revalidateTag } from "next/cache";
+import { after } from "next/server";
 
 /** Tag for filter-independent storefront reads — duplicated from
  *  `apps/web/src/lib/core/cached.ts` so we can flush it from an
  *  admin mutation without cross-app importing. */
 const STOREFRONT_CACHE_TAG = "storefront";
+
+/**
+ * Granular storefront tags (mirrors `CACHE_TAGS` in
+ * `apps/web/src/lib/core/cached.ts`). Every storefront loader also carries
+ * `storefront`, so pass `STOREFRONT_TAGS.all` only when a change affects
+ * everything.
+ */
+export const STOREFRONT_TAGS = {
+	all: STOREFRONT_CACHE_TAG,
+	catalog: "catalog",
+	offers: "offers",
+	settings: "settings",
+} as const;
 
 /**
  * Profile passed to `revalidateTag` in Next 16. Per Next.js docs, route
@@ -104,18 +117,73 @@ const STOREFRONT_CACHE_TAG = "storefront";
  */
 const REVALIDATE_PROFILE = "max";
 
+/** Upper bound on the storefront revalidate webhook — it runs in `after()`,
+ *  so it never delays the admin response, but it must not hang the function. */
+const STOREFRONT_REVALIDATE_TIMEOUT_MS = 3_000;
+
 /**
- * Flush both the admin cache (dashboard, stats) and the storefront
- * cache (brand list, category list, product page) in one call.
- *
- * Call this from every mutation that changes a row a customer or
- * operator can see — products/brands/categories/orders/offers. The
- * 15s admin TTL is a worst-case safety net; this helper makes the
- * mutation feel instant to whoever just clicked "Save".
+ * The admin app is a separate Vercel project, so a local `revalidateTag`
+ * only flushes *this* deployment's data cache. The storefront exposes
+ * `POST /api/revalidate` (Bearer `REVALIDATE_SECRET`, body `{ tags }`) so
+ * admin mutations can flush its cache too.
  */
-export function bustAdminCaches(): void {
+async function postStorefrontRevalidate(tags: readonly string[]): Promise<void> {
+	const secret = process.env.REVALIDATE_SECRET?.trim();
+	if (!secret) {
+		logger.warn({ tags }, "storefront-revalidate: REVALIDATE_SECRET not set; storefront cache left to TTL");
+		return;
+	}
+	const settings = await getStoreSettings().catch(() => null);
+	const baseUrl = resolvePublicSiteUrl(settings?.publicSiteUrl);
+	if (process.env.NODE_ENV === "production" && isLocalPublicSiteUrlFallback(baseUrl)) {
+		logger.warn({ tags }, "storefront-revalidate: storefront URL not configured; skipping");
+		return;
+	}
+	const response = await fetch(`${baseUrl}/api/revalidate`, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+		body: JSON.stringify({ tags }),
+		cache: "no-store",
+		signal: AbortSignal.timeout(STOREFRONT_REVALIDATE_TIMEOUT_MS),
+	});
+	if (!response.ok) {
+		throw new Error(`Storefront revalidate responded ${response.status}`);
+	}
+}
+
+/**
+ * Flush the admin read cache only. Use for mutations whose data never
+ * reaches the storefront cache (orders, inquiries, customers, team,
+ * loyalty, activity, read receipts).
+ */
+export function bustAdminOnlyCaches(): void {
 	revalidateTag(ADMIN_CACHE_TAG, REVALIDATE_PROFILE);
-	revalidateTag(STOREFRONT_CACHE_TAG, REVALIDATE_PROFILE);
+}
+
+/**
+ * Flush the admin cache (dashboard, stats) and the storefront cache
+ * (brand list, category list, product page, settings) in one call.
+ *
+ * Call this from mutations that change a row a shopper can see —
+ * products/brands/categories/grades/attributes/offers/storefront
+ * settings. The storefront tags are revalidated locally (same-project
+ * deploys, dev) and on the storefront deployment via its revalidate
+ * webhook, fired from `after()` so the admin response isn't delayed.
+ */
+export function bustAdminCaches(tags: readonly string[] = [STOREFRONT_CACHE_TAG]): void {
+	revalidateTag(ADMIN_CACHE_TAG, REVALIDATE_PROFILE);
+	for (const tag of tags) {
+		revalidateTag(tag, REVALIDATE_PROFILE);
+	}
+	if (tags.length === 0) {
+		return;
+	}
+	const tagList = [...tags];
+	after(() =>
+		postStorefrontRevalidate(tagList).catch((error: unknown) => {
+			logger.warn({ error, tags: tagList }, "storefront-revalidate: request failed; storefront cache left to TTL");
+		}),
+	);
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -130,25 +198,9 @@ export function bustAdminCaches(): void {
 // alongside the dashboard ones.
 // ────────────────────────────────────────────────────────────────
 
-const ADMIN_PRODUCTS_LIST_LIMIT_DEFAULT = 0;
 const ADMIN_ORDERS_LIST_LIMIT = 200;
 const ADMIN_OFFERS_LIST_LIMIT = 200;
 const ADMIN_ACTIVITY_LIST_LIMIT = 200;
-
-const ADMIN_PRODUCT_LIST_SELECT = {
-	slug: 1,
-	name: 1,
-	categorySlug: 1,
-	brandSlug: 1,
-	isFeatured: 1,
-	isActive: 1,
-	isArchived: 1,
-	images: 1,
-	variants: 1,
-	seo: 1,
-	createdAt: 1,
-	updatedAt: 1,
-} as const;
 
 /** First-page size for the scroll-to-load-more admin workspaces (orders,
  *  customers, inquiries). Subsequent pages come from the list endpoints. */
@@ -156,30 +208,22 @@ const ADMIN_LIST_PAGE_SIZE = 24;
 
 const ORDER_STATUS_SET = new Set<string>(ORDER_STATUSES);
 
-export const loadAdminProductsCached = unstable_cache(
-	async (): Promise<{
-		products: AdminProductSummary[];
-		catalog: ProductWizardCatalog;
-	}> => {
-		await connectDB();
-		const productsQuery = Product.find({ isArchived: { $ne: true } })
-			.select(ADMIN_PRODUCT_LIST_SELECT)
-			.sort({ createdAt: -1 });
-		if (ADMIN_PRODUCTS_LIST_LIMIT_DEFAULT > 0) {
-			productsQuery.limit(ADMIN_PRODUCTS_LIST_LIMIT_DEFAULT);
-		}
-		const [productDocs, brandDocs, catalog, storeSettings] = await Promise.all([
-			productsQuery.lean<ProductLean[]>(),
-			Brand.find().lean<BrandLean[]>(),
-			loadProductWizardCatalogRaw(),
-			getStoreSettings(),
-		]);
-		const brandsByCategoryAndSlug = new Map(brandDocs.flatMap((brand) => brand.categorySlugs.map((categorySlug) => [brandLookupKey(categorySlug, brand.slug), brand] as const)));
-		const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
-		const products = productDocs.map((doc) => summariseProduct(doc, brandsByCategoryAndSlug, storeName));
-		return { products, catalog };
-	},
-	["admin-products-list"],
+/** Wizard catalog (categories, brands, grades, attributes) for the products workspace. */
+export const loadAdminProductCatalogCached = unstable_cache((): Promise<ProductWizardCatalog> => loadProductWizardCatalogRaw(), ["admin-products-catalog"], {
+	revalidate: ADMIN_CACHE_TTL_SECONDS,
+	tags: [ADMIN_CACHE_TAG],
+});
+
+/** Non-archived product count per category (sidebar badges). */
+export const loadAdminProductCategoryCounts = unstable_cache(() => loadProductCategoryCounts(), ["admin-products-category-counts"], {
+	revalidate: ADMIN_CACHE_TTL_SECONDS,
+	tags: [ADMIN_CACHE_TAG],
+});
+
+/** SSR first page of the products workspace (filter/search-aware) + facet counts. */
+export const loadAdminProductsPage = unstable_cache(
+	(params: ProductListParams): Promise<ProductListPage> => loadProductListPage({ ...params, page: 1, limit: ADMIN_LIST_PAGE_SIZE }),
+	["admin-products-page"],
 	{ revalidate: ADMIN_CACHE_TTL_SECONDS, tags: [ADMIN_CACHE_TAG] },
 );
 

@@ -3,7 +3,8 @@ import { badRequest, isValidId, notFound, ok, parseBody } from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { validateProductAttributeConfig } from "@/lib/api/productAttributeConfigValidation";
-import { bustAdminCaches } from "@/lib/cached";
+import { findVariantsOrphanedByConfig, orphanedVariantsConflict } from "@/lib/api/variantOrphanCheck";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { type BrandLean } from "@/lib/serializers/brand";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
@@ -36,7 +37,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	}
 
 	await connectDB();
-	const current = await Product.findById(id).select("name categorySlug").lean<{ name: string; categorySlug: string }>();
+	const current = await Product.findById(id)
+		.select("name categorySlug variants._id variants.attributes")
+		.lean<{ name: string; categorySlug: string; variants?: Array<{ _id: { toString(): string }; attributes?: Record<string, string | string[]> }> }>();
 	if (!current) {
 		return notFound("Product not found");
 	}
@@ -46,6 +49,13 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	});
 	if (!configResult.ok) {
 		return badRequest(configResult.error);
+	}
+
+	// Narrowing the attribute subset or option pool must not strand values
+	// existing variants already use.
+	const affected = findVariantsOrphanedByConfig({ id, name: current.name, variants: current.variants }, configResult.value);
+	if (affected.length > 0) {
+		return orphanedVariantsConflict("This attribute change", affected);
 	}
 
 	const update = {
@@ -74,7 +84,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceLabel: current.name,
 			detail: "Product attribute configuration updated",
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toProductResponse(doc, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);

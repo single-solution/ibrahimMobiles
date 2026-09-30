@@ -37,9 +37,17 @@ function generationBadge(value: SeoMeta, entityType: CatalogSeoInput["type"]): R
 		);
 	}
 	if (value.aiGeneratedAt) {
-		return <p className="inline-flex rounded-full bg-[var(--color-canvas-deep)] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-accent-800)]">AI-generated</p>;
+		return (
+			<p className="inline-flex rounded-full bg-[var(--color-canvas-deep)] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-accent-800)]">
+				AI-generated
+			</p>
+		);
 	}
-	return <p className="inline-flex rounded-full bg-[var(--color-canvas-deep)] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-accent-800)]">Auto-generated from catalog data</p>;
+	return (
+		<p className="inline-flex rounded-full bg-[var(--color-canvas-deep)] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-accent-800)]">
+			Auto-generated from catalog data
+		</p>
+	);
 }
 
 export function CatalogSeoPanel({ value, onChange, entity, contextLabel, productId, onSeoRegenerated }: CatalogSeoPanelProps) {

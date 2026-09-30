@@ -1,15 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { connectDB, User, handleMongoError, getIntegrationSettings } from "@store/db";
-import {
-	logger,
-	checkRateLimit,
-	getClientIp,
-	PASSWORD_RESET_RATE_LIMIT_ATTEMPTS,
-	LOGIN_RATE_LIMIT_WINDOW_MS,
-	parseBody,
-	badRequest,
-} from "@store/shared";
+import { logger, maskEmail, checkRateLimit, getClientIp, PASSWORD_RESET_RATE_LIMIT_ATTEMPTS, LOGIN_RATE_LIMIT_WINDOW_MS, parseBody, badRequest } from "@store/shared";
 import { sendOutboundEmail } from "@store/shared/server";
 
 const FORGOT_PASSWORD_RATE_LIMIT_SCOPE = "admin:forgot-password";
@@ -36,6 +28,21 @@ async function resolveAdminBaseUrl(): Promise<string> {
 }
 
 export async function POST(request: Request) {
+	// Coarse per-IP limit before touching the body; the per-email limit below
+	// stays the precise one.
+	const ipLimit = await checkRateLimit({
+		scope: `${FORGOT_PASSWORD_RATE_LIMIT_SCOPE}:ip`,
+		key: getClientIp(request),
+		max: PASSWORD_RESET_RATE_LIMIT_ATTEMPTS * 4,
+		windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
+	});
+	if (!ipLimit.isAllowed) {
+		return NextResponse.json(
+			{ error: "Too many requests. Please try again later." },
+			{ status: 429, headers: { "Retry-After": String(Math.ceil(ipLimit.retryAfterMs / MS_PER_SECOND)) } },
+		);
+	}
+
 	const parsed = await parseBody<ForgotPasswordBody>(request);
 	if (parsed instanceof Response) {
 		return parsed;
@@ -51,7 +58,7 @@ export async function POST(request: Request) {
 
 	const ip = getClientIp(request);
 	const rateLimitKey = `${ip}:${normalizedEmail}`;
-	const rateLimit = checkRateLimit({
+	const rateLimit = await checkRateLimit({
 		scope: FORGOT_PASSWORD_RATE_LIMIT_SCOPE,
 		key: rateLimitKey,
 		max: PASSWORD_RESET_RATE_LIMIT_ATTEMPTS,
@@ -59,7 +66,7 @@ export async function POST(request: Request) {
 	});
 
 	if (!rateLimit.isAllowed) {
-		logger.warn({ ip, email: normalizedEmail, retryAfterMs: rateLimit.retryAfterMs }, "Admin forgot password rate limit exceeded");
+		logger.warn({ ip, emailMasked: maskEmail(normalizedEmail), retryAfterMs: rateLimit.retryAfterMs }, "Admin forgot password rate limit exceeded");
 		return NextResponse.json(
 			{ error: "Too many requests. Please try again later." },
 			{ status: 429, headers: { "Retry-After": String(Math.ceil(rateLimit.retryAfterMs / MS_PER_SECOND)) } },
@@ -71,7 +78,7 @@ export async function POST(request: Request) {
 		const user = await User.findOne({ email: normalizedEmail, isActive: true });
 
 		if (!user) {
-			logger.info({ email: normalizedEmail }, "Forgot password requested for non-existent or inactive user");
+			logger.info({ emailMasked: maskEmail(normalizedEmail) }, "Forgot password requested for non-existent or inactive user");
 			return NextResponse.json({ message: "If an account exists, a reset link has been sent." }, { status: 200 });
 		}
 
@@ -88,14 +95,9 @@ export async function POST(request: Request) {
 		const emailSent = await sendOutboundEmail({
 			to: user.email,
 			subject: "Reset your admin password",
-			text: [
-				"Use the link below to reset your admin password.",
-				"This link expires in 1 hour.",
-				"",
-				resetPath,
-				"",
-				"If you did not request this, you can ignore this email.",
-			].join("\n"),
+			text: ["Use the link below to reset your admin password.", "This link expires in 1 hour.", "", resetPath, "", "If you did not request this, you can ignore this email."].join(
+				"\n",
+			),
 		});
 
 		if (!emailSent) {

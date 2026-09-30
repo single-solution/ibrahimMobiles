@@ -9,7 +9,6 @@ import { CatalogSeoPanel } from "@/app/settings/_components/CatalogSeoPanel";
 import { uploadGalleryImages, type GalleryImage } from "@/components/shared/uploads/imageStaging";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, ApiError } from "@/lib/api";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import type { ProductWizardCatalog } from "@/lib/products/loadProductWizardCatalog";
 import type { SeoMeta } from "@store/shared";
 import type { AdminProduct } from "@/types/models";
@@ -31,6 +30,8 @@ import {
 } from "./productAttributeConfigState";
 import type { ProductAttributeConfig } from "@store/shared";
 import type { AdminAttribute } from "@/types/models";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
+import { scheduleStateUpdate } from "@store/shared";
 
 export type ProductEditStep = 1 | 2 | 3;
 
@@ -49,6 +50,18 @@ interface ProductEditDrawerProps {
 	onSaved: () => void;
 }
 
+/** Stable fingerprint of the editable fields (used for the unsaved-changes guard). */
+function serializeEditorState(state: {
+	name: string;
+	categorySlug: string;
+	brandSlug: string;
+	seo: SeoMeta;
+	images: GalleryImage[];
+	attributeConfig: ProductAttributeConfig;
+}): string {
+	return JSON.stringify(state);
+}
+
 export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, onSaved }: ProductEditDrawerProps) {
 	const router = useRouter();
 	const toast = useToast();
@@ -63,6 +76,9 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 	const [images, setImages] = useState<GalleryImage[]>([]);
 	const [imagesError, setImagesError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	/** Serialized form state as loaded — anything different is unsaved. */
+	const [baseline, setBaseline] = useState<string | null>(null);
+	const [variantsDirty, setVariantsDirty] = useState(false);
 	const [attributeConfig, setAttributeConfig] = useState<ProductAttributeConfig>({
 		attributeSlugs: [],
 		attributeOptionPool: {},
@@ -81,7 +97,7 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 	const onCloseRef = useRef(onClose);
 	const loadedProductIdRef = useRef<string | null>(null);
 
-	const categoryAttributes = categorySlug ? (catalog.attributesByCategory[categorySlug] ?? []) : [];
+	const categoryAttributes = useMemo(() => (categorySlug ? (catalog.attributesByCategory[categorySlug] ?? []) : []), [catalog.attributesByCategory, categorySlug]);
 	const categoryAttributesRef = useRef(categoryAttributes);
 
 	useEffect(() => {
@@ -129,7 +145,19 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 				setImages((loaded.images ?? []) as GalleryImage[]);
 				setImagesError(null);
 				const attrs = catalogRef.current.attributesByCategory[loaded.categorySlug] ?? [];
-				setAttributeConfig(attributeConfigForEditor(loaded, attrs));
+				const loadedConfig = attributeConfigForEditor(loaded, attrs);
+				setAttributeConfig(loadedConfig);
+				setBaseline(
+					serializeEditorState({
+						name: loaded.name,
+						categorySlug: loaded.categorySlug,
+						brandSlug: loaded.brand.slug,
+						seo: loaded.seo ?? {},
+						images: (loaded.images ?? []) as GalleryImage[],
+						attributeConfig: loadedConfig,
+					}),
+				);
+				setVariantsDirty(false);
 			})
 			.catch((error) => {
 				if (cancelled) return;
@@ -144,10 +172,7 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 		};
 	}, [isOpen, productId]);
 
-	const emptyOptionAttributes = useMemo(
-		() => enabledAttributesWithoutOptions(attributeConfig, categoryAttributes),
-		[attributeConfig, categoryAttributes],
-	);
+	const emptyOptionAttributes = useMemo(() => enabledAttributesWithoutOptions(attributeConfig, categoryAttributes), [attributeConfig, categoryAttributes]);
 	const canSaveAttributes = emptyOptionAttributes.length === 0;
 
 	async function performStep1Save() {
@@ -254,20 +279,22 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 		}
 	}
 
+	const isFormDirty = baseline !== null && serializeEditorState({ name, categorySlug, brandSlug, seo, images, attributeConfig }) !== baseline;
+	const isDirty = isOpen && !saving && (step === 2 ? variantsDirty : isFormDirty);
+	const { confirmDiscard } = useUnsavedChangesGuard(isDirty);
+
+	function handleClose() {
+		if (!confirmDiscard()) return;
+		onClose();
+	}
+
 	const shellFooter =
 		step === 1 || step === 3 ? (
 			<div className="flex items-center justify-end gap-2">
-				<Button variant="ghost" size="md" type="button" onClick={onClose} disabled={saving}>
+				<Button variant="ghost" size="md" type="button" onClick={handleClose} disabled={saving}>
 					Close
 				</Button>
-				<Button
-					variant="primary"
-					size="md"
-					type="submit"
-					form="product-edit-drawer"
-					isLoading={saving}
-					disabled={loading || !product || (step === 1 && !canSaveAttributes)}
-				>
+				<Button variant="primary" size="md" type="submit" form="product-edit-drawer" isLoading={saving} disabled={loading || !product || (step === 1 && !canSaveAttributes)}>
 					Save
 				</Button>
 			</div>
@@ -276,7 +303,7 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 	return (
 		<Drawer
 			isOpen={isOpen}
-			onClose={onClose}
+			onClose={handleClose}
 			title={STEP_TITLES[step]}
 			description={product?.name ?? (loading ? "Loading…" : undefined)}
 			width="2xl"
@@ -392,8 +419,9 @@ export function ProductEditDrawer({ productId, step, catalog, isOpen, onClose, o
 						<ProductWizardStep2
 							product={product}
 							catalog={catalog}
-							onClose={onClose}
-							onSkip={onClose}
+							onClose={handleClose}
+							onSkip={handleClose}
+							onDirtyChange={setVariantsDirty}
 							onSaved={(latest) => {
 								if (latest) {
 									setProduct(latest);

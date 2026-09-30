@@ -10,7 +10,7 @@
  *         invalidates the in-process cache so the next read is fresh.
  */
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { connectDB, getStoreSettings, handleMongoError, invalidateStoreSettingsCache, Setting } from "@store/db";
 import {
@@ -21,6 +21,7 @@ import {
 	normalizeWhatsappNumber,
 	ok,
 	POLICY_HTML_MAX_LENGTH,
+	sanitizePolicyHtmlServer,
 	parseBody,
 	STORE_SETTING_DEFAULTS,
 	STORE_SETTING_KEYS,
@@ -132,10 +133,6 @@ export async function PUT(request: Request) {
 			}
 			value = trimmed as StoreSettings[keyof StoreSettings];
 		}
-		if (field === "paymentCardEnabled") {
-			// Online card gateways are not enabled for this shop.
-			value = false as StoreSettings[keyof StoreSettings];
-		}
 		if (field === "whatsappNumber") {
 			const digits = normalizeWhatsappNumber(typeof coerced === "string" ? coerced : "");
 			if (digits.length > 0 && !isValidWhatsappNumber(digits)) {
@@ -148,7 +145,9 @@ export async function PUT(request: Request) {
 			if (trimmed.length > POLICY_HTML_MAX_LENGTH) {
 				return badRequest(`Policy HTML must be at most ${POLICY_HTML_MAX_LENGTH.toLocaleString("en-PK")} characters.`);
 			}
-			value = trimmed as StoreSettings[keyof StoreSettings];
+			// Sanitize before persisting — the storefront and the admin editor
+			// both render this HTML.
+			value = sanitizePolicyHtmlServer(trimmed) as StoreSettings[keyof StoreSettings];
 		}
 		updates.push({ field, value });
 	}
@@ -181,7 +180,7 @@ export async function PUT(request: Request) {
 		// copy, social links, contact info) and the admin chrome's brand
 		// strip. Bust both caches so the next page render reads the new
 		// values instead of stale ones.
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.settings, STOREFRONT_TAGS.all]);
 
 		await recordActivity({
 			actor,

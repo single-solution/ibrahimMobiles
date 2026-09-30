@@ -3,12 +3,7 @@ import { requirePagePermission } from "@/lib/server/requirePageSession";
 import { firstParam, type AdminPageSearchParams } from "@/lib/server/searchParams";
 import { adminDefaultPageClass } from "@/components/shared/workspaceUi";
 import { AnalyticsDashboardClient } from "./_components/AnalyticsDashboardClient";
-import {
-	loadAnalyticsOverview,
-	loadSpeedInsights,
-	loadConversionFunnel,
-	type AnalyticsPeriod,
-} from "@/lib/server/analyticsData";
+import { loadAnalyticsOverview, loadSpeedInsights, loadConversionFunnel, type AnalyticsPeriod } from "@/lib/server/analyticsData";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +16,7 @@ export default async function AdminAnalyticsPage({ searchParams }: AdminAnalytic
 	const params = await searchParams;
 
 	const rawPeriod = firstParam(params.period);
-	const period: AnalyticsPeriod =
-		rawPeriod === "24h" || rawPeriod === "7d" || rawPeriod === "30d" || rawPeriod === "90d" ? rawPeriod : "7d";
+	const period: AnalyticsPeriod = rawPeriod === "24h" || rawPeriod === "7d" || rawPeriod === "30d" || rawPeriod === "90d" ? rawPeriod : "7d";
 
 	return (
 		<div className={adminDefaultPageClass}>
@@ -36,20 +30,9 @@ export default async function AdminAnalyticsPage({ searchParams }: AdminAnalytic
 }
 
 async function AnalyticsDataLoader({ period }: { period: AnalyticsPeriod }) {
-	const [summary, speed, funnel] = await Promise.all([
-		loadAnalyticsOverview(period),
-		loadSpeedInsights(period),
-		loadConversionFunnel(period),
-	]);
+	const [summary, speed, funnel] = await Promise.all([loadAnalyticsOverview(period), loadSpeedInsights(period), loadConversionFunnel(period)]);
 
-	return (
-		<AnalyticsDashboardClient
-			initialSummary={summary}
-			initialSpeed={speed}
-			initialFunnel={funnel}
-			period={period}
-		/>
-	);
+	return <AnalyticsDashboardClient initialSummary={summary} initialSpeed={speed} initialFunnel={funnel} period={period} />;
 }
 
 function AnalyticsSkeleton() {

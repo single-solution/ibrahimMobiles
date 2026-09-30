@@ -128,8 +128,8 @@ export function ImageGalleryThumb({
 					}}
 					className={
 						compact || dense
-							? "absolute right-0.5 top-0.5 z-10 rounded-full bg-[var(--color-rose-700)]/90 p-0.5 text-white opacity-0 transition group-hover:opacity-100 hover:bg-[var(--color-rose-700)]"
-							: "absolute right-1.5 bottom-1.5 z-10 rounded-full bg-[var(--color-rose-700)]/85 p-1 text-white opacity-0 transition group-hover:opacity-100 hover:bg-[var(--color-rose-700)]"
+							? "absolute right-0.5 top-0.5 z-10 rounded-full bg-[var(--color-danger-700)]/90 p-0.5 text-white opacity-0 transition group-hover:opacity-100 hover:bg-[var(--color-danger-700)]"
+							: "absolute right-1.5 bottom-1.5 z-10 rounded-full bg-[var(--color-danger-700)]/85 p-1 text-white opacity-0 transition group-hover:opacity-100 hover:bg-[var(--color-danger-700)]"
 					}
 				>
 					<Trash2 size={compact || dense ? 10 : 12} />

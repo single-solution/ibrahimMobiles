@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Activity, Archive, CheckCircle2, KeyRound, LogIn, LogOut, Mail, Pencil, Plus, RefreshCcw, Trash2, type LucideIcon } from "lucide-react";
-import { classNames } from "@store/shared";
+import { classNames, STORE_TIME_ZONE } from "@store/shared";
 import { StatusPill, type StatusTone } from "@/components/shared/StatusPill";
 import { WorkspaceEmptyPane, WorkspaceFilterChip, WorkspaceFrame, WorkspacePaneHeader, WorkspaceSearchField, WorkspaceSidebarNavItem } from "@/components/shared/workspaceUi";
 import { formatActivityAction, resolveResourceUrl } from "@/lib/activityLabels";
@@ -40,10 +40,10 @@ const ACTION_TONE: Record<string, StatusTone> = {
 
 const TONE_CIRCLE: Record<StatusTone, string> = {
 	neutral: "bg-[var(--color-canvas-deep)] text-[var(--color-ink-600)]",
-	info: "bg-sky-50 text-sky-700",
+	info: "bg-notice-50 text-notice-700",
 	success: "bg-[var(--color-accent-50)] text-[var(--color-accent-700)]",
-	warn: "bg-amber-50 text-amber-700",
-	danger: "bg-rose-50 text-rose-700",
+	warn: "bg-caution-50 text-caution-700",
+	danger: "bg-danger-50 text-danger-700",
 	accent: "bg-[var(--color-accent-50)] text-[var(--color-accent-800)]",
 	dark: "bg-[var(--color-ink-900)] text-white",
 };
@@ -70,6 +70,7 @@ function resourceLabel(type: AdminActivityResourceType): string {
 
 function formatTimestamp(value: string): string {
 	return new Date(value).toLocaleString("en-PK", {
+		timeZone: STORE_TIME_ZONE,
 		day: "2-digit",
 		month: "short",
 		hour: "2-digit",

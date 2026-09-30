@@ -3,9 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Mail, ShieldAlert } from "lucide-react";
-import { Button } from "@store/ui";
+import { Button, useStoreSettings } from "@store/ui";
 import { TextField } from "@/components/forms/TextField";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 
 export default function ForgotPasswordPage() {
 	const { siteName } = useStoreSettings();

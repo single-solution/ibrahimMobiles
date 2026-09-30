@@ -7,8 +7,7 @@ import { classNames } from "@store/shared";
 import type { UserRole } from "@store/db";
 
 import { formatRole, getInitials } from "@/lib/initials";
-
-import { Popover } from "@/components/ui/Popover";
+import { Popover } from "@store/ui";
 
 const ROLE_LABEL: Record<UserRole, string> = {
 	owner: "Owner",

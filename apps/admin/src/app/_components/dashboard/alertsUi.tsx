@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { classNames } from "@store/shared";
 
 import { apiFetch } from "@/lib/api";
 import { useAdminPermissions } from "@/lib/permissionsContext";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 import type { AlertSummary } from "@/lib/server/alertSummary";
 
 /** Empty placeholder so the UI never flashes "undefined" while the first
@@ -19,31 +20,31 @@ const EMPTY_ALERTS: AlertSummary = {
 
 const ALERTS_REFRESH_MS = 60_000;
 
-/** Subscribes to /api/alerts/summary and re-fetches every minute. Shared by
+/** Subscribes to /api/alerts/summary and re-fetches every minute while the tab is visible. Shared by
  *  the desktop footer, mobile top bar bell badge, and mobile menu alert row
  *  so all surfaces agree on the same numbers. */
 export function useAdminAlerts(): AlertSummary {
 	const [alerts, setAlerts] = useState<AlertSummary>(EMPTY_ALERTS);
+	const mountedRef = useRef(true);
+
+	const load = useCallback(async () => {
+		try {
+			const data = await apiFetch<AlertSummary>("/api/alerts/summary");
+			if (mountedRef.current) setAlerts(data);
+		} catch {
+			// Best-effort badge — keep the last good value on error.
+		}
+	}, []);
 
 	useEffect(() => {
-		let cancelled = false;
-
-		async function load() {
-			try {
-				const data = await apiFetch<AlertSummary>("/api/alerts/summary");
-				if (!cancelled) setAlerts(data);
-			} catch {
-				// Best-effort badge — keep the last good value on error.
-			}
-		}
-
-		void load();
-		const timer = window.setInterval(() => void load(), ALERTS_REFRESH_MS);
+		mountedRef.current = true;
 		return () => {
-			cancelled = true;
-			window.clearInterval(timer);
+			mountedRef.current = false;
 		};
 	}, []);
+
+	// Initial fetch + poll; paused while the tab is hidden, catches up on return.
+	useVisibleInterval(() => void load(), ALERTS_REFRESH_MS, { immediate: true });
 
 	return alerts;
 }
@@ -67,7 +68,7 @@ export function AdminAlertPill({ href, label, tone = "neutral", onClick }: Admin
 			onClick={onClick}
 			className={classNames(
 				"inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-full)] border px-2 py-0.5 text-[10px] font-semibold transition-colors",
-				tone === "danger" && "border-[var(--color-rose-200)] bg-[var(--color-rose-50)] text-[var(--color-rose-800)] hover:border-[var(--color-rose-300)]",
+				tone === "danger" && "border-[var(--color-danger-200)] bg-[var(--color-danger-50)] text-[var(--color-danger-800)] hover:border-[var(--color-danger-300)]",
 				tone === "warn" && "border-[var(--color-accent-200)] bg-[var(--color-accent-50)] text-[var(--color-accent-900)] hover:border-[var(--color-accent-300)]",
 				tone === "neutral" &&
 					"border-[var(--color-ink-100)] bg-[var(--color-canvas-deep)] text-[var(--color-ink-600)] hover:border-[var(--color-ink-200)] hover:text-[var(--color-ink-900)]",
@@ -94,7 +95,7 @@ export function AdminAlertsRow({ alerts, onNavigate, emptyLabel = "All clear —
 	if (!hasAlerts) {
 		return (
 			<span className={classNames("inline-flex shrink-0 items-center gap-1 text-[var(--color-ink-500)]", className)}>
-				<span className="grid size-1.5 place-items-center rounded-full bg-emerald-500" aria-hidden />
+				<span className="grid size-1.5 place-items-center rounded-full bg-positive-500" aria-hidden />
 				{emptyLabel}
 			</span>
 		);

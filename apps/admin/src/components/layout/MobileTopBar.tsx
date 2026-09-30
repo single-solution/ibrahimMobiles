@@ -5,9 +5,9 @@ import { useSession } from "next-auth/react";
 import { Bell, Menu, ShoppingBag } from "lucide-react";
 
 import { getInitials } from "@/lib/initials";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 import { totalAdminAlertCount, useAdminAlerts } from "@/app/_components/dashboard/alertsUi";
+import { useStoreSettings } from "@store/ui";
 
 interface MobileTopBarProps {
 	onOpenMenu: () => void;

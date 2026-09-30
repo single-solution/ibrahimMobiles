@@ -16,7 +16,9 @@ interface ErrorPageProps {
 
 export default function AdminErrorPage({ error, reset }: ErrorPageProps) {
 	useEffect(() => {
-		if (typeof window !== "undefined") {
+		// Server-side failures are already logged by `onRequestError` (with request id);
+		// the console is only useful while developing.
+		if (process.env.NODE_ENV !== "production") {
 			console.error("[admin] route error", error);
 		}
 	}, [error]);

@@ -7,6 +7,7 @@ import { SelectField } from "@/components/forms/SelectField";
 import { TextField } from "@/components/forms/TextField";
 import { Modal } from "@/components/ui/Modal";
 import { formatPrice, pointsToRupees } from "@store/shared";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import type { AdminOrder, AdminOrderEditPayload } from "@/types/models";
 
 interface OrderEditModalProps {
@@ -32,6 +33,18 @@ export function OrderEditModal({ isOpen, onClose, order, onSave, isSaving }: Ord
 		postalCode: order.address?.postalCode,
 	});
 
+	const isDirty =
+		JSON.stringify(editedItems) !== JSON.stringify(order.items) ||
+		JSON.stringify(editedAddress) !== JSON.stringify(order.address ?? null) ||
+		editedPayment !== order.payment ||
+		editedDelivery !== order.delivery;
+	const { confirmDiscard } = useUnsavedChangesGuard(isOpen && isDirty && !isSaving);
+
+	function handleClose() {
+		if (!confirmDiscard()) return;
+		onClose();
+	}
+
 	async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		await onSave({
@@ -44,19 +57,12 @@ export function OrderEditModal({ isOpen, onClose, order, onSave, isSaving }: Ord
 
 	const subtotal = editedItems.reduce((acc, item) => acc + item.unitPriceRupees * item.quantity, 0);
 	const pointsRedeemedRupees = pointsToRupees(order.pointsRedeemed);
-	const total = Math.max(
-		0,
-		subtotal +
-			order.totals.shippingRupees -
-			order.totals.discountRupees +
-			(order.totals.paymentSurchargeRupees ?? 0) -
-			pointsRedeemedRupees,
-	);
+	const total = Math.max(0, subtotal + order.totals.shippingRupees - order.totals.discountRupees + (order.totals.paymentSurchargeRupees ?? 0) - pointsRedeemedRupees);
 
 	return (
 		<Modal
 			isOpen={isOpen}
-			onClose={onClose}
+			onClose={handleClose}
 			title={`Edit Order ${order.orderNumber}`}
 			maxWidth="2xl"
 			footer={
@@ -75,7 +81,6 @@ export function OrderEditModal({ isOpen, onClose, order, onSave, isSaving }: Ord
 						onChange={(e) => setEditedPayment(e.target.value)}
 						options={[
 							{ value: "bank-transfer", label: "Bank transfer" },
-							{ value: "card", label: "Card payment" },
 							{ value: "cod", label: "Cash on delivery" },
 						]}
 					/>

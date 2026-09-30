@@ -5,7 +5,7 @@ import { connectDB, Customer, handleMongoError, LOYALTY_TRANSACTION_KINDS, Loyal
 import { requireSession } from "@/lib/api/requireSession";
 import { hasPermission } from "@/lib/permissions";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 
 import { toLoyaltyAccountResponse, type LoyaltyAccountLean } from "@/lib/serializers/loyalty";
@@ -105,7 +105,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			detail: `${kind} ${amount} pts: ${reasonResult}`,
 		});
 
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		return created(toLoyaltyAccountResponse(account.toObject() as unknown as LoyaltyAccountLean, customer.name));
 	} catch (error) {
 		return handleMongoError(error);

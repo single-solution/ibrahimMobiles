@@ -4,10 +4,9 @@ import Link from "next/link";
 import { Copy, ShieldCheck } from "lucide-react";
 import { Button } from "@store/ui";
 import { StatusPill } from "@/components/shared/StatusPill";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { formatActivityAction, resolveResourceUrl } from "@/lib/activityLabels";
 import { ROLE_DESCRIPTIONS, ROLE_LABEL, ROLE_TAGLINE, ROLE_TONE, rolePermissionCount } from "@/lib/roleCatalog";
-import { classNames, formatTimeAgo } from "@store/shared";
+import { classNames, formatTimeAgo, STORE_TIME_ZONE, scheduleStateUpdate } from "@store/shared";
 import type { AdminActivityEntry, AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 import { ActivityDetailGrid } from "@/components/shared/ActivityDetailGrid";
@@ -33,6 +32,7 @@ export function OverviewTab({
 }) {
 	const lastSignIn = member.lastSignInAt ? formatTimeAgo(member.lastSignInAt) : "Never";
 	const memberSince = new Date(member.createdAt).toLocaleDateString("en-PK", {
+		timeZone: STORE_TIME_ZONE,
 		day: "2-digit",
 		month: "short",
 		year: "numeric",

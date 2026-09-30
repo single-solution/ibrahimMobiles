@@ -1,4 +1,3 @@
-import { ColoredPill } from "@/components/shared/ColoredPill";
 import type { TableColumn } from "@/components/ui/Table";
 import type { AdminAttribute, AdminBrand, AdminCategory, AdminGrade } from "@/types/models";
 import type { CatalogDrawerState } from "@/lib/url/catalogDrawerUrl";
@@ -6,6 +5,7 @@ import type { CatalogDrawerState } from "@/lib/url/catalogDrawerUrl";
 import { CatalogVisibilityToggle } from "./CatalogVisibilityToggle";
 import type { DeleteIntent } from "./categoriesCatalogTypes";
 import { AttributeOptionsCell, RowActions } from "./categoriesCatalogUi";
+import { ColoredPill } from "@store/ui";
 
 interface CatalogColumnHandlers {
 	selectedCategory: AdminCategory | null;

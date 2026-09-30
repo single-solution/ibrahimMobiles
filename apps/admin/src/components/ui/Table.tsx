@@ -43,6 +43,12 @@ interface TableProps<TRow> {
 	 * that rely on natural page scroll, so their layout is unchanged.
 	 */
 	fillHeight?: boolean;
+	/**
+	 * Rendered at the end of the scrolling row area (both the mobile card list
+	 * and the desktop table), e.g. an infinite-scroll sentinel. `mobile` is
+	 * placed inside the `<ul>`, so pass an `<li>`-rooted node there.
+	 */
+	rowsFooter?: { mobile: ReactNode; desktop: ReactNode };
 }
 
 function deriveSortableValue<TRow>(row: TRow, column: TableColumn<TRow>): SortableValue {
@@ -68,6 +74,7 @@ export function Table<TRow>({
 	toolbar,
 	filterBar,
 	fillHeight = false,
+	rowsFooter,
 }: TableProps<TRow>) {
 	const [query, setQuery] = useState("");
 	const [pageIndex, setPageIndex] = useState(0);
@@ -222,6 +229,7 @@ export function Table<TRow>({
 								</li>
 							);
 						})}
+						{rowsFooter?.mobile}
 					</ul>
 
 					{/* Desktop table — at md+ we keep the original sortable table layout. */}
@@ -292,6 +300,7 @@ export function Table<TRow>({
 								))}
 							</tbody>
 						</table>
+						{rowsFooter?.desktop}
 					</div>
 				</>
 			)}

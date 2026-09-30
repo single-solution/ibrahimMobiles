@@ -12,10 +12,10 @@ interface StatusPillProps {
 
 const TONE_CLASSES: Record<StatusTone, string> = {
 	neutral: "bg-[var(--color-canvas-deep)] text-[var(--color-ink-700)] border border-[var(--color-ink-100)]",
-	info: "bg-sky-50 text-sky-800 border border-sky-100",
+	info: "bg-notice-50 text-notice-800 border border-notice-100",
 	success: "bg-[var(--color-success-50)] text-[var(--color-success-800)] border border-[var(--color-success-100)]",
-	warn: "bg-amber-50 text-amber-800 border border-amber-100",
-	danger: "bg-rose-50 text-rose-800 border border-rose-100",
+	warn: "bg-caution-50 text-caution-800 border border-caution-100",
+	danger: "bg-danger-50 text-danger-800 border border-danger-100",
 	accent: "bg-[var(--color-accent-100)] text-[var(--color-accent-800)] border border-[var(--color-accent-200)]",
 	dark: "bg-[var(--color-ink-900)] text-white border border-[var(--color-ink-900)]",
 };

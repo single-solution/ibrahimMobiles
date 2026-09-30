@@ -11,7 +11,17 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { User, connectDB } from "@store/db";
-import { LOGIN_RATE_LIMIT_ATTEMPTS, LOGIN_RATE_LIMIT_WINDOW_MS, checkRateLimit, clearRateLimit, decoyPasswordHash, getClientIp, logger, verifyPassword } from "@store/shared";
+import {
+	LOGIN_RATE_LIMIT_ATTEMPTS,
+	LOGIN_RATE_LIMIT_WINDOW_MS,
+	checkRateLimit,
+	clearRateLimit,
+	decoyPasswordHash,
+	getClientIp,
+	logger,
+	maskEmail,
+	verifyPassword,
+} from "@store/shared";
 
 import { authConfig } from "@/lib/authConfig";
 
@@ -39,14 +49,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 				// attacker IP.
 				const ip = request instanceof Request ? getClientIp(request) : "unknown";
 				const rateLimitKey = `${ip}:${email}`;
-				const rateLimit = checkRateLimit({
+				const rateLimit = await checkRateLimit({
 					scope: LOGIN_RATE_LIMIT_SCOPE,
 					key: rateLimitKey,
 					max: LOGIN_RATE_LIMIT_ATTEMPTS,
 					windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
 				});
 				if (!rateLimit.isAllowed) {
-					logger.warn({ ip, email, retryAfterMs: rateLimit.retryAfterMs }, "Admin login rate limit exceeded");
+					logger.warn({ ip, emailMasked: maskEmail(email), retryAfterMs: rateLimit.retryAfterMs }, "Admin login rate limit exceeded");
 					return null;
 				}
 
@@ -57,17 +67,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 					// same time as the "bad password" branch below — no account
 					// enumeration via response timing.
 					await verifyPassword(password, await decoyPasswordHash());
-					logger.info({ email, ip }, "Admin login: user not found or inactive");
+					logger.info({ emailMasked: maskEmail(email), ip }, "Admin login: user not found or inactive");
 					return null;
 				}
 
 				const isValid = await verifyPassword(password, user.passwordHash);
 				if (!isValid) {
-					logger.info({ email, ip }, "Admin login: bad password");
+					logger.info({ emailMasked: maskEmail(email), ip }, "Admin login: bad password");
 					return null;
 				}
 
-				clearRateLimit(LOGIN_RATE_LIMIT_SCOPE, rateLimitKey);
+				await clearRateLimit(LOGIN_RATE_LIMIT_SCOPE, rateLimitKey, LOGIN_RATE_LIMIT_WINDOW_MS);
 
 				user.lastLoginAt = new Date();
 				await user.save();

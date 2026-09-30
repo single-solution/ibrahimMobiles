@@ -1,11 +1,11 @@
-import { ISO_DATE_LENGTH } from "@store/shared";
+import { STORE_TIME_ZONE } from "@store/shared";
 
 import { toInquiryResponse, type InquiryLean } from "@/lib/serializers/inquiry";
 import type { AdminInquiry } from "@/types/models";
 import { connectDB, Customer, getStoreSettings, Inquiry, LoyaltyAccount, Order, Product, SIGNED_IN_INQUIRY_FILTER } from "@store/db";
 
 import { changePercent, aggregateOrderRange, type DailyRevenueRow, type OrderStatusBucket } from "./dashboardAggregations";
-import { DAYS_PER_WEEK, startOfDay, startOfMonth, startOfWeek } from "./dashboardDateBounds";
+import { addStoreDays, addStoreMonths, DAYS_PER_WEEK, startOfDay, startOfMonth, startOfWeek, toStoreDateKey } from "./dashboardDateBounds";
 
 export interface DashboardKpis {
 	ordersToday: number;
@@ -78,16 +78,13 @@ export async function loadDashboardKpis(): Promise<DashboardKpis> {
 	const now = new Date();
 
 	const todayStart = startOfDay(now);
-	const yesterdayStart = new Date(todayStart);
-	yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+	const yesterdayStart = addStoreDays(todayStart, -1);
 
 	const weekStart = startOfWeek(now);
-	const lastWeekStart = new Date(weekStart);
-	lastWeekStart.setDate(lastWeekStart.getDate() - DAYS_PER_WEEK);
+	const lastWeekStart = addStoreDays(weekStart, -DAYS_PER_WEEK);
 
 	const monthStart = startOfMonth(now);
-	const lastMonthStart = new Date(monthStart);
-	lastMonthStart.setMonth(lastMonthStart.getMonth() - 1);
+	const lastMonthStart = addStoreMonths(monthStart, -1);
 
 	const [
 		todayAgg,
@@ -259,15 +256,14 @@ export async function loadDashboardDailyRevenue(): Promise<{ date: string; rupee
 	await connectDB();
 	const now = new Date();
 	const todayStart = startOfDay(now);
-	const dailySeriesStart = new Date(todayStart);
-	dailySeriesStart.setDate(dailySeriesStart.getDate() - (DAILY_SERIES_DAYS - 1));
+	const dailySeriesStart = addStoreDays(todayStart, -(DAILY_SERIES_DAYS - 1));
 
 	const dailyRevenueRows = await Order.aggregate<DailyRevenueRow>([
 		{ $match: { placedAt: { $gte: dailySeriesStart } } },
 		{
 			$group: {
 				_id: {
-					$dateToString: { date: "$placedAt", format: "%Y-%m-%d" },
+					$dateToString: { date: "$placedAt", format: "%Y-%m-%d", timezone: STORE_TIME_ZONE },
 				},
 				rupees: { $sum: "$totals.totalRupees" },
 			},
@@ -278,9 +274,7 @@ export async function loadDashboardDailyRevenue(): Promise<{ date: string; rupee
 	const dailyRevenue: { date: string; rupees: number }[] = [];
 	const dailyMap = new Map(dailyRevenueRows.map((row) => [row._id, row.rupees]));
 	for (let i = 0; i < DAILY_SERIES_DAYS; i += 1) {
-		const date = new Date(dailySeriesStart);
-		date.setDate(date.getDate() + i);
-		const key = date.toISOString().slice(0, ISO_DATE_LENGTH);
+		const key = toStoreDateKey(addStoreDays(dailySeriesStart, i));
 		dailyRevenue.push({ date: key, rupees: dailyMap.get(key) ?? 0 });
 	}
 	return dailyRevenue;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import type { StructuredContent } from "@store/shared";
 import { emptyStructuredContent, normalizeStructuredContent, coloredPillStyle } from "@store/shared";
 
@@ -59,11 +59,15 @@ export function GradeEditor({ isOpen, onClose, grade, category, onSaved }: Grade
 	const [form, setForm] = useState<FormState>(() => (grade ? formFromGrade(grade) : emptyForm()));
 	const [submitting, setSubmitting] = useState(false);
 
-	useEffect(() => {
-		if (!isOpen) return;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- reset form on drawer open; the drawer is the external system here
-		setForm(grade ? formFromGrade(grade) : emptyForm());
-	}, [isOpen, grade]);
+	// Reset the form whenever the drawer (re)opens or the edited record changes —
+	// adjusted during render so the first open frame already shows fresh values.
+	const [formSource, setFormSource] = useState({ isOpen, grade });
+	if (formSource.isOpen !== isOpen || formSource.grade !== grade) {
+		setFormSource({ isOpen, grade });
+		if (isOpen) {
+			setForm(grade ? formFromGrade(grade) : emptyForm());
+		}
+	}
 
 	const deferredForm = useDeferredValue(form);
 	const draft: GradeDraft = useMemo(

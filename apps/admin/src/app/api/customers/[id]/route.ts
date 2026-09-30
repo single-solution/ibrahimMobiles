@@ -2,7 +2,7 @@ import { requireSession } from "@/lib/api/requireSession";
 import { connectDB, Customer, handleMongoError, Order } from "@store/db";
 import { FIELD_LIMITS, badRequest, conflict, isValidId, isValidationError, noContent, notFound, ok, parseBody, validateEmail, validateString } from "@store/shared";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { loadCustomerOrderStats } from "@/lib/server/customerOrderStats";
 import { toCustomerResponse, type CustomerLean } from "@/lib/serializers/customer";
@@ -107,7 +107,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		const stat = await loadCustomerOrderStats(doc._id);
 		return ok(toCustomerResponse(doc, stat));
 	} catch (error) {
@@ -149,7 +149,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

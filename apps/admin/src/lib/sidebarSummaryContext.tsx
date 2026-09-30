@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { apiFetch } from "@/lib/api";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 
 export interface SidebarSummary {
 	ordersUnread: number;
@@ -22,31 +23,31 @@ export function refreshSidebarSummary(): void {
 
 export function SidebarSummaryProvider({ children }: { children: ReactNode }) {
 	const [summary, setSummary] = useState<SidebarSummary | null>(null);
+	const mountedRef = useRef(true);
+
+	const load = useCallback(async () => {
+		try {
+			const data = await apiFetch<SidebarSummary>("/api/sidebar/summary");
+			if (mountedRef.current) {
+				setSummary(data);
+			}
+		} catch {
+			// ignore — badges stay hidden until the next poll
+		}
+	}, []);
 
 	useEffect(() => {
-		let cancelled = false;
-
-		async function load() {
-			try {
-				const data = await apiFetch<SidebarSummary>("/api/sidebar/summary");
-				if (!cancelled) {
-					setSummary(data);
-				}
-			} catch {
-				// ignore — badges stay hidden until the next poll
-			}
-		}
-
-		void load();
+		mountedRef.current = true;
 		const handleRefresh = () => void load();
 		window.addEventListener("refresh-sidebar-summary", handleRefresh);
-		const timer = window.setInterval(() => void load(), POLL_INTERVAL_MS);
 		return () => {
-			cancelled = true;
+			mountedRef.current = false;
 			window.removeEventListener("refresh-sidebar-summary", handleRefresh);
-			window.clearInterval(timer);
 		};
-	}, []);
+	}, [load]);
+
+	// Initial fetch + poll; paused while the tab is hidden, catches up on return.
+	useVisibleInterval(() => void load(), POLL_INTERVAL_MS, { immediate: true });
 
 	return <SidebarSummaryContext.Provider value={summary}>{children}</SidebarSummaryContext.Provider>;
 }

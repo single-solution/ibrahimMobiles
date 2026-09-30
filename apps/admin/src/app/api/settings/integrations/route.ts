@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import {
 	connectDB,
+	encryptIntegrationSettingValue,
 	getIntegrationSettings,
 	handleMongoError,
 	invalidateIntegrationSettingsCache,
@@ -12,21 +14,16 @@ import {
 import {
 	badRequest,
 	INTEGRATION_SETTING_KEYS,
-	INTEGRATION_SETTING_DB_KEY_LIST,
 	coerceIntegrationSettingValue,
 	mergeIntegrationSecretUpdate,
-	mergeIntegrationSettingsFromDb,
 	ok,
 	parseBody,
 	readOtpIntegrationStatus,
 	readStorageIntegrationStatus,
-	readOnlinePaymentIntegrationStatus,
 	toAdminIntegrationSettings,
 	toIntegrationSettingKey,
 	type IntegrationSettingsValues,
 } from "@store/shared";
-
-import type { SettingLean } from "@/lib/serializers/setting";
 
 export async function GET() {
 	const { response } = await requireSession("settings_view");
@@ -43,7 +40,6 @@ export async function GET() {
 			status: {
 				otp: readOtpIntegrationStatus(resolved),
 				storage: readStorageIntegrationStatus(resolved),
-				onlinePayment: readOnlinePaymentIntegrationStatus(resolved),
 			},
 		});
 	} catch (error) {
@@ -70,14 +66,7 @@ export async function PUT(request: Request) {
 		value: IntegrationSettingsValues[keyof IntegrationSettingsValues];
 	}> = [];
 
-	const secretFields = new Set<keyof IntegrationSettingsValues>([
-		"connectivityApiKey",
-		"smtpPass",
-		"payfastSecuredKey",
-		"rapidGatewaySecretKey",
-		"rapidGatewayWebhookSecret",
-		"awsSecretAccessKey",
-	]);
+	const secretFields = new Set<keyof IntegrationSettingsValues>(["connectivityApiKey", "smtpPass", "awsSecretAccessKey"]);
 
 	for (const field of INTEGRATION_SETTING_KEYS) {
 		if (!(field in body)) {
@@ -107,7 +96,8 @@ export async function PUT(request: Request) {
 					{
 						$set: {
 							key: toIntegrationSettingKey(field),
-							value,
+							// Secrets are encrypted at rest (no-op for non-secret fields).
+							value: encryptIntegrationSettingValue(field, value),
 							group: "integration",
 							updatedBy: actor.id,
 						},
@@ -118,30 +108,28 @@ export async function PUT(request: Request) {
 		);
 
 		invalidateIntegrationSettingsCache();
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.settings]);
 
-		void recordActivity({
-			actor,
-			action: "updated",
-			resourceType: "settings",
-			resourceId: "integration",
-			resourceLabel: "Integration credentials",
-			detail: updates.map(({ field }) => field).join(", "),
-		});
+		after(() =>
+			recordActivity({
+				actor,
+				action: "updated",
+				resourceType: "settings",
+				resourceId: "integration",
+				resourceLabel: "Integration credentials",
+				detail: updates.map(({ field }) => field).join(", "),
+			}),
+		);
 
 		const resolved = await getIntegrationSettings();
-		const raw = mergeIntegrationSettingsFromDb(
-			await Setting.find({ key: { $in: INTEGRATION_SETTING_DB_KEY_LIST } })
-				.select({ key: 1, value: 1 })
-				.lean<SettingLean[]>(),
-		);
+		// Decrypted view — reading the rows directly would mask the ciphertext.
+		const raw = await loadRawIntegrationSettingsFromDb();
 
 		return ok({
 			settings: toAdminIntegrationSettings(raw),
 			status: {
 				otp: readOtpIntegrationStatus(resolved),
 				storage: readStorageIntegrationStatus(resolved),
-				onlinePayment: readOnlinePaymentIntegrationStatus(resolved),
 			},
 		});
 	} catch (error) {

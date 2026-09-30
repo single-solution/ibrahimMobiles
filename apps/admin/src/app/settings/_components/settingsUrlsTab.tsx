@@ -58,7 +58,7 @@ export function SiteUrlsSettings({ draft, saved, setField, onSaved, canUpdate, e
 				description="The public address customers use to browse your shop. Set this in production so SEO tags, sitemaps, and admin product links never fall back to localhost."
 			>
 				{usesEnvFallback ? (
-					<div className="mb-3 flex gap-2 rounded-[var(--radius-md)] border border-amber-200/80 bg-amber-50/80 px-3 py-2.5 text-[12px] leading-relaxed text-amber-950">
+					<div className="mb-3 flex gap-2 rounded-[var(--radius-md)] border border-caution-200/80 bg-caution-50/80 px-3 py-2.5 text-[12px] leading-relaxed text-caution-950">
 						<AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
 						<p>
 							No URL saved yet — the site currently resolves to <strong className="font-semibold">{envFallbackStorefrontUrl}</strong> from deploy environment variables. Save your

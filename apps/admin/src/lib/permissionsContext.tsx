@@ -27,13 +27,7 @@ const AdminPermissionsContext = createContext<AdminPermissionsContextValue>({
 	can: () => false,
 });
 
-export function AdminPermissionsProvider({
-	children,
-	initialSession = null,
-}: {
-	children: ReactNode;
-	initialSession?: SessionPayload | null;
-}) {
+export function AdminPermissionsProvider({ children, initialSession = null }: { children: ReactNode; initialSession?: SessionPayload | null }) {
 	const [session, setSession] = useState<SessionPayload | null>(initialSession);
 	const [isLoading, setIsLoading] = useState(initialSession === null);
 

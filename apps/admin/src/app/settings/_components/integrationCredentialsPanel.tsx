@@ -2,12 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Mail, MessageSquare } from "lucide-react";
-import {
-	type IntegrationSettingsValues,
-	type OtpIntegrationStatus,
-	type OnlinePaymentIntegrationStatus,
-	type StorageIntegrationStatus,
-} from "@store/shared";
+import { type IntegrationSettingsValues, type OtpIntegrationStatus, type StorageIntegrationStatus } from "@store/shared";
 import { apiFetch } from "@/lib/api";
 import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
@@ -24,24 +19,48 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 	const [status, setStatus] = useState<{
 		otp: OtpIntegrationStatus;
 		storage: StorageIntegrationStatus;
-		onlinePayment: OnlinePaymentIntegrationStatus;
 	} | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const [message, setMessage] = useState<string | null>(null);
 
-	const load = useCallback(async () => {
-		const data = await apiFetch<{
-			settings: IntegrationSettingsValues;
-			status: { otp: OtpIntegrationStatus; storage: StorageIntegrationStatus; onlinePayment: OnlinePaymentIntegrationStatus };
-		}>("/api/settings/integrations");
-		setDraft(data.settings);
-		setStatus(data.status);
+	const fetchIntegrations = useCallback(
+		() =>
+			apiFetch<{
+				settings: IntegrationSettingsValues;
+				status: { otp: OtpIntegrationStatus; storage: StorageIntegrationStatus };
+			}>("/api/settings/integrations"),
+		[],
+	);
+
+	const [loadError, setLoadError] = useState<string | null>(null);
+
+	const applyLoadResult = useCallback((request: ReturnType<typeof fetchIntegrations>, isCancelled: () => boolean = () => false) => {
+		request
+			.then((data) => {
+				if (isCancelled()) return;
+				setDraft(data.settings);
+				setStatus(data.status);
+			})
+			.catch((error: unknown) => {
+				if (isCancelled()) return;
+				setLoadError(error instanceof Error ? error.message : "Could not load integration settings.");
+			});
 	}, []);
 
+	/** Retry handler — clears the previous error before refetching. */
+	const loadWithErrorState = useCallback(() => {
+		setLoadError(null);
+		applyLoadResult(fetchIntegrations());
+	}, [applyLoadResult, fetchIntegrations]);
+
+	// Initial fetch: state is only set once the request settles.
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- initial integration settings fetch
-		void load().catch(() => undefined);
-	}, [load]);
+		let cancelled = false;
+		applyLoadResult(fetchIntegrations(), () => cancelled);
+		return () => {
+			cancelled = true;
+		};
+	}, [applyLoadResult, fetchIntegrations]);
 
 	function setField<K extends keyof IntegrationSettingsValues>(field: K, value: IntegrationSettingsValues[K]) {
 		setDraft((current) => (current ? { ...current, [field]: value } : current));
@@ -56,7 +75,7 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 		try {
 			const data = await apiFetch<{
 				settings: IntegrationSettingsValues;
-				status: { otp: OtpIntegrationStatus; storage: StorageIntegrationStatus; onlinePayment: OnlinePaymentIntegrationStatus };
+				status: { otp: OtpIntegrationStatus; storage: StorageIntegrationStatus };
 			}>("/api/settings/integrations", {
 				method: "PUT",
 				body: JSON.stringify({
@@ -88,6 +107,17 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 		} finally {
 			setIsSaving(false);
 		}
+	}
+
+	if (!draft && loadError) {
+		return (
+			<div role="alert" className="flex flex-col items-start gap-2">
+				<p className="text-[13px] text-[var(--color-danger-700)]">{loadError} Saving is disabled until the settings load.</p>
+				<Button type="button" variant="secondary" size="sm" onClick={loadWithErrorState}>
+					Retry
+				</Button>
+			</div>
+		);
 	}
 
 	if (!draft) {
@@ -148,13 +178,7 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 						placeholder="e.g. smtp.gmail.com"
 						disabled={!canUpdate}
 					/>
-					<TextField
-						label="SMTP Port"
-						value={draft.smtpPort}
-						onChange={(event) => setField("smtpPort", event.target.value)}
-						placeholder="587"
-						disabled={!canUpdate}
-					/>
+					<TextField label="SMTP Port" value={draft.smtpPort} onChange={(event) => setField("smtpPort", event.target.value)} placeholder="587" disabled={!canUpdate} />
 					<TextField
 						label="SMTP From Email"
 						value={draft.smtpFrom}
@@ -188,10 +212,7 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 				</FormGrid>
 			</FormSection>
 
-			<FormSection
-				title="Media storage (Cloudflare R2 / S3)"
-				description="Manage Cloudflare R2 / S3 bucket credentials for image uploads and storage."
-			>
+			<FormSection title="Media storage (Cloudflare R2 / S3)" description="Manage Cloudflare R2 / S3 bucket credentials for image uploads and storage.">
 				<FormGrid cols={3}>
 					<TextField
 						label="Bucket Name"
@@ -200,13 +221,7 @@ export function IntegrationCredentialsPanel({ canUpdate }: IntegrationCredential
 						placeholder="my-store-bucket"
 						disabled={!canUpdate}
 					/>
-					<TextField
-						label="Region"
-						value={draft.awsS3Region}
-						onChange={(event) => setField("awsS3Region", event.target.value)}
-						placeholder="auto"
-						disabled={!canUpdate}
-					/>
+					<TextField label="Region" value={draft.awsS3Region} onChange={(event) => setField("awsS3Region", event.target.value)} placeholder="auto" disabled={!canUpdate} />
 					<TextField
 						label="Access Key ID"
 						value={draft.awsAccessKeyId}

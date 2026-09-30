@@ -1,9 +1,10 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, FIELD_LIMITS, isValidationError, ok, parseBody, validateString } from "@store/shared";
 
 import { connectDB, handleMongoError, invalidateStoreSettingsCache, Setting } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { recordActivity } from "@/lib/services/activityLog";
 
@@ -101,15 +102,19 @@ export async function PUT(request: Request) {
 
 		invalidateStoreSettingsCache();
 		if (keyResult.startsWith("seo.") || keyResult.startsWith("chat.")) {
-			bustAdminCaches();
+			// SEO defaults (title template, verification tags) shape every page's
+			// metadata; chat settings only feed the chat widget loader.
+			bustAdminCaches(keyResult.startsWith("seo.") ? [STOREFRONT_TAGS.settings, STOREFRONT_TAGS.all] : [STOREFRONT_TAGS.settings]);
 		}
-		void recordActivity({
-			actor,
-			action: "updated",
-			resourceType: "settings",
-			resourceId: keyResult,
-			resourceLabel: keyResult,
-		});
+		after(() =>
+			recordActivity({
+				actor,
+				action: "updated",
+				resourceType: "settings",
+				resourceId: keyResult,
+				resourceLabel: keyResult,
+			}),
+		);
 		return ok(toSettingResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);

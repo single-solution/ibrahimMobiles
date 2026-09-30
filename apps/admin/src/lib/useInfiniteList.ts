@@ -48,119 +48,105 @@ interface UseInfiniteListResult<TItem> {
 	removeItem: (id: string) => void;
 }
 
+interface ListState<TItem> {
+	/** Listing identity (`stableKey(params)`) these items belong to. */
+	key: string;
+	/** The SSR page this state was last reconciled with. */
+	seed: ListResponse<TItem>;
+	items: TItem[];
+	total: number;
+	page: number;
+	limit: number;
+}
+
+function seedState<TItem>(key: string, initial: ListResponse<TItem>): ListState<TItem> {
+	return { key, seed: initial, items: initial.items, total: initial.total, page: initial.page, limit: initial.limit };
+}
+
+function appendUnique<TItem extends { id: string }>(previous: TItem[], next: TItem[]): TItem[] {
+	const seen = new Set(previous.map((item) => item.id));
+	const merged = previous.slice();
+	for (const item of next) {
+		if (!seen.has(item.id)) {
+			seen.add(item.id);
+			merged.push(item);
+		}
+	}
+	return merged;
+}
+
 export function useInfiniteList<TItem extends { id: string }>({ endpoint, initial, params }: UseInfiniteListArgs<TItem>): UseInfiniteListResult<TItem> {
 	const listKey = useMemo(() => stableKey(params), [params]);
 
-	const [items, setItems] = useState<TItem[]>(initial.items);
-	const [total, setTotal] = useState(initial.total);
-	const [page, setPage] = useState(initial.page);
+	const [state, setState] = useState<ListState<TItem>>(() => seedState(listKey, initial));
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [hasError, setHasError] = useState(false);
-	const [seedKey, setSeedKey] = useState(listKey);
+	// Only touched from event handlers / async callbacks (never during render):
+	// de-dupes concurrent `loadMore` calls fired before the next render.
+	const loadingRef = useRef(false);
 
-	const seenIdsRef = useRef<Set<string>>(new Set(initial.items.map((item) => item.id)));
-	const isLoadingRef = useRef(false);
-	const pageRef = useRef(page);
-	const totalRef = useRef(total);
-	const loadedRef = useRef(items.length);
-	const limitRef = useRef(initial.limit);
-	const initialRef = useRef(initial);
-
-	if (seedKey !== listKey) {
+	// "Adjust state when props change" during render (no effect, no refs):
+	let current = state;
+	if (state.key !== listKey) {
 		// Listing identity changed (filter/search) — reset to the fresh SSR seed.
-		setSeedKey(listKey);
-		setItems(initial.items);
-		setTotal(initial.total);
-		setPage(initial.page);
+		current = seedState(listKey, initial);
+		setState(current);
 		setIsLoadingMore(false);
 		setHasError(false);
-		// eslint-disable-next-line react-hooks/refs -- intentional sync reset
-		seenIdsRef.current = new Set(initial.items.map((item) => item.id));
-		// eslint-disable-next-line react-hooks/refs -- intentional sync reset
-		isLoadingRef.current = false;
-		// eslint-disable-next-line react-hooks/refs -- intentional sync reset
-		limitRef.current = initial.limit;
-		// eslint-disable-next-line react-hooks/refs -- intentional sync reset
-		initialRef.current = initial;
-		// eslint-disable-next-line react-hooks/refs -- intentional sync read
-	} else if (initialRef.current !== initial) {
+	} else if (state.seed !== initial) {
 		// Same listing, fresh server data (router.refresh after a mutation). Adopt
 		// the new page as the head; keep already-loaded deeper pages as the tail.
-		// eslint-disable-next-line react-hooks/refs -- intentional sync reset
-		initialRef.current = initial;
-		setItems((previous) => {
-			const headIds = new Set(initial.items.map((item) => item.id));
-			const tail = previous.filter((item) => !headIds.has(item.id));
-			const merged = [...initial.items, ...tail];
-			seenIdsRef.current = new Set(merged.map((item) => item.id));
-			return merged;
-		});
-		setTotal(initial.total);
+		const headIds = new Set(initial.items.map((item) => item.id));
+		current = { ...state, seed: initial, items: [...initial.items, ...state.items.filter((item) => !headIds.has(item.id))], total: initial.total };
+		setState(current);
 	}
 
-	// eslint-disable-next-line react-hooks/refs -- intentional sync read
-	pageRef.current = page;
-	// eslint-disable-next-line react-hooks/refs -- intentional sync read
-	totalRef.current = total;
-	// eslint-disable-next-line react-hooks/refs -- intentional sync read
-	loadedRef.current = items.length;
+	const { key: currentKey, page: currentPage, limit: currentLimit, total: currentTotal } = current;
+	const loadedCount = current.items.length;
 
 	const loadMore = useCallback(() => {
-		if (isLoadingRef.current || loadedRef.current >= totalRef.current) {
+		if (loadingRef.current || loadedCount >= currentTotal) {
 			return;
 		}
-		isLoadingRef.current = true;
+		loadingRef.current = true;
 		setIsLoadingMore(true);
 		setHasError(false);
 
-		const nextPage = pageRef.current + 1;
 		const query = new URLSearchParams();
 		for (const [key, value] of Object.entries(params)) {
 			if (value) {
 				query.set(key, value);
 			}
 		}
-		query.set("page", String(nextPage));
-		query.set("limit", String(limitRef.current));
+		query.set("page", String(currentPage + 1));
+		query.set("limit", String(currentLimit));
 
 		void (async () => {
 			try {
 				const data = await apiFetch<ListResponse<TItem>>(`${endpoint}?${query.toString()}`);
-				setItems((previous) => {
-					const merged = previous.slice();
-					for (const item of data.items) {
-						if (!seenIdsRef.current.has(item.id)) {
-							seenIdsRef.current.add(item.id);
-							merged.push(item);
-						}
-					}
-					return merged;
-				});
-				setPage(data.page);
-				setTotal(data.total);
+				// Drop the page if the listing changed while it was in flight.
+				setState((previous) => (previous.key !== currentKey ? previous : { ...previous, items: appendUnique(previous.items, data.items), page: data.page, total: data.total }));
 			} catch {
 				setHasError(true);
 			} finally {
-				isLoadingRef.current = false;
+				loadingRef.current = false;
 				setIsLoadingMore(false);
 			}
 		})();
-	}, [endpoint, params]);
+	}, [endpoint, params, currentKey, currentPage, currentLimit, currentTotal, loadedCount]);
 
 	const patchItem = useCallback((id: string, patch: Partial<TItem>) => {
-		setItems((previous) => previous.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+		setState((previous) => ({ ...previous, items: previous.items.map((item) => (item.id === id ? { ...item, ...patch } : item)) }));
 	}, []);
 
 	const removeItem = useCallback((id: string) => {
-		seenIdsRef.current.delete(id);
-		setItems((previous) => previous.filter((item) => item.id !== id));
-		setTotal((previous) => Math.max(0, previous - 1));
+		setState((previous) => ({ ...previous, items: previous.items.filter((item) => item.id !== id), total: Math.max(0, previous.total - 1) }));
 	}, []);
 
 	return {
-		items,
-		total,
-		hasMore: items.length < total,
+		items: current.items,
+		total: current.total,
+		hasMore: current.items.length < current.total,
 		isLoadingMore,
 		hasError,
 		loadMore,

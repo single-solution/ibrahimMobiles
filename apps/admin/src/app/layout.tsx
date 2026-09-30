@@ -6,9 +6,9 @@ import { resolvePublicSiteUrl } from "@store/shared";
 import { ToastProvider } from "@/components/ui/Toast";
 import { SessionProvider } from "@/components/layout/SessionProvider";
 import { Shell } from "@/components/layout/Shell";
-import { StoreSettingsProvider } from "@/lib/storeSettingsContext";
 import { getActorPermissions, getVerifiedSession } from "@/lib/permissions";
 import "./globals.css";
+import { StoreSettingsProvider } from "@store/ui";
 
 const getLayoutSettings = cache(() => getStoreSettings());
 

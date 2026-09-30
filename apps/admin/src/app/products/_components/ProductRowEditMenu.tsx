@@ -3,8 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Layers, MoreVertical, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { classNames } from "@store/shared";
-
-import { Popover } from "@/components/ui/Popover";
+import { Popover } from "@store/ui";
 
 interface ProductRowEditMenuProps {
 	canUpdate: boolean;
@@ -83,7 +82,7 @@ function MenuItem({ icon, label, onClick, tone = "default" }: { icon: ReactNode;
 				onClick={onClick}
 				className={classNames(
 					"flex w-full items-center gap-2 rounded-[var(--radius-md)] px-2 py-1.5 text-left text-[12px] font-semibold transition-colors",
-					tone === "danger" ? "text-[var(--color-rose-700)] hover:bg-[var(--color-rose-50)]" : "text-[var(--color-ink-800)] hover:bg-[var(--color-canvas-deep)]",
+					tone === "danger" ? "text-[var(--color-danger-700)] hover:bg-[var(--color-danger-50)]" : "text-[var(--color-ink-800)] hover:bg-[var(--color-canvas-deep)]",
 				)}
 			>
 				{icon}

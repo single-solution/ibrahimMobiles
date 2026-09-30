@@ -19,9 +19,9 @@
 import { NextResponse } from "next/server";
 
 import { badRequest, forbidden, ok, parseBody } from "@store/shared";
-import { connectDB, Customer, Attribute, Brand, Category, Grade, handleMongoError, Inquiry, LoyaltyAccount, Order, Product, releaseStock } from "@store/db";
+import { connectDB, Customer, Attribute, Brand, Category, Grade, handleMongoError, Inquiry, LoyaltyAccount, Order, Product, releaseReservedInventoryForAllOrders } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, bustAdminOnlyCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { requireSession } from "@/lib/api/requireSession";
 import { recordActivity } from "@/lib/services/activityLog";
 
@@ -82,7 +82,14 @@ export async function POST(request: Request): Promise<NextResponse> {
 			resourceLabel: `Bulk cleanup · ${target}`,
 			detail: `Deleted ${deletedCount} record${deletedCount === 1 ? "" : "s"}`,
 		});
-		bustAdminCaches();
+		// Inquiries never reach the storefront cache; the other targets change
+		// the catalog or release stock.
+		if (target === "inquiries") {
+			bustAdminOnlyCaches();
+		} else {
+			// Catalog cleanup empties everything; order/customer cleanup releases stock.
+			bustAdminCaches(target === "catalog" ? [STOREFRONT_TAGS.all] : [STOREFRONT_TAGS.catalog]);
+		}
 
 		return ok({ target, deletedCount });
 	} catch (error) {
@@ -120,20 +127,6 @@ async function runCleanup(target: CleanupTarget): Promise<number> {
 			await LoyaltyAccount.deleteMany({});
 			const result = await Customer.deleteMany({});
 			return result.deletedCount ?? 0;
-		}
-	}
-}
-
-async function releaseReservedInventoryForAllOrders(): Promise<void> {
-	const reservedOrders = await Order.find({ inventoryReserved: true }).select("items").lean();
-	for (const order of reservedOrders) {
-		const lines = (order.items ?? []).map((line) => ({
-			productId: line.productId,
-			variantId: line.variantId,
-			quantity: line.quantity,
-		}));
-		if (lines.length > 0) {
-			await releaseStock(lines);
 		}
 	}
 }

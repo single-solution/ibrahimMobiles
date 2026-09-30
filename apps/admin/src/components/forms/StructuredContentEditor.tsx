@@ -11,7 +11,8 @@
  * parent can include it in its submit payload.
  */
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from "lucide-react";
 import { icons as lucideIcons } from "lucide-react";
@@ -171,7 +172,7 @@ export function StructuredContentEditor({
 function IconButton({ children, label, onClick, disabled, tone }: { children: React.ReactNode; label: string; onClick: () => void; disabled?: boolean; tone?: "danger" }) {
 	const toneClass =
 		tone === "danger"
-			? "text-[var(--color-rose-700)] hover:bg-[var(--color-rose-100)]"
+			? "text-[var(--color-danger-700)] hover:bg-[var(--color-danger-100)]"
 			: "text-[var(--color-ink-500)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-800)]";
 	return (
 		<button
@@ -188,13 +189,8 @@ function IconButton({ children, label, onClick, disabled, tone }: { children: Re
 
 function InlineIconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
 	const [isOpen, setIsOpen] = useState(false);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const [query, setQuery] = useState("");
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	const trimmed = query.trim().toLowerCase();
 	const visibleOptions = useMemo(() => {

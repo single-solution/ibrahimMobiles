@@ -76,12 +76,7 @@ export function PolicyDocumentEditors({ draft, setField, canUpdate }: PolicyDocu
 					<p className="mb-3 text-[12.5px] text-[var(--color-ink-500)]">
 						Customers open this from checkout — no separate page. Save the Policies tab when you are finished editing.
 					</p>
-					<RichHtmlEditor
-						value={draft[openField]}
-						onChange={(html) => setField(openField, html)}
-						disabled={!canUpdate}
-						placeholder="Write your policy here…"
-					/>
+					<RichHtmlEditor value={draft[openField]} onChange={(html) => setField(openField, html)} disabled={!canUpdate} placeholder="Write your policy here…" />
 				</Modal>
 			) : null}
 		</>

@@ -2,7 +2,7 @@ import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 import { badRequest, conflict, isValidId, isValidationError, noContent, notFound, ok, parseBody, validateString } from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { toBrandResponse, type BrandLean } from "@/lib/serializers/brand";
 import { recordActivity } from "@/lib/services/activityLog";
 import { slugify } from "@store/shared";
@@ -166,7 +166,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toBrandResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -212,7 +212,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

@@ -11,13 +11,13 @@ interface SeoChecklistViewProps {
 
 export function StatusIcon({ status }: { status: SeoChecklistStatus }) {
 	if (status === "pass") {
-		return <Check size={14} className="text-emerald-600" />;
+		return <Check size={14} className="text-positive-600" />;
 	}
 	if (status === "warn") {
-		return <Minus size={14} className="text-amber-600" />;
+		return <Minus size={14} className="text-caution-600" />;
 	}
 	if (status === "fail") {
-		return <X size={14} className="text-rose-600" />;
+		return <X size={14} className="text-danger-500" />;
 	}
 	return <Circle size={14} className="text-[var(--color-ink-300)]" />;
 }
@@ -27,9 +27,9 @@ export function rowTone(status: SeoChecklistStatus): string {
 		case "pass":
 			return "text-[var(--color-ink-800)]";
 		case "warn":
-			return "text-amber-800";
+			return "text-caution-800";
 		case "fail":
-			return "text-rose-800";
+			return "text-danger-800";
 		default:
 			return "text-[var(--color-ink-500)]";
 	}
@@ -48,7 +48,7 @@ export function ChecklistRow({ item }: { item: SeoChecklistItem }) {
 
 export function SeoChecklistView({ result }: SeoChecklistViewProps) {
 	const tone = seoScoreTone(result.score);
-	const scoreClass = tone === "success" ? "bg-emerald-100 text-emerald-800" : tone === "warn" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800";
+	const scoreClass = tone === "success" ? "bg-positive-100 text-positive-800" : tone === "warn" ? "bg-caution-100 text-caution-800" : "bg-danger-100 text-danger-800";
 
 	const genericItems = result.items.filter((item) => !item.id.startsWith("keyword-") && item.id !== "title-length" && item.id !== "description-length");
 

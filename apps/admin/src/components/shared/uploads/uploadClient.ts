@@ -48,10 +48,74 @@ async function postUpload(form: FormData): Promise<unknown> {
 	return res.json();
 }
 
+/** Mirrors `MAX_SERVER_UPLOAD_BYTES` — the multipart fallback only runs
+ *  below Vercel's 4.5 MB function body limit. */
+const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+const IMAGE_VARIANT_NAMES = ["thumb", "card", "detail", "full"] as const;
+type ImageVariantKey = (typeof IMAGE_VARIANT_NAMES)[number];
+
+interface PresignedTicket {
+	uploadUrl: string;
+	publicUrl: string;
+}
+
+interface PresignedImageResponse {
+	uploads: Record<ImageVariantKey, PresignedTicket>;
+	contentType: string;
+	image: StoredImage;
+}
+
+function appendSubject(form: FormData, subjectKind?: string, subjectId?: string): void {
+	if (subjectKind) form.set("subjectKind", subjectKind);
+	if (subjectId) form.set("subjectId", subjectId);
+}
+
+/** Browser → R2 PUT against a presigned ticket. Throws on network/CORS or non-2xx. */
+async function putToStorage(ticket: PresignedTicket, body: Blob, contentType: string): Promise<void> {
+	const res = await fetch(ticket.uploadUrl, {
+		method: "PUT",
+		body,
+		headers: { "Content-Type": contentType },
+	});
+	if (!res.ok) {
+		throw new Error(`Direct upload failed (${res.status})`);
+	}
+}
+
 export async function uploadImage(options: UploadImageOptions): Promise<StoredImage> {
-	// Variants are encoded in the browser; the server
-	// only validates + streams them to R2.
+	// Variants are encoded in the browser at full quality and sent straight to
+	// R2 via presigned PUTs, so the 4 variants never hit the function body limit.
 	const encoded = await encodeImageVariants(options.file);
+	const altTextBase = options.altTextBase || options.file.name.replace(/\.[^.]+$/, "");
+
+	const presignForm = new FormData();
+	presignForm.set("kind", "presigned");
+	presignForm.set("mediaKind", "image");
+	presignForm.set("contentType", "image/webp");
+	for (const name of IMAGE_VARIANT_NAMES) {
+		presignForm.set(`size_${name}`, String(encoded.variants[name].size));
+	}
+	presignForm.set("blurDataURL", encoded.blurDataURL);
+	presignForm.set("width", String(encoded.width));
+	presignForm.set("height", String(encoded.height));
+	presignForm.set("altTextBase", altTextBase);
+	appendSubject(presignForm, options.subjectKind, options.subjectId);
+
+	const totalBytes = IMAGE_VARIANT_NAMES.reduce((sum, name) => sum + encoded.variants[name].size, 0);
+	let directError: unknown = null;
+	try {
+		const presigned = (await postUpload(presignForm)) as PresignedImageResponse;
+		await Promise.all(IMAGE_VARIANT_NAMES.map((name) => putToStorage(presigned.uploads[name], encoded.variants[name], presigned.contentType)));
+		return presigned.image;
+	} catch (error) {
+		directError = error;
+	}
+
+	// Fallback for small images only (e.g. storage CORS not configured yet).
+	if (totalBytes > MAX_SERVER_UPLOAD_BYTES) {
+		throw directError instanceof Error ? directError : new Error("Upload failed. Please try again.");
+	}
 	const form = new FormData();
 	form.set("kind", "image");
 	form.set("variant_thumb", encoded.variants.thumb, "thumb.webp");
@@ -61,55 +125,38 @@ export async function uploadImage(options: UploadImageOptions): Promise<StoredIm
 	form.set("blurDataURL", encoded.blurDataURL);
 	form.set("width", String(encoded.width));
 	form.set("height", String(encoded.height));
-	form.set("altTextBase", options.altTextBase || options.file.name.replace(/\.[^.]+$/, ""));
-	if (options.subjectKind) form.set("subjectKind", options.subjectKind);
-	if (options.subjectId) form.set("subjectId", options.subjectId);
+	form.set("altTextBase", altTextBase);
+	appendSubject(form, options.subjectKind, options.subjectId);
 	return (await postUpload(form)) as StoredImage;
 }
 
 export async function uploadVideo(options: UploadVideoOptions): Promise<UploadVideoResult> {
-	console.info("[Upload] Initiating direct cloud upload for:", options.file.name, `(${(options.file.size / (1024 * 1024)).toFixed(2)} MB)`);
+	// The original file is uploaded untouched (no re-encode) straight to R2.
+	const contentType = options.file.type || "video/mp4";
 	const presignForm = new FormData();
 	presignForm.set("kind", "presigned");
-	presignForm.set("contentType", options.file.type || "video/mp4");
-	if (options.subjectKind) presignForm.set("subjectKind", options.subjectKind);
-	if (options.subjectId) presignForm.set("subjectId", options.subjectId);
+	presignForm.set("mediaKind", "video");
+	presignForm.set("contentType", contentType);
+	presignForm.set("sizeBytes", String(options.file.size));
+	appendSubject(presignForm, options.subjectKind, options.subjectId);
 
-	let presignedRes: { uploadUrl?: string; publicUrl?: string } | null = null;
+	let directError: unknown = null;
 	try {
-		presignedRes = (await postUpload(presignForm)) as { uploadUrl?: string; publicUrl?: string };
-		console.info("[Upload] Received presigned ticket from server:", presignedRes);
-	} catch (err) {
-		console.warn("[Upload] Presign endpoint request failed:", err);
+		const presigned = (await postUpload(presignForm)) as PresignedTicket;
+		await putToStorage(presigned, options.file, contentType);
+		return { url: presigned.publicUrl, contentType, sizeBytes: options.file.size };
+	} catch (error) {
+		directError = error;
 	}
 
-	if (presignedRes?.uploadUrl && presignedRes?.publicUrl) {
-		console.info("[Upload] Streaming binary directly to Cloudflare R2...");
-		try {
-			const putRes = await fetch(presignedRes.uploadUrl, {
-				method: "PUT",
-				body: options.file,
-			});
-			if (putRes.ok) {
-				console.info("[Upload] Direct cloud upload succeeded! Public URL:", presignedRes.publicUrl);
-				return {
-					url: presignedRes.publicUrl,
-					contentType: options.file.type || "video/mp4",
-					sizeBytes: options.file.size,
-				};
-			}
-			const errorText = await putRes.text().catch(() => "");
-			console.warn("[Upload] Direct R2 PUT returned status:", putRes.status, errorText);
-		} catch (err) {
-			console.warn("[Upload] Direct R2 browser PUT failed (likely CORS), falling back to server upload:", err);
-		}
+	// Server fallback only fits under the function body limit.
+	if (options.file.size > MAX_SERVER_UPLOAD_BYTES) {
+		throw directError instanceof Error ? directError : new Error("Upload failed. Please try again.");
 	}
-
 	const form = new FormData();
 	form.set("file", options.file);
 	form.set("kind", "video");
-	if (options.subjectKind) form.set("subjectKind", options.subjectKind);
-	if (options.subjectId) form.set("subjectId", options.subjectId);
+	appendSubject(form, options.subjectKind, options.subjectId);
 	return (await postUpload(form)) as UploadVideoResult;
 }
 

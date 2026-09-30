@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
@@ -23,13 +24,8 @@ interface LightboxProps {
 
 export function Lightbox({ urls, initialIndex, alt, onClose }: LightboxProps) {
 	const [index, setIndex] = useState(initialIndex);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const total = urls.length;
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	const goPrev = useCallback(() => {
 		setIndex((current) => (current - 1 + total) % total);

@@ -6,13 +6,13 @@ import type { ShopHealthCheck, ShopHealthSeverity, ShopHealthSummary } from "@/l
 
 const SEVERITY_TONE: Record<ShopHealthSeverity, { row: string; pill: string; icon: typeof AlertTriangle }> = {
 	error: {
-		row: "border-rose-200 bg-rose-50/70",
-		pill: "bg-rose-500/15 text-rose-700",
+		row: "border-danger-200 bg-danger-50/70",
+		pill: "bg-danger-500/15 text-danger-700",
 		icon: AlertTriangle,
 	},
 	warn: {
-		row: "border-amber-200 bg-amber-50/60",
-		pill: "bg-amber-500/15 text-amber-800",
+		row: "border-caution-200 bg-caution-50/60",
+		pill: "bg-caution-500/15 text-caution-800",
 		icon: AlertTriangle,
 	},
 	info: {
@@ -23,15 +23,15 @@ const SEVERITY_TONE: Record<ShopHealthSeverity, { row: string; pill: string; ico
 };
 
 const HEADER_TONE: Record<ShopHealthSeverity, string> = {
-	error: "text-rose-900 border-rose-200",
-	warn: "text-amber-900 border-amber-200",
-	info: "text-sky-900 border-sky-200",
+	error: "text-danger-900 border-danger-200",
+	warn: "text-caution-900 border-caution-200",
+	info: "text-notice-900 border-notice-200",
 };
 
 const HEADER_TONE_BADGE: Record<ShopHealthSeverity, string> = {
-	error: "bg-rose-500 text-white",
-	warn: "bg-amber-500 text-white",
-	info: "bg-sky-500 text-white",
+	error: "bg-danger-500 text-white",
+	warn: "bg-caution-500 text-white",
+	info: "bg-notice-500 text-white",
 };
 
 const PREVIEW_LIMIT = 4;
@@ -39,9 +39,9 @@ const PREVIEW_LIMIT = 4;
 export function ShopHealthCard({ summary }: { summary: ShopHealthSummary }) {
 	if (summary.allClear) {
 		return (
-			<div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-emerald-500 bg-[var(--color-surface)] px-4 py-3 md:px-5 md:py-4 transition-colors hover:bg-[var(--color-canvas-deep)]">
+			<div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-positive-500 bg-[var(--color-surface)] px-4 py-3 md:px-5 md:py-4 transition-colors hover:bg-[var(--color-canvas-deep)]">
 				<div className="flex items-center gap-3">
-					<span className="text-emerald-600">
+					<span className="text-positive-600">
 						<CheckCircle2 size={16} />
 					</span>
 					<div className="leading-tight">
@@ -49,7 +49,7 @@ export function ShopHealthCard({ summary }: { summary: ShopHealthSummary }) {
 						<p className="mt-0.5 text-[11px] text-[var(--color-ink-500)] md:text-[11.5px]">Catalog, payments, and storefront settings all check out.</p>
 					</div>
 				</div>
-				<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-emerald-800">
+				<span className="inline-flex items-center gap-1.5 rounded-full bg-positive-100 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-positive-800">
 					<ShieldCheck size={11} /> All clear
 				</span>
 			</div>
@@ -88,7 +88,10 @@ export function ShopHealthCard({ summary }: { summary: ShopHealthSummary }) {
 			{remaining > 0 ? (
 				<div className="flex items-center justify-between gap-2 border-t border-[var(--color-ink-100)] bg-[var(--color-canvas)] px-4 py-2 md:px-5">
 					<p className="text-[11px] text-[var(--color-ink-600)] md:text-[11.5px]">{remaining === 1 ? "1 more thing to review" : `${remaining} more things to review`}</p>
-					<Link href="/settings?tab=integrations" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-accent-700)] hover:text-[var(--color-accent-800)]">
+					<Link
+						href="/settings?tab=integrations"
+						className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-accent-700)] hover:text-[var(--color-accent-800)]"
+					>
 						Review all <ArrowRight size={11} />
 					</Link>
 				</div>

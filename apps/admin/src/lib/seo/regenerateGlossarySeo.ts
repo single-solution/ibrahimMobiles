@@ -23,12 +23,7 @@ import { loadSeoSettings } from "@/lib/seo/loadSeoSettings";
 
 function resolveAssistantApiKey(settings: Awaited<ReturnType<typeof loadChatSettings>>): { provider: "openai" | "google" | "anthropic"; apiKey: string } | null {
 	const provider = settings.assistantProvider;
-	const apiKey =
-		provider === "google"
-			? settings.providerApiKeyGoogle
-			: provider === "anthropic"
-				? settings.providerApiKeyAnthropic
-				: settings.providerApiKeyOpenai;
+	const apiKey = provider === "google" ? settings.providerApiKeyGoogle : provider === "anthropic" ? settings.providerApiKeyAnthropic : settings.providerApiKeyOpenai;
 	if (!isAssistantProviderConfigured(provider, apiKey)) {
 		return null;
 	}

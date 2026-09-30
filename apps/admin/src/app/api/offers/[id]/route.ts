@@ -1,10 +1,27 @@
 import { connectDB, handleMongoError, Offer } from "@store/db";
 
 const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
-import { badRequest, conflict, isValidId, isValidationError, noContent, normalizeOfferConstraintsForScope, normalizeStructuredContent, notFound, ok, parseBody, validateCatalogOfferRules, validateString, type OfferAction, type OfferCondition, type OfferConstraints } from "@store/shared";
+import {
+	badRequest,
+	conflict,
+	isValidId,
+	isValidationError,
+	noContent,
+	normalizeOfferConstraintsForScope,
+	normalizeStructuredContent,
+	notFound,
+	ok,
+	parseBody,
+	validateCatalogOfferRules,
+	validateString,
+	type OfferAction,
+	type OfferCondition,
+	type OfferConstraints,
+} from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { validateOfferActionValue } from "@/lib/api/offerActionValidation";
 import { validateOfferCatalogScopeConflict } from "@/lib/api/offerScopeValidation";
 import { toOfferResponse, type OfferLean } from "@/lib/serializers/offer";
 import { recordActivity } from "@/lib/services/activityLog";
@@ -189,6 +206,13 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	const nextConditions = (update.conditions ?? existing.conditions ?? []) as OfferCondition[];
 	const nextAction = (update.action ?? existing.action ?? { type: "percentage_discount", value: 10, target: "matched_items" }) as OfferAction;
 
+	if (update.action !== undefined) {
+		const actionValueError = validateOfferActionValue(nextAction);
+		if (actionValueError) {
+			return badRequest(actionValueError);
+		}
+	}
+
 	if (update.conditions !== undefined || update.action !== undefined) {
 		const catalogValidationError = validateCatalogOfferRules(nextConditions, nextAction);
 		if (catalogValidationError) {
@@ -215,7 +239,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.title,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.offers, STOREFRONT_TAGS.catalog]);
 		return ok(toOfferResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -247,7 +271,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.title,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.offers, STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

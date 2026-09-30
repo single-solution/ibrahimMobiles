@@ -18,7 +18,7 @@ import {
 } from "@store/shared";
 
 import { recordActivity } from "@/lib/services/activityLog";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { toInquiryLatestPage, toInquiryResponse, type InquiryLean } from "@/lib/serializers/inquiry";
 
 const ALLOWED_STATUSES = new Set<string>(INQUIRY_STATUSES);
@@ -153,7 +153,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceLabel: label,
 			detail: nextStatus ? `Status → ${nextStatus}` : undefined,
 		});
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		return ok(toInquiryLatestPage(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -186,7 +186,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: label,
 		});
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

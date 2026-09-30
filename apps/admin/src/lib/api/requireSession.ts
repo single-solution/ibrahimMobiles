@@ -75,7 +75,7 @@ export async function requireSession(permission?: PermissionKey): Promise<Requir
 		return { actor: null, response: forbidden("Cross-origin request rejected.") };
 	}
 	const ip = getClientIp(headersList);
-	const rateLimit = checkRateLimit({
+	const rateLimit = await checkRateLimit({
 		scope: API_RATE_LIMIT_SCOPE,
 		key: `${actor.id}:${ip}`,
 		max: API_RATE_LIMIT_REQUESTS,

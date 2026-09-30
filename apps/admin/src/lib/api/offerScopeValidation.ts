@@ -1,10 +1,5 @@
 import { connectDB, Offer, Product } from "@store/db";
-import {
-	findOfferCatalogScopeConflict,
-	formatOfferScopeConflictMessage,
-	type OfferCatalogProduct,
-	type OfferCondition,
-} from "@store/shared";
+import { findOfferCatalogScopeConflict, formatOfferScopeConflictMessage, type OfferCatalogProduct, type OfferCondition } from "@store/shared";
 
 type OfferLean = {
 	_id: { toString(): string };
@@ -39,16 +34,11 @@ function toCatalogProduct(row: ProductLean): OfferCatalogProduct {
 /**
  * Loads catalog peers and returns a user-facing conflict message, or null if safe.
  */
-export async function validateOfferCatalogScopeConflict(
-	candidateConditions: OfferCondition[],
-	excludeOfferId?: string,
-): Promise<string | null> {
+export async function validateOfferCatalogScopeConflict(candidateConditions: OfferCondition[], excludeOfferId?: string): Promise<string | null> {
 	await connectDB();
 
 	const [offerRows, productRows] = await Promise.all([
-		Offer.find({})
-			.select("title conditions")
-			.lean<OfferLean[]>(),
+		Offer.find({}).select("title conditions").lean<OfferLean[]>(),
 		Product.find({ isArchived: { $ne: true } })
 			.select("name categorySlug brandSlug variants.gradeSlug variants.attributes")
 			.lean<ProductLean[]>(),

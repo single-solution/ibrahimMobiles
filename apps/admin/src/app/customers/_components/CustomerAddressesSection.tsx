@@ -265,7 +265,7 @@ function AddressRow({
 					<Button variant="ghost" size="sm" leadingIcon={<Pencil size={12} />} onClick={onEdit} disabled={isBusy}>
 						Edit
 					</Button>
-					<Button variant="ghost" size="sm" leadingIcon={<Trash2 size={12} />} onClick={onRemove} disabled={isBusy} className="text-rose-600 hover:text-rose-700">
+					<Button variant="ghost" size="sm" leadingIcon={<Trash2 size={12} />} onClick={onRemove} disabled={isBusy} className="text-danger-500 hover:text-danger-700">
 						Remove
 					</Button>
 				</div>

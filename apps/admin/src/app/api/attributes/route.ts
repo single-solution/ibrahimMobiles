@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, conflict, created, isValidationError, ok, parseBody, slugify, validateString } from "@store/shared";
 
@@ -5,7 +6,7 @@ import { Attribute, connectDB, handleMongoError } from "@store/db";
 import { ATTRIBUTE_CARD_POSITIONS } from "@store/db";
 
 import { ATTRIBUTE_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { recordActivity } from "@/lib/services/activityLog";
 import { regenerateAttributeSeo } from "@/lib/seo/regenerateGlossarySeo";
@@ -133,14 +134,16 @@ export async function POST(request: Request) {
 			cardPosition,
 			isActive: true,
 		});
-		void recordActivity({
-			actor,
-			action: "created",
-			resourceType: "attribute",
-			resourceId: doc._id.toString(),
-			resourceLabel: doc.label,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "created",
+				resourceType: "attribute",
+				resourceId: doc._id.toString(),
+				resourceLabel: doc.label,
+			}),
+		);
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		await regenerateAttributeSeo(doc._id.toString());
 		return created(toAttributeResponse(doc.toObject() as unknown as AttributeLean));
 	} catch (error) {

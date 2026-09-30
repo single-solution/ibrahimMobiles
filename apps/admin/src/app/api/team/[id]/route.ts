@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
 	badRequest,
 	conflict,
@@ -18,11 +19,17 @@ import { connectDB, handleMongoError, User, USER_ROLES, type UserRole } from "@s
 
 import { requireSession } from "@/lib/api/requireSession";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 
 import { invalidateSessionCache } from "@/lib/permissions";
 import { toUserResponse, type UserLean } from "@/lib/serializers/user";
+
+/** Lower index = more privileged (mirrors `USER_ROLES` order). */
+function roleRank(role: UserRole): number {
+	const index = (USER_ROLES as readonly string[]).indexOf(role);
+	return index === -1 ? USER_ROLES.length : index;
+}
 
 interface RouteContext {
 	params: Promise<{ id: string }>;
@@ -78,6 +85,22 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		return body;
 	}
 
+	await connectDB();
+	const target = await User.findById(id).select({ role: 1, isSuperAdmin: 1 }).lean<Pick<UserLean, "role" | "isSuperAdmin">>();
+	if (!target) {
+		return notFound("User not found");
+	}
+
+	const isSelfEdit = id === actor.id;
+	// Account-takeover guard: credentials, activation and role of a super
+	// admin — or of anyone at/above the actor's own role level — may only be
+	// changed by a super admin. Otherwise an owner could reset a super admin's
+	// password/email and sign in as them.
+	const touchesSensitiveFields = body.email !== undefined || body.password !== undefined || body.isActive !== undefined || body.role !== undefined;
+	if (touchesSensitiveFields && !isSelfEdit && !actor.isSuperAdmin && (target.isSuperAdmin || roleRank(target.role) <= roleRank(actor.role))) {
+		return forbidden("Only super admins can change the email, password, status or role of this team member.");
+	}
+
 	const update: Record<string, unknown> = {};
 
 	if (body.name !== undefined) {
@@ -103,7 +126,6 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	// Block privilege-escalation paths: a user cannot elevate themselves, and
 	// role/super-admin changes require super-admin authority. Self-deactivation
 	// is also banned so the last admin can't lock the team out.
-	const isSelfEdit = id === actor.id;
 	if (body.role !== undefined) {
 		if (typeof body.role !== "string" || !(USER_ROLES as readonly string[]).includes(body.role)) {
 			return badRequest("Invalid role.");
@@ -144,7 +166,6 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		return badRequest("No fields to update.");
 	}
 
-	await connectDB();
 	try {
 		const doc = await User.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true }).lean<UserLean>();
 		if (!doc) {
@@ -155,14 +176,16 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		// on this user's very next request (security.md § Session Enrichment).
 		invalidateSessionCache(id);
 
-		void recordActivity({
-			actor,
-			action: "updated",
-			resourceType: "team",
-			resourceId: id,
-			resourceLabel: doc.name,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "updated",
+				resourceType: "team",
+				resourceId: id,
+				resourceLabel: doc.name,
+			}),
+		);
+		bustAdminOnlyCaches();
 		return ok(toUserResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -202,14 +225,16 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 		await User.findByIdAndDelete(id);
 		invalidateSessionCache(id);
 
-		void recordActivity({
-			actor,
-			action: "deleted",
-			resourceType: "team",
-			resourceId: id,
-			resourceLabel: doc.name,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "deleted",
+				resourceType: "team",
+				resourceId: id,
+				resourceLabel: doc.name,
+			}),
+		);
+		bustAdminOnlyCaches();
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

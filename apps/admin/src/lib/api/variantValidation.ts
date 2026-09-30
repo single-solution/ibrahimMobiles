@@ -247,6 +247,16 @@ export async function validateVariantsBatch(
 	if (failed && !failed.result.ok) {
 		return { ok: false, error: `Variant ${failed.index + 1}: ${failed.result.error}` };
 	}
+	const seenCombinations = new Map<string, number>();
+	for (const { index, result } of results) {
+		if (!result.ok) continue;
+		const key = variantCombinationKey(String(result.value.gradeSlug ?? ""), result.value.attributes as AttributeMap);
+		const firstIndex = seenCombinations.get(key);
+		if (firstIndex !== undefined) {
+			return { ok: false, error: `Variants ${firstIndex + 1} and ${index + 1} have the same grade and attribute combination.` };
+		}
+		seenCombinations.set(key, index);
+	}
 	return {
 		ok: true,
 		values: results.map((entry) => {
@@ -258,15 +268,47 @@ export async function validateVariantsBatch(
 	};
 }
 
+export interface ExistingVariantSnapshot {
+	id: string;
+	gradeSlug: string;
+	quantity: number;
+	attributes: Record<string, string | string[]>;
+}
+
+type AttributeMap = Record<string, string | string[]> | undefined;
+
+/** Order-insensitive identity of a variant: grade + every attribute value. */
+export function variantCombinationKey(gradeSlug: string, attributes: AttributeMap): string {
+	const entries = Object.entries(attributes ?? {})
+		.map(([slug, raw]) => [slug, (Array.isArray(raw) ? [...raw] : [raw]).filter(Boolean).sort().join("|")] as const)
+		.filter(([, joined]) => joined.length > 0)
+		.sort(([a], [b]) => a.localeCompare(b));
+	return `${gradeSlug}::${entries.map(([slug, joined]) => `${slug}=${joined}`).join(";")}`;
+}
+
+/**
+ * Returns an error when another variant of the product already has the same
+ * grade + attribute combination (the storefront can't tell them apart and
+ * cart lines would collide). `excludeId` skips the variant being edited.
+ */
+export function findDuplicateVariantError(existing: ExistingVariantSnapshot[], candidate: { gradeSlug: string; attributes: AttributeMap }, excludeId?: string): string | null {
+	const key = variantCombinationKey(candidate.gradeSlug, candidate.attributes);
+	const clash = existing.find((variant) => variant.id !== excludeId && variantCombinationKey(variant.gradeSlug, variant.attributes) === key);
+	return clash ? "Another variant already has this grade and attribute combination." : null;
+}
+
 /** Load category + resolved product attribute config for variant validation. */
 export async function loadVariantValidationContext(productId: string): Promise<{
 	categorySlug: string;
 	brandSlug: string;
 	productConfig: ProductAttributeConfig;
+	existingVariants: ExistingVariantSnapshot[];
 } | null> {
 	await connectDB();
 	const product = await Product.findById(productId)
-		.select("categorySlug brandSlug attributeSlugs attributeOptionPool attributeCustomOptions attributeDefaults variants.attributes")
+		.select(
+			"categorySlug brandSlug attributeSlugs attributeOptionPool attributeCustomOptions attributeDefaults variants._id variants.gradeSlug variants.quantity variants.attributes",
+		)
 		.lean<{
 			categorySlug: string;
 			brandSlug: string;
@@ -274,7 +316,7 @@ export async function loadVariantValidationContext(productId: string): Promise<{
 			attributeOptionPool?: Record<string, string[]>;
 			attributeCustomOptions?: Record<string, Array<{ value: string; label: string }>>;
 			attributeDefaults?: Record<string, string>;
-			variants?: Array<{ attributes?: Record<string, string | string[]> }>;
+			variants?: Array<{ _id: { toString(): string }; gradeSlug?: string; quantity?: number; attributes?: Record<string, string | string[]> }>;
 		}>();
 	if (!product) {
 		return null;
@@ -292,5 +334,11 @@ export async function loadVariantValidationContext(productId: string): Promise<{
 		categorySlug: product.categorySlug,
 		brandSlug: product.brandSlug,
 		productConfig: resolveProductAttributeConfig(product, defs),
+		existingVariants: (product.variants ?? []).map((variant) => ({
+			id: variant._id.toString(),
+			gradeSlug: variant.gradeSlug ?? "",
+			quantity: variant.quantity ?? 0,
+			attributes: variant.attributes ?? {},
+		})),
 	};
 }

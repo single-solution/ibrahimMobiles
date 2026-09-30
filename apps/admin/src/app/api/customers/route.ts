@@ -6,7 +6,7 @@ import { FIELD_LIMITS, badRequest, conflict, isValidationError, normalizePhoneNu
 
 import { connectDB, Customer, handleMongoError, LoyaltyAccount } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { loadCustomerListPage, type CustomerSegment } from "@/lib/server/customerListQuery";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toCustomerResponse, type CustomerLean } from "@/lib/serializers/customer";
@@ -158,7 +158,7 @@ export async function POST(request: Request) {
 			});
 		}
 
-		bustAdminCaches();
+		bustAdminOnlyCaches();
 		return ok(
 			toCustomerResponse(doc.toObject() as unknown as CustomerLean, {
 				orderCount: 0,

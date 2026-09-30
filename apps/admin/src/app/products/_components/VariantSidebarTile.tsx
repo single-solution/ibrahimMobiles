@@ -40,8 +40,7 @@ export function VariantSidebarTile({
 	const shoppable = isVariantInStock(variant);
 	const priceLabel = variant.priceRupees > 0 ? formatPrice(variant.priceRupees) : "No price";
 	const quantityLabel = formatVariantQuantityLabel(variant.quantity);
-	const warrantyLabel =
-		variant.warrantyDays !== null && variant.warrantyDays > 0 ? formatWarrantyPeriod(variant.warrantyDays) : "No warranty";
+	const warrantyLabel = variant.warrantyDays !== null && variant.warrantyDays > 0 ? formatWarrantyPeriod(variant.warrantyDays) : "No warranty";
 	const subtitle = [priceLabel, quantityLabel, warrantyLabel].join(" · ");
 
 	return (
@@ -49,7 +48,7 @@ export function VariantSidebarTile({
 			className={classNames(
 				"rounded-[var(--radius-md)] border bg-[var(--color-surface)] transition-colors",
 				hasErrors
-					? "border-[var(--color-rose-400)] bg-[var(--color-rose-50)]"
+					? "border-[var(--color-danger-400)] bg-[var(--color-danger-50)]"
 					: isSelected
 						? "border-[var(--color-ink-900)] shadow-[var(--shadow-sm)]"
 						: "border-[var(--color-ink-100)]",
@@ -66,13 +65,15 @@ export function VariantSidebarTile({
 					<p className="truncate text-[11px] font-semibold text-[var(--color-ink-900)]">{label}</p>
 					<p className="mt-0.5 truncate text-[10px] text-[var(--color-ink-500)]">{subtitle}</p>
 					{hasErrors ? (
-						<p className="mt-0.5 truncate text-[10px] font-semibold text-[var(--color-rose-700)]">{errorCount === 1 ? "Needs attention" : `${errorCount} fields need attention`}</p>
+						<p className="mt-0.5 truncate text-[10px] font-semibold text-[var(--color-danger-700)]">
+							{errorCount === 1 ? "Needs attention" : `${errorCount} fields need attention`}
+						</p>
 					) : null}
 				</button>
 				<div className="flex shrink-0 flex-col items-end gap-1">
 					<VariantInStockToggle variant={variant} onChange={onChange} />
 					{hasErrors ? (
-						<span aria-hidden className="grid size-5 place-items-center rounded-full bg-[var(--color-rose-600)] text-[10px] font-bold text-white">
+						<span aria-hidden className="grid size-5 place-items-center rounded-full bg-[var(--color-danger-500)] text-[10px] font-bold text-white">
 							{errorCount > 9 ? "9+" : errorCount}
 						</span>
 					) : null}

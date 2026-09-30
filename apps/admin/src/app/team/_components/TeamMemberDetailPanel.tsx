@@ -11,11 +11,10 @@ import { Switch } from "@/components/forms/Switch";
 import { WorkspaceDetailHeader } from "@/components/shared/workspaceUi";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, ApiError } from "@/lib/api";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { getInitials } from "@/lib/initials";
 import { formatActivityAction } from "@/lib/activityLabels";
 import { ROLE_DESCRIPTIONS, ROLE_LABEL, ROLE_OPTIONS, ROLE_TAGLINE, ROLE_TONE, rolePermissionCount } from "@/lib/roleCatalog";
-import { FIELD_LIMITS, classNames, formatTimeAgo } from "@store/shared";
+import { FIELD_LIMITS, classNames, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
 import type { AdminActivityEntry, AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 

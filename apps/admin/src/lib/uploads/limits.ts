@@ -16,7 +16,15 @@ export const MAX_VARIANT_BYTES = 8 * 1024 * 1024;
 export const MAX_VIDEO_MB = 64;
 export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 
-export const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
+/**
+ * Vercel caps a function request body at 4.5 MB. Anything larger must go
+ * browser → R2 via a presigned PUT; the multipart fallback is only used
+ * below this size.
+ */
+export const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** Raster types accepted for images (never SVG/HTML — they execute on the public host). */
+export const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
 export type AllowedImageMime = (typeof ALLOWED_IMAGE_MIME)[number];
 
 export const ALLOWED_VIDEO_MIME = ["video/mp4", "video/webm"] as const;

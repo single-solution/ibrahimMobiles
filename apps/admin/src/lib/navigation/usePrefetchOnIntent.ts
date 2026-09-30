@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-
-import { prefetchAllowed } from "@/lib/navigation/prefetchAllowed";
+import { prefetchAllowed } from "@store/shared";
 
 /**
  * Pointer/touch/focus-down prefetch handler for admin nav.
@@ -34,7 +33,7 @@ export function usePrefetchOnIntent(href: string | undefined | null): {
 		if (prefetchedRef.current === href) {
 			return;
 		}
-		if (!prefetchAllowed()) {
+		if (!prefetchAllowed({ allow3g: true })) {
 			return;
 		}
 		prefetchedRef.current = href;

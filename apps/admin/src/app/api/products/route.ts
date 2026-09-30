@@ -5,13 +5,14 @@ import { badRequest, calculateProductSeoScore, created, isValidationError, ok, p
 
 import { Brand, Category, connectDB, getStoreSettings, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 
 import { brandLookupKey, summariseProduct, toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { type BrandLean } from "@/lib/serializers/brand";
 import type { AdminProductSummary } from "@/types/models";
 import { validateVariantsBatch, type VariantInput } from "@/lib/api/variantValidation";
+import { loadProductListPage, parseCsvParam, type ProductListParams } from "@/lib/server/productListQuery";
 import { validateProductImages } from "@/lib/api/productImagesValidation";
 import { parseSeoPayload } from "@/lib/api/seoPayload";
 import { regenerateProductSeo } from "@/lib/seo/regenerateProductSeo";
@@ -24,35 +25,44 @@ export async function GET(request: Request) {
 	}
 
 	try {
-		await connectDB();
-		const { page, limit, skip, search, searchPattern } = readListOptions(request);
+		const { page, limit, search } = readListOptions(request);
 		const url = new URL(request.url);
-		const categoryFilter = url.searchParams.get("category");
 		const includeArchived = url.searchParams.get("includeArchived") === "true";
+		const listParams: ProductListParams = {
+			category: url.searchParams.get("category") ?? undefined,
+			// `q` is the workspace's URL param; `query` is the shared list option.
+			search: search || (url.searchParams.get("q") ?? "").trim(),
+			brands: parseCsvParam(url.searchParams.get("brand")),
+			grades: parseCsvParam(url.searchParams.get("grade")),
+			stock: url.searchParams.get("stock") ?? undefined,
+			status: url.searchParams.get("status") ?? undefined,
+			featured: url.searchParams.get("featured") ?? undefined,
+			photos: url.searchParams.get("photos") ?? undefined,
+			page,
+			limit,
+		};
 
-		const filter: Record<string, unknown> = {};
-		if (search) {
-			filter.$or = [{ name: { $regex: searchPattern, $options: "i" } }, { slug: { $regex: searchPattern, $options: "i" } }];
+		if (includeArchived) {
+			// Legacy callers (offer product pickers) that want archived rows too.
+			await connectDB();
+			const [docs, total, brandDocs, storeSettings] = await Promise.all([
+				Product.find(listParams.category ? { categorySlug: listParams.category } : {})
+					.sort({ createdAt: -1 })
+					.skip((page - 1) * limit)
+					.limit(limit)
+					.lean<ProductLean[]>(),
+				Product.countDocuments(listParams.category ? { categorySlug: listParams.category } : {}),
+				Brand.find().lean<BrandLean[]>(),
+				getStoreSettings(),
+			]);
+			const brandsByCategoryAndSlug = new Map(brandDocs.flatMap((brand) => brand.categorySlugs.map((categorySlug) => [brandLookupKey(categorySlug, brand.slug), brand] as const)));
+			const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
+			const payload: ListResponse<AdminProductSummary> = { items: docs.map((doc) => summariseProduct(doc, brandsByCategoryAndSlug, storeName)), total, page, limit };
+			return ok(payload);
 		}
-		if (categoryFilter) {
-			filter.categorySlug = categoryFilter;
-		}
-		if (!includeArchived) {
-			filter.isArchived = { $ne: true };
-		}
 
-		const [docs, total, brandDocs, storeSettings] = await Promise.all([
-			Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean<ProductLean[]>(),
-			Product.countDocuments(filter),
-			Brand.find().lean<BrandLean[]>(),
-			getStoreSettings(),
-		]);
-
-		const brandsByCategoryAndSlug = new Map(brandDocs.flatMap((brand) => brand.categorySlugs.map((categorySlug) => [brandLookupKey(categorySlug, brand.slug), brand] as const)));
-
-		const storeName = storeSettings.siteName?.trim() || "Ibrahim Mobiles";
-		const items = docs.map((doc) => summariseProduct(doc, brandsByCategoryAndSlug, storeName));
-
+		// Scroll pages reuse the SSR seed's facets, so skip recomputing them.
+		const { items, total } = await loadProductListPage(listParams, { withFacets: false });
 		const payload: ListResponse<AdminProductSummary> = { items, total, page, limit };
 		return ok(payload);
 	} catch (error) {
@@ -181,7 +191,7 @@ export async function POST(request: Request) {
 		// New product is now visible to customers — flush both the admin
 		// dashboard cache (so models-listed / unitsInStock updates) and the
 		// storefront cache (so listings reflect the new SKU immediately).
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 
 		const createdId = doc._id.toString();
 		await regenerateProductSeo(createdId);

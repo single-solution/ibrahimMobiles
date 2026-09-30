@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { classNames } from "@store/shared";
 import { useOverlayPresence } from "@/components/ui/useOverlayPresence";
@@ -16,13 +17,8 @@ interface ModalProps {
 }
 
 export function Modal({ isOpen, onClose, title, children, footer, maxWidth = "md" }: ModalProps) {
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- required for safe hydration
-		setIsHydrated(true);
-	}, []);
 
 	useEffect(() => {
 		if (!isOpen) {

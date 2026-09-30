@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, ApiError } from "@/lib/api";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
+import { scheduleStateUpdate } from "@store/shared";
 
 /**
  * Inline Live/Hidden toggle for catalog entities (category, brand, grade,

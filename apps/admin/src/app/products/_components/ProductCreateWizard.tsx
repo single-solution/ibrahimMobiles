@@ -6,10 +6,10 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@store/ui";
 import { Drawer } from "@/components/ui/Drawer";
+import { useToast } from "@/components/ui/Toast";
 import { MobileFab } from "@/components/ui/MobileFab";
 import { WorkspacePrimaryAction } from "@/components/shared/workspaceUi";
 import { apiFetch, ApiError } from "@/lib/api";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import type { ProductWizardCatalog } from "@/lib/products/loadProductWizardCatalog";
 import { useUrlParams } from "@/lib/url/useUrlParams";
 import type { AdminProduct } from "@/types/models";
@@ -18,6 +18,7 @@ import { ProductWizardStep1 } from "./ProductWizardStep1";
 import { ProductWizardStep2 } from "./ProductWizardStep2";
 
 import { Stepper } from "@/components/ui/Stepper";
+import { scheduleStateUpdate } from "@store/shared";
 
 type WizardPhase = "closed" | "step1" | "step2";
 
@@ -33,6 +34,7 @@ export function ProductCreateWizard({ catalog, variant = "header" }: ProductCrea
 	const [phase, setPhase] = useState<WizardPhase>("closed");
 	const [product, setProduct] = useState<AdminProduct | null>(null);
 	const pendingWizardRef = useRef<string | null>(null);
+	const toast = useToast();
 
 	const closeWizard = useCallback(() => {
 		pendingWizardRef.current = null;
@@ -93,8 +95,10 @@ export function ProductCreateWizard({ catalog, variant = "header" }: ProductCrea
 						setPhase("step2");
 					}
 				})
-				.catch(() => {
-					if (!cancelled) closeWizard();
+				.catch((error: unknown) => {
+					if (cancelled) return;
+					toast.danger(error instanceof Error ? error.message : "Could not load the new product.");
+					closeWizard();
 				});
 			return () => {
 				cancelled = true;
@@ -111,7 +115,7 @@ export function ProductCreateWizard({ catalog, variant = "header" }: ProductCrea
 			setPhase("closed");
 			setProduct(null);
 		});
-	}, [searchParams, replace, product?.id, closeWizard]);
+	}, [searchParams, replace, product?.id, closeWizard, toast]);
 
 	function handleCreated(created: AdminProduct) {
 		openStep2(created);

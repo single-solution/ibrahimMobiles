@@ -66,10 +66,7 @@ export function ProductWizardStep1({ onClose, catalog, onCreated }: ProductWizar
 		setErrors((prev) => prev.filter((row) => row.path !== "images"));
 	}
 
-	const emptyOptionAttributes = useMemo(
-		() => enabledAttributesWithoutOptions(attributeConfig, surface?.attributes ?? []),
-		[attributeConfig, surface?.attributes],
-	);
+	const emptyOptionAttributes = useMemo(() => enabledAttributesWithoutOptions(attributeConfig, surface?.attributes ?? []), [attributeConfig, surface?.attributes]);
 	const canSaveAttributes = emptyOptionAttributes.length === 0;
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

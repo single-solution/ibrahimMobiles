@@ -2,9 +2,8 @@
 
 import { useRef, useState, type ChangeEvent, type SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
-import { SearchableSelectPanel } from "@store/ui";
+import { SearchableSelectPanel, Popover } from "@store/ui";
 import { classNames } from "@store/shared";
-import { Popover } from "@/components/ui/Popover";
 
 interface SelectOption {
 	value: string;

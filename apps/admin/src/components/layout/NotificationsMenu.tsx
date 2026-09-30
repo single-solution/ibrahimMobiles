@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, Bell, CheckCircle2, ChevronDown, Inbox, Package, Wallet } from "lucide-react";
@@ -8,7 +8,7 @@ import { classNames } from "@store/shared";
 
 import { totalAdminAlertCount, useAdminAlerts } from "@/app/_components/dashboard/alertsUi";
 import { useAdminPermissions } from "@/lib/permissionsContext";
-import { Popover } from "@/components/ui/Popover";
+import { Popover } from "@store/ui";
 
 interface MenuRowDescriptor {
 	/**
@@ -44,10 +44,12 @@ export function NotificationsMenu() {
 
 	// Auto-close when the user navigates so the menu doesn't linger on the
 	// destination page (Link clicks don't bubble past the dropdown otherwise).
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot close on route change is intentional; nothing in this component triggers a cascading render from the close.
+	// Adjusted during render on pathname change — no effect round-trip.
+	const [menuPathname, setMenuPathname] = useState(pathname);
+	if (menuPathname !== pathname) {
+		setMenuPathname(pathname);
 		setOpen(false);
-	}, [pathname]);
+	}
 
 	const allRows: MenuRowDescriptor[] = [
 		{
@@ -198,7 +200,7 @@ function NotificationRow({ row }: { row: MenuRowDescriptor }) {
 function EmptyState() {
 	return (
 		<div className="flex items-center gap-2.5 px-3 py-4">
-			<span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600" aria-hidden>
+			<span className="grid size-8 shrink-0 place-items-center rounded-full bg-positive-50 text-positive-600" aria-hidden>
 				<CheckCircle2 size={15} />
 			</span>
 			<div className="leading-tight">

@@ -7,7 +7,7 @@ import { ChevronsLeft, ChevronsRight, ShoppingBag } from "lucide-react";
 
 import { NotificationsMenu } from "@/components/layout/NotificationsMenu";
 import { UserMenu } from "@/components/layout/UserMenu";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
+import { useStoreSettings } from "@store/ui";
 
 interface TopHeaderProps {
 	isCollapsed: boolean;

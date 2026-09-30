@@ -50,20 +50,12 @@
 	--color-danger-50: #fff1f2;
 	--color-danger-100: #ffe4e6;
 	--color-danger-200: #fecdd3;
+	--color-danger-300: #fda4af;
+	--color-danger-400: oklch(71.2% 0.194 13.428);
 	--color-danger-500: #e11d48;
 	--color-danger-700: #be123c;
 	--color-danger-800: #9f1239;
-
-	/* Destructive-action red used by delete controls and inline errors.
-     Same palette as --color-danger-*; aliased so the two stay in lockstep. */
-	--color-rose-50: var(--color-danger-50);
-	--color-rose-100: var(--color-danger-100);
-	--color-rose-200: var(--color-danger-200);
-	--color-rose-300: #fda4af;
-	--color-rose-500: var(--color-danger-500);
-	--color-rose-600: var(--color-danger-500);
-	--color-rose-700: var(--color-danger-700);
-	--color-rose-800: var(--color-danger-800);
+	--color-danger-900: oklch(41% 0.159 10.272);
 
 	--color-success-50: #ecfdf5;
 	--color-success-100: #d1fae5;
@@ -73,6 +65,54 @@
 	--color-success-800: #065f46;
 
 	--color-info-500: #0284c7;
+
+	/* Status tones for pills, badges, banners and inline notices. Values are
+     the exact Tailwind v4 swatches these surfaces used before tokenisation
+     (positive = emerald, caution = amber, notice = sky), so they render
+     identically. The older hex success/warn/info scales above are v3-era
+     approximations kept for their existing call sites. Raw palette classes
+     (`text-emerald-700`, `bg-amber-50`, …) are not used in admin — pick a
+     token here instead. */
+	--color-positive-50: oklch(97.9% 0.021 166.113);
+	--color-positive-100: oklch(95% 0.052 163.051);
+	--color-positive-200: oklch(90.5% 0.093 164.15);
+	--color-positive-400: oklch(76.5% 0.177 163.223);
+	--color-positive-500: oklch(69.6% 0.17 162.48);
+	--color-positive-600: oklch(59.6% 0.145 163.225);
+	--color-positive-700: oklch(50.8% 0.118 165.612);
+	--color-positive-800: oklch(43.2% 0.095 166.913);
+	--color-positive-900: oklch(37.8% 0.077 168.94);
+	--color-positive-950: oklch(26.2% 0.051 172.552);
+
+	--color-caution-50: oklch(98.7% 0.022 95.277);
+	--color-caution-100: oklch(96.2% 0.059 95.617);
+	--color-caution-200: oklch(92.4% 0.12 95.746);
+	--color-caution-500: oklch(76.9% 0.188 70.08);
+	--color-caution-600: oklch(66.6% 0.179 58.318);
+	--color-caution-700: oklch(55.5% 0.163 48.998);
+	--color-caution-800: oklch(47.3% 0.137 46.201);
+	--color-caution-900: oklch(41.4% 0.112 45.904);
+	--color-caution-950: oklch(27.9% 0.077 45.635);
+
+	--color-notice-50: oklch(97.7% 0.013 236.62);
+	--color-notice-100: oklch(95.1% 0.026 236.824);
+	--color-notice-200: oklch(90.1% 0.058 230.902);
+	--color-notice-500: oklch(68.5% 0.169 237.323);
+	--color-notice-600: oklch(58.8% 0.158 241.966);
+	--color-notice-700: oklch(50% 0.134 242.749);
+	--color-notice-800: oklch(44.3% 0.11 240.79);
+	--color-notice-900: oklch(39.1% 0.09 240.876);
+
+	/* AI-assistant reply bubble / avatar gradient (teal end). */
+	--color-assistant-50: oklch(98.4% 0.014 180.72);
+	--color-assistant-600: oklch(60% 0.118 184.704);
+
+	/* Printed invoice neutrals (cool gray, distinct from the teal-tinted ink scale). */
+	--color-print-200: oklch(92.8% 0.006 264.531);
+	--color-print-500: oklch(55.1% 0.027 264.364);
+	--color-print-700: oklch(37.3% 0.034 259.733);
+	--color-print-800: oklch(27.8% 0.033 256.848);
+	--color-print-900: oklch(21% 0.034 264.665);
 
 	/* Offer accent presets (stored as hex on documents; tokens for UI swatches). */
 	--color-offer-emerald: #10b981;

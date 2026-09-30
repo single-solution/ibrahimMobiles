@@ -1,11 +1,4 @@
-import {
-	Attribute as AttributeModel,
-	Brand,
-	Category,
-	connectDB,
-	Grade as GradeModel,
-	Product as ProductModel,
-} from "@store/db";
+import { Attribute as AttributeModel, Brand, Category, connectDB, Grade as GradeModel, Product as ProductModel } from "@store/db";
 import {
 	asArray,
 	asNumber,
@@ -68,12 +61,7 @@ function toCatalogProduct(doc: ProductLean, brandName: string): Product {
 
 function resolveAssistantApiKey(settings: Awaited<ReturnType<typeof loadChatSettings>>): { provider: "openai" | "google" | "anthropic"; apiKey: string } | null {
 	const provider = settings.assistantProvider;
-	const apiKey =
-		provider === "google"
-			? settings.providerApiKeyGoogle
-			: provider === "anthropic"
-				? settings.providerApiKeyAnthropic
-				: settings.providerApiKeyOpenai;
+	const apiKey = provider === "google" ? settings.providerApiKeyGoogle : provider === "anthropic" ? settings.providerApiKeyAnthropic : settings.providerApiKeyOpenai;
 	if (!isAssistantProviderConfigured(provider, apiKey)) {
 		return null;
 	}

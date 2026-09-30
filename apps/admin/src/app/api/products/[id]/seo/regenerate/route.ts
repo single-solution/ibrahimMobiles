@@ -1,7 +1,7 @@
 import { isValidId, notFound, ok } from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { regenerateProductSeoResponse } from "@/lib/seo/regenerateProductSeo";
 
 interface RouteContext {
@@ -24,7 +24,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
 		return notFound("Product not found");
 	}
 
-	bustAdminCaches();
+	bustAdminCaches([STOREFRONT_TAGS.catalog]);
 	return ok({
 		ok: result.ok,
 		source: result.source,

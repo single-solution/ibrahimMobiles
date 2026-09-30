@@ -1,11 +1,4 @@
-import {
-	aggregateIntentSurfaceComboStats,
-	Brand,
-	Category,
-	connectDB,
-	Grade as GradeModel,
-	SeoSurface,
-} from "@store/db";
+import { aggregateIntentSurfaceComboStats, Brand, Category, connectDB, Grade as GradeModel, SeoSurface } from "@store/db";
 import {
 	buildIntentSurfaceAiPrompt,
 	buildIntentSurfaceCanonicalQuery,
@@ -27,12 +20,7 @@ import { loadSeoSettings } from "@/lib/seo/loadSeoSettings";
 
 function resolveAssistantApiKey(settings: Awaited<ReturnType<typeof loadChatSettings>>): { provider: "openai" | "google" | "anthropic"; apiKey: string } | null {
 	const provider = settings.assistantProvider;
-	const apiKey =
-		provider === "google"
-			? settings.providerApiKeyGoogle
-			: provider === "anthropic"
-				? settings.providerApiKeyAnthropic
-				: settings.providerApiKeyOpenai;
+	const apiKey = provider === "google" ? settings.providerApiKeyGoogle : provider === "anthropic" ? settings.providerApiKeyAnthropic : settings.providerApiKeyOpenai;
 	if (!isAssistantProviderConfigured(provider, apiKey)) {
 		return null;
 	}
@@ -158,10 +146,7 @@ export async function regenerateIntentSurface(
 		return { ok: true, isIndexable: false, source: "formula", message: "Combo below index threshold; stored with noindex." };
 	}
 
-	const shouldRunAi =
-		options.forceRegenerateCopy
-			? !hasTitleOverride && !hasDescriptionOverride && !hasHeadlineOverride && !hasIntroOverride
-			: !existing?.aiGeneratedAt;
+	const shouldRunAi = options.forceRegenerateCopy ? !hasTitleOverride && !hasDescriptionOverride && !hasHeadlineOverride && !hasIntroOverride : !existing?.aiGeneratedAt;
 	const assistant = shouldRunAi ? resolveAssistantApiKey(chatSettings) : null;
 
 	if (!assistant) {

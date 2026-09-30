@@ -29,14 +29,14 @@ export function LoyaltySettings({ draft, saved, setField, onSaved, canUpdate }: 
 		>
 			<FormSection title="Loyalty programme" description="Earn rate shown on checkout and credited when orders are delivered.">
 				<NumberField
-						label="Earn rate (% of order total)"
-						value={draft.loyaltyEarnPercent}
-						onChange={(value) => setField("loyaltyEarnPercent", value)}
-						trailingAddon="%"
-						placeholder="e.g. 1"
-						hint="Points earned per Rupee on the payable order total."
-						disabled={!canUpdate}
-						containerClassName="w-full"
+					label="Earn rate (% of order total)"
+					value={draft.loyaltyEarnPercent}
+					onChange={(value) => setField("loyaltyEarnPercent", value)}
+					trailingAddon="%"
+					placeholder="e.g. 1"
+					hint="Points earned per Rupee on the payable order total."
+					disabled={!canUpdate}
+					containerClassName="w-full"
 				/>
 			</FormSection>
 		</SaveableSection>

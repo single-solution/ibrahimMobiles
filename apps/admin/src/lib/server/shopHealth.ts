@@ -24,7 +24,15 @@
  * congratulatory state.
  */
 import { connectDB, getIntegrationSettings, getStoreSettings, Product } from "@store/db";
-import { STORE_SETTING_DEFAULTS, hasBankTransferDetailsConfigured, isLocalPublicSiteUrlFallback, readStorageIntegrationStatus, resolveIntegrationSettings, resolvePublicSiteUrl, type StoreSettings } from "@store/shared";
+import {
+	STORE_SETTING_DEFAULTS,
+	hasBankTransferDetailsConfigured,
+	isLocalPublicSiteUrlFallback,
+	readStorageIntegrationStatus,
+	resolveIntegrationSettings,
+	resolvePublicSiteUrl,
+	type StoreSettings,
+} from "@store/shared";
 
 import { LOW_STOCK_VARIANT_THRESHOLD } from "@/lib/server/dashboardStats";
 
@@ -237,10 +245,7 @@ function evaluateSettings(settings: StoreSettings): ShopHealthCheck[] {
 			href: "/settings?tab=payments",
 		});
 	}
-	if (
-		settings.paymentBankTransferEnabled &&
-		!hasBankTransferDetailsConfigured(settings)
-	) {
+	if (settings.paymentBankTransferEnabled && !hasBankTransferDetailsConfigured(settings)) {
 		checks.push({
 			id: "payments-bank-details-missing",
 			title: "Bank transfer is on but account details are empty",
@@ -288,10 +293,7 @@ function evaluateSettings(settings: StoreSettings): ShopHealthCheck[] {
 	return checks;
 }
 
-function evaluateIntegrations(
-	settings: StoreSettings,
-	integration: Awaited<ReturnType<typeof getIntegrationSettings>>,
-): ShopHealthCheck[] {
+function evaluateIntegrations(settings: StoreSettings, integration: Awaited<ReturnType<typeof getIntegrationSettings>>): ShopHealthCheck[] {
 	const checks: ShopHealthCheck[] = [];
 	const resolved = resolveIntegrationSettings(integration);
 
@@ -299,8 +301,7 @@ function evaluateIntegrations(
 		checks.push({
 			id: "notify-smtp-missing",
 			title: "Staff email alerts are not configured",
-			description:
-				"Set SMTP_HOST, SMTP_USER, SMTP_PASS, and SMTP_FROM on the admin and web Vercel projects so password resets and staff alerts send.",
+			description: "Set SMTP_HOST, SMTP_USER, SMTP_PASS, and SMTP_FROM on the admin and web Vercel projects so password resets and staff alerts send.",
 			severity: "warn",
 			href: "/settings?tab=integrations",
 		});

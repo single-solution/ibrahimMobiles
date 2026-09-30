@@ -125,7 +125,7 @@ function PermissionGroupCard({ group, granted }: { group: (typeof PERMISSION_GRO
 							? "bg-[var(--color-accent-100)] text-[var(--color-accent-800)]"
 							: fullyDenied
 								? "bg-[var(--color-ink-100)] text-[var(--color-ink-500)]"
-								: "bg-amber-100 text-amber-800",
+								: "bg-caution-100 text-caution-800",
 					)}
 				>
 					{grantedInGroup}/{totalInGroup}

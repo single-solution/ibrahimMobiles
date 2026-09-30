@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { ArrowRight, Lock, Mail, ShoppingBag } from "lucide-react";
-import { Button } from "@store/ui";
+import { safeRedirectPath } from "@store/shared";
+import { Button, useStoreSettings } from "@store/ui";
 import { TextField } from "@/components/forms/TextField";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 
 const GENERIC_LOGIN_ERROR = "Invalid email or password.";
 
@@ -64,9 +64,8 @@ function LoginForm() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	// Only honour same-origin paths so the login page can't be turned into an
-	// open redirect (e.g. ?callbackUrl=https://evil.example).
-	const requestedCallback = searchParams.get("callbackUrl");
-	const callbackUrl = requestedCallback && requestedCallback.startsWith("/") && !requestedCallback.startsWith("//") ? requestedCallback : "/";
+	// open redirect (e.g. ?callbackUrl=https://evil.example or /\evil.example).
+	const callbackUrl = safeRedirectPath(searchParams.get("callbackUrl"), "/");
 
 	const paramError = searchParams.get("error");
 

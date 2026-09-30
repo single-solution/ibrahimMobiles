@@ -1,4 +1,5 @@
 import { configureDevDnsResolvers } from "@store/shared/devDns";
+import withBundleAnalyzer from "@next/bundle-analyzer";
 import type { NextConfig } from "next";
 
 configureDevDnsResolvers();
@@ -52,7 +53,11 @@ const baseSecurityHeaders = [
 			"form-action 'self'",
 			"frame-ancestors 'none'",
 			"object-src 'none'",
-			"script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+			// `'unsafe-eval'` is only needed by the dev server (React Refresh /
+			// Turbopack HMR); production bundles never eval. `'unsafe-inline'`
+			// stays until a nonce-based CSP is wired through the proxy, because
+			// Next's inline hydration scripts need it without a nonce.
+			`script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
 			"style-src 'self' 'unsafe-inline'",
 			`img-src 'self' blob: data: https://images.unsplash.com https://cdn.simpleicons.org ${S3_IMAGE_HOSTS.join(" ")}`,
 			"font-src 'self' data:",
@@ -75,6 +80,8 @@ const securityHeaders = isProduction ? [...baseSecurityHeaders, { key: "Strict-T
 const nextConfig: NextConfig = {
 	poweredByHeader: false,
 	reactStrictMode: true,
+	// Don't let `next dev` write AGENTS.md / CLAUDE.md into the app root.
+	agentRules: false,
 	// Router cache windows. Default `dynamic = 0` (Next 16) makes admin back/
 	// forward navigation re-fetch every page; a short 10s window keeps the
 	// operator-facing data fresh (mutations call `bustAdminCaches()` for
@@ -151,4 +158,13 @@ const nextConfig: NextConfig = {
 	},
 };
 
-export default nextConfig;
+/**
+ * `ANALYZE=true npm run analyze` opens a treemap of every client and server
+ * bundle (catches server-only deps leaking into client chunks). Inert in
+ * normal builds.
+ */
+const withAnalyzer = withBundleAnalyzer({
+	enabled: process.env.ANALYZE === "true",
+});
+
+export default withAnalyzer(nextConfig);

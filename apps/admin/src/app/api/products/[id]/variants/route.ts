@@ -1,10 +1,10 @@
 import { requireSession } from "@/lib/api/requireSession";
-import { badRequest, created, isValidId, notFound, parseBody } from "@store/shared";
+import { badRequest, conflict, created, isValidId, notFound, parseBody } from "@store/shared";
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
-import { validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
+import { findDuplicateVariantError, validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { type BrandLean } from "@/lib/serializers/brand";
 
@@ -38,6 +38,13 @@ export async function POST(request: Request, { params }: RouteContext) {
 	if (!result.ok) {
 		return badRequest(result.error);
 	}
+	const duplicateError = findDuplicateVariantError(context.existingVariants, {
+		gradeSlug: String(result.value.gradeSlug ?? ""),
+		attributes: result.value.attributes as Record<string, string | string[]> | undefined,
+	});
+	if (duplicateError) {
+		return conflict(duplicateError);
+	}
 
 	try {
 		const updated = await Product.findByIdAndUpdate(id, { $push: { variants: result.value } }, { returnDocument: "after", runValidators: true }).lean<ProductLean>();
@@ -57,7 +64,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 			resourceLabel: updated.name,
 			detail: "Variant added",
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return created(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);

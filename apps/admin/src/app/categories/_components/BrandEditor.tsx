@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import type { SeoMeta } from "@store/shared";
 
 import { slugify } from "@store/shared";
@@ -51,11 +51,15 @@ export function BrandEditor({ isOpen, onClose, brand, category, siblings, onSave
 	const [form, setForm] = useState<FormState>(() => (brand ? formFromBrand(brand) : emptyForm()));
 	const [submitting, setSubmitting] = useState(false);
 
-	useEffect(() => {
-		if (!isOpen) return;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- reset form on drawer open; the drawer is the external system here
-		setForm(brand ? formFromBrand(brand) : emptyForm());
-	}, [isOpen, brand]);
+	// Reset the form whenever the drawer (re)opens or the edited record changes —
+	// adjusted during render so the first open frame already shows fresh values.
+	const [formSource, setFormSource] = useState({ isOpen, brand });
+	if (formSource.isOpen !== isOpen || formSource.brand !== brand) {
+		setFormSource({ isOpen, brand });
+		if (isOpen) {
+			setForm(brand ? formFromBrand(brand) : emptyForm());
+		}
+	}
 
 	const deferredForm = useDeferredValue(form);
 	const draft: BrandDraft = useMemo(() => ({ name: deferredForm.name, isActive: deferredForm.isActive }), [deferredForm]);

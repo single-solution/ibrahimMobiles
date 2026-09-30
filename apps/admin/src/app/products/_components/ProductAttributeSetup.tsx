@@ -2,14 +2,7 @@
 
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
-import {
-	capitalizeEachWord,
-	classNames,
-	compareAlphabetically,
-	formatAttributeOptionLabel,
-	type ProductAttributeConfig,
-	sortAttributeOptions,
-} from "@store/shared";
+import { capitalizeEachWord, classNames, compareAlphabetically, formatAttributeOptionLabel, type ProductAttributeConfig, sortAttributeOptions } from "@store/shared";
 
 import { Toggle } from "@/components/ui/Toggle";
 import type { AdminAttribute } from "@/types/models";
@@ -80,7 +73,7 @@ function OptionPoolPill({ label, isSelected, onToggle, onRemove }: OptionPoolPil
 						event.stopPropagation();
 						onRemove();
 					}}
-					className="grid size-5 shrink-0 place-items-center rounded-full text-[var(--color-ink-500)] transition hover:bg-[var(--color-rose-50)] hover:text-[var(--color-rose-700)]"
+					className="grid size-5 shrink-0 place-items-center rounded-full text-[var(--color-ink-500)] transition hover:bg-[var(--color-danger-50)] hover:text-[var(--color-danger-700)]"
 				>
 					<X size={10} strokeWidth={2.5} aria-hidden />
 				</button>
@@ -354,7 +347,7 @@ export function ProductAttributeSetup({ attributes, config, onChange, errorByPat
 										) : null}
 
 										{pool.length === 0 ? (
-											<p className="rounded-md border border-dashed border-[var(--color-rose-200)] bg-[var(--color-rose-50)] px-2.5 py-2 text-[11px] leading-snug text-[var(--color-rose-800)]">
+											<p className="rounded-md border border-dashed border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-2.5 py-2 text-[11px] leading-snug text-[var(--color-danger-800)]">
 												Select at least one option (or turn this attribute off) before saving.
 											</p>
 										) : null}
@@ -423,7 +416,7 @@ export function ProductAttributeSetup({ attributes, config, onChange, errorByPat
 													Slug: <code className="rounded bg-[var(--color-canvas-deep)] px-1 py-0.5 text-[10px] text-[var(--color-ink-700)]">{slugPreview}</code>
 												</p>
 											) : null}
-											{customError ? <p className="text-[11px] font-medium text-[var(--color-rose-700)]">{customError}</p> : null}
+											{customError ? <p className="text-[11px] font-medium text-[var(--color-danger-700)]">{customError}</p> : null}
 										</div>
 									</div>
 								) : null}
@@ -432,7 +425,7 @@ export function ProductAttributeSetup({ attributes, config, onChange, errorByPat
 					})}
 				</ul>
 			)}
-			{errorByPath?.get("attributeConfig") ? <p className="text-[12px] text-[var(--color-rose-700)]">{errorByPath.get("attributeConfig")}</p> : null}
+			{errorByPath?.get("attributeConfig") ? <p className="text-[12px] text-[var(--color-danger-700)]">{errorByPath.get("attributeConfig")}</p> : null}
 		</div>
 	);
 }

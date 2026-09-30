@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { Trash2, GripVertical } from "lucide-react";
 import { classNames, formatWarrantyPeriod, filterAttributesForProduct, mergeProductPoolIntoAttributeOptions, type ProductAttributeConfig } from "@store/shared";
 import { coloredPillStyle, compareAlphabetically, formatAttributeOptionLabel, sortAttributeOptions } from "@store/shared";
-import { ColoredPill } from "@/components/shared/ColoredPill";
 
 import type { AdminAttribute, AdminGrade } from "@/types/models";
 
@@ -17,6 +16,7 @@ import {
 	resolveCanonicalAttributeOptionValue,
 	type VariantDraft,
 } from "./productFormState";
+import { ColoredPill } from "@store/ui";
 
 interface VariantCardProps {
 	index: number;
@@ -100,7 +100,7 @@ export function VariantCard({
 						type="button"
 						onClick={onRemove}
 						aria-label="Remove variant"
-						className="rounded-md border border-[var(--color-ink-200)] bg-[var(--color-surface)] p-1.5 text-[var(--color-ink-500)] transition hover:border-[var(--color-rose-300)] hover:bg-[var(--color-rose-100)] hover:text-[var(--color-rose-700)]"
+						className="rounded-md border border-[var(--color-ink-200)] bg-[var(--color-surface)] p-1.5 text-[var(--color-ink-500)] transition hover:border-[var(--color-danger-300)] hover:bg-[var(--color-danger-100)] hover:text-[var(--color-danger-700)]"
 					>
 						<Trash2 size={14} />
 					</button>
@@ -207,7 +207,7 @@ export function VariantDetailFooter({ variant, errorPathPrefix, errorByPath, onC
 				<button
 					type="button"
 					onClick={onRemove}
-					className="ml-auto inline-flex h-8 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-rose-200)] px-2.5 text-[11px] font-semibold text-[var(--color-rose-700)] hover:bg-[var(--color-rose-50)]"
+					className="ml-auto inline-flex h-8 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-danger-200)] px-2.5 text-[11px] font-semibold text-[var(--color-danger-700)] hover:bg-[var(--color-danger-50)]"
 				>
 					<Trash2 size={13} aria-hidden />
 					Remove
@@ -295,11 +295,7 @@ function AttributeValuePicker({
 		label: formatAttributeOptionLabel(option.label, attribute.unit),
 	}));
 
-	const selectedKeys = allowMultiSelect
-		? selectedValues
-		: selectedValue
-			? [resolveCanonicalAttributeOptionValue(attribute.options, selectedValue)]
-			: [];
+	const selectedKeys = allowMultiSelect ? selectedValues : selectedValue ? [resolveCanonicalAttributeOptionValue(attribute.options, selectedValue)] : [];
 
 	return (
 		<div className="flex flex-col gap-1.5 px-2.5 py-2 md:px-3 md:py-2.5">
@@ -351,7 +347,7 @@ function SubLabel({ children }: { children: React.ReactNode }) {
 
 function FieldError({ message }: { message?: string }) {
 	if (!message) return null;
-	return <p className="mt-1 text-[11.5px] font-semibold text-[var(--color-rose-700)]">{message}</p>;
+	return <p className="mt-1 text-[11.5px] font-semibold text-[var(--color-danger-700)]">{message}</p>;
 }
 
 function WarrantyDaysField({ value, onChange, error, compact = false }: { value: number | null; onChange: (value: number | null) => void; error?: string; compact?: boolean }) {

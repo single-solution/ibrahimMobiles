@@ -2,9 +2,8 @@
 
 import { useRef, useState, type MouseEvent } from "react";
 import { ChevronDown, X } from "lucide-react";
-import { SearchableMultiSelectPanel, SearchableSelectPanel } from "@store/ui";
+import { SearchableMultiSelectPanel, SearchableSelectPanel, Popover } from "@store/ui";
 import { classNames } from "@store/shared";
-import { Popover } from "@/components/ui/Popover";
 
 export interface FilterOption {
 	value: string;

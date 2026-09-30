@@ -4,7 +4,7 @@ import { toGradeResponse, type GradeLean } from "@/lib/serializers/grade";
 import { connectDB, Grade, handleMongoError } from "@store/db";
 
 import { GRADE_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { recordActivity } from "@/lib/services/activityLog";
 import { regenerateGradeSeo } from "@/lib/seo/regenerateGlossarySeo";
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
 			resourceId: doc._id.toString(),
 			resourceLabel: doc.label,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		await regenerateGradeSeo(doc._id.toString());
 		return created(toGradeResponse(doc.toObject() as unknown as GradeLean));
 	} catch (error) {

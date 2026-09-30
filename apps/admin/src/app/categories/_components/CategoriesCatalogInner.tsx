@@ -1,33 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import { compareAlphabetically } from "@store/shared";
 
 import { WorkspaceFrame } from "@/components/shared/workspaceUi";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch, ApiError } from "@/lib/api";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { drawerItemFromState, drawerUrlSignature, formatCatalogDeleteParam, parseCatalogDeleteParam, resolveCatalogDrawer } from "@/lib/url/catalogDrawerUrl";
 import { syncAfterPendingUrl, useUrlParams } from "@/lib/url/useUrlParams";
 import type { AdminAttribute, AdminBrand, AdminCategory, AdminGrade } from "@/types/models";
 
 import { Categories } from "./Categories";
+import { CategoriesCatalogDialogs } from "./CategoriesCatalogDialogs";
 import { CategoriesCatalogTablesPanel } from "./categoriesCatalogTablesPanel";
 import { type CatalogTab, type CategoryNavItem, type DeleteIntent, type DrawerKind, type WorkspaceView, isCatalogTab, matchesQuery } from "./categoriesCatalogTypes";
 import { CategorySidebar } from "./categoriesCatalogUi";
-
-// Editor drawers are heavy (StructuredContentEditor, image upload, attribute
-// option editor) and only render on click. Lazy chunks keep the categories
-// page cold-load lean. Brand / Grade / Attribute editors are already
-// conditionally mounted, so their dynamic chunk loads exactly when the
-// drawer becomes visible. CategoryEditor stays mounted (isOpen toggles
-// internally) so we gate it on a "has been opened" flag.
-const AttributeEditor = dynamic(() => import("./AttributeEditor").then((mod) => ({ default: mod.AttributeEditor })), { ssr: false });
-const BrandEditor = dynamic(() => import("./BrandEditor").then((mod) => ({ default: mod.BrandEditor })), { ssr: false });
-const CategoryEditor = dynamic(() => import("./CategoryEditor").then((mod) => ({ default: mod.CategoryEditor })), { ssr: false });
-const GradeEditor = dynamic(() => import("./GradeEditor").then((mod) => ({ default: mod.GradeEditor })), { ssr: false });
+import { resolveCatalogDeleteIntent } from "./catalogDeleteIntent";
+import { useCatalogEntities } from "./useCatalogEntities";
+import { useCategoryCatalogRows } from "./useCategoryCatalogRows";
+import { scheduleStateUpdate } from "@store/shared";
 
 export interface CategoriesCatalogInnerProps {
 	initialCategories: AdminCategory[];
@@ -40,10 +30,7 @@ export function CategoriesCatalogInner({ initialCategories, initialBrands, initi
 	const { searchParams, replace } = useUrlParams();
 	const toast = useToast();
 
-	const [categories, setCategories] = useState(initialCategories);
-	const [brands, setBrands] = useState(initialBrands);
-	const [grades, setGrades] = useState(initialGrades);
-	const [attributes, setAttributes] = useState(initialAttributes);
+	const { categories, brands, grades, attributes, refreshAll } = useCatalogEntities({ initialCategories, initialBrands, initialGrades, initialAttributes });
 
 	const [selectedCategorySlug, setSelectedCategorySlug] = useState<string | null>(null);
 	const [activeTab, setActiveTab] = useState<CatalogTab>("brands");
@@ -63,44 +50,6 @@ export function CategoriesCatalogInner({ initialCategories, initialBrands, initi
 	const pendingRowQueryRef = useRef<string | null>(null);
 	const pendingCategoryQueryRef = useRef<string | null>(null);
 	const pendingDeleteRef = useRef<string | null>(null);
-
-	const refreshAll = useCallback(async () => {
-		try {
-			const [cats, brs, grds, attrs] = await Promise.all([
-				apiFetch<{ items: AdminCategory[] }>("/api/categories?limit=100"),
-				apiFetch<{ items: AdminBrand[] }>("/api/brands?limit=200"),
-				apiFetch<{ items: AdminGrade[] }>("/api/grades?limit=100"),
-				apiFetch<{ items: AdminAttribute[] }>("/api/attributes?limit=100"),
-			]);
-			setCategories(cats.items);
-			setBrands(brs.items);
-			setGrades(grds.items);
-			setAttributes(attrs.items);
-		} catch (error) {
-			toast.danger(error instanceof ApiError ? error.message : "Failed to refresh catalog.");
-		}
-	}, [toast]);
-
-	useEffect(() => {
-		scheduleStateUpdate(() => {
-			setCategories(initialCategories);
-		});
-	}, [initialCategories]);
-	useEffect(() => {
-		scheduleStateUpdate(() => {
-			setBrands(initialBrands);
-		});
-	}, [initialBrands]);
-	useEffect(() => {
-		scheduleStateUpdate(() => {
-			setGrades(initialGrades);
-		});
-	}, [initialGrades]);
-	useEffect(() => {
-		scheduleStateUpdate(() => {
-			setAttributes(initialAttributes);
-		});
-	}, [initialAttributes]);
 
 	const setCategoryUrl = useCallback(
 		(categorySlug: string) => {
@@ -323,88 +272,11 @@ export function CategoriesCatalogInner({ initialCategories, initialBrands, initi
 		if (!syncAfterPendingUrl(pendingDeleteRef, deleteParam)) return;
 		const parsed = parseCatalogDeleteParam(deleteParam);
 		scheduleStateUpdate(() => {
-			if (!parsed) {
-				setDeleteIntent(null);
-				return;
-			}
-			if (parsed.kind === "category") {
-				const category = categories.find((row) => row.id === parsed.id);
-				if (!category) {
-					setDeleteIntent(null);
-					return;
-				}
-				setDeleteIntent({
-					kind: "category",
-					id: category.id,
-					label: category.label,
-				});
-				return;
-			}
-			if (parsed.kind === "brand") {
-				const brand = brands.find((row) => row.id === parsed.id);
-				if (!brand || !selectedCategory) {
-					setDeleteIntent(null);
-					return;
-				}
-				setDeleteIntent({
-					kind: "brand",
-					id: brand.id,
-					label: brand.name,
-					unlinkFromCategorySlug: selectedCategory.slug,
-				});
-				return;
-			}
-			if (parsed.kind === "grade") {
-				const grade = grades.find((row) => row.id === parsed.id);
-				if (!grade) {
-					setDeleteIntent(null);
-					return;
-				}
-				setDeleteIntent({ kind: "grade", id: grade.id, label: grade.label });
-				return;
-			}
-			const attribute = attributes.find((row) => row.id === parsed.id);
-			if (!attribute) {
-				setDeleteIntent(null);
-				return;
-			}
-			setDeleteIntent({
-				kind: "attribute",
-				id: attribute.id,
-				label: attribute.label,
-			});
+			setDeleteIntent(resolveCatalogDeleteIntent(parsed, { categories, brands, grades, attributes, selectedCategory }));
 		});
 	}, [searchParams, categories, brands, grades, attributes, selectedCategory]);
 
-	const brandsForCategory = useMemo(() => {
-		if (!selectedCategorySlug) return [];
-		return brands.filter((row) => row.categorySlugs.includes(selectedCategorySlug)).sort((left, right) => compareAlphabetically(left.name, right.name));
-	}, [brands, selectedCategorySlug]);
-
-	const gradesForCategory = useMemo(() => {
-		if (!selectedCategorySlug) return [];
-		return grades.filter((row) => row.categorySlug === selectedCategorySlug).sort((left, right) => compareAlphabetically(left.label, right.label));
-	}, [grades, selectedCategorySlug]);
-
-	const attributesForCategory = useMemo(() => {
-		if (!selectedCategorySlug) return [];
-		return attributes.filter((row) => row.categorySlug === selectedCategorySlug).sort((left, right) => compareAlphabetically(left.label, right.label));
-	}, [attributes, selectedCategorySlug]);
-
-	const filteredBrands = useMemo(() => {
-		if (!rowQuery.trim()) return brandsForCategory;
-		return brandsForCategory.filter((row) => matchesQuery([row.name, row.slug].join(" "), rowQuery));
-	}, [brandsForCategory, rowQuery]);
-
-	const filteredGrades = useMemo(() => {
-		if (!rowQuery.trim()) return gradesForCategory;
-		return gradesForCategory.filter((row) => matchesQuery([row.label, row.slug, row.notes].join(" "), rowQuery));
-	}, [gradesForCategory, rowQuery]);
-
-	const filteredAttributes = useMemo(() => {
-		if (!rowQuery.trim()) return attributesForCategory;
-		return attributesForCategory.filter((row) => matchesQuery([row.label, row.slug, row.unit ?? "", row.cardPosition].join(" "), rowQuery));
-	}, [attributesForCategory, rowQuery]);
+	const { filteredBrands, filteredGrades, filteredAttributes } = useCategoryCatalogRows({ brands, grades, attributes, selectedCategorySlug, rowQuery });
 
 	async function handleConfirmDelete() {
 		if (!deleteIntent) return;
@@ -523,44 +395,16 @@ export function CategoriesCatalogInner({ initialCategories, initialBrands, initi
 				</div>
 			</WorkspaceFrame>
 
-			{categoryEditorMounted ? (
-				<CategoryEditor isOpen={drawer?.kind === "category"} onClose={closeDrawerUrl} category={drawer?.kind === "category" ? drawer.category : null} onSaved={refreshAll} />
-			) : null}
-			{drawer?.kind === "brand" && (
-				<BrandEditor
-					isOpen
-					onClose={closeDrawerUrl}
-					category={drawer.category}
-					brand={drawer.brand}
-					siblings={brands.filter((row) => row.categorySlugs.includes(drawer.category.slug))}
-					onSaved={refreshAll}
-				/>
-			)}
-			{drawer?.kind === "grade" && <GradeEditor isOpen onClose={closeDrawerUrl} category={drawer.category} grade={drawer.grade} onSaved={refreshAll} />}
-			{drawer?.kind === "attribute" && (
-				<AttributeEditor
-					isOpen
-					onClose={closeDrawerUrl}
-					category={drawer.category}
-					attribute={drawer.attribute}
-					brands={brands.filter((row) => row.categorySlugs.includes(drawer.category.slug))}
-					grades={grades.filter((row) => row.categorySlug === drawer.category.slug)}
-					onSaved={refreshAll}
-				/>
-			)}
-
-			<ConfirmDialog
-				isOpen={deleteIntent !== null}
-				onCancel={closeDeleteUrl}
-				onConfirm={handleConfirmDelete}
-				title={deleteIntent ? `Delete "${deleteIntent.label}"?` : "Delete"}
-				message={
-					deleteIntent?.kind === "brand" && deleteIntent.unlinkFromCategorySlug
-						? "If this brand isn't linked to any other category it will be removed entirely."
-						: "This cannot be undone."
-				}
-				confirmLabel="Delete"
-				tone="danger"
+			<CategoriesCatalogDialogs
+				drawer={drawer}
+				categoryEditorMounted={categoryEditorMounted}
+				closeDrawerUrl={closeDrawerUrl}
+				brands={brands}
+				grades={grades}
+				refreshAll={refreshAll}
+				deleteIntent={deleteIntent}
+				closeDeleteUrl={closeDeleteUrl}
+				handleConfirmDelete={handleConfirmDelete}
 			/>
 		</>
 	);

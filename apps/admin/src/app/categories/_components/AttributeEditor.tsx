@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
 	ATTRIBUTE_VISIBILITY_ALWAYS,
@@ -145,11 +145,15 @@ export function AttributeEditor({ isOpen, onClose, attribute, category, brands, 
 		[deferredForm],
 	);
 
-	useEffect(() => {
-		if (!isOpen) return;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- reset form on drawer open; the drawer is the external system here
-		setForm(attribute ? formFromAttribute(attribute) : emptyForm());
-	}, [isOpen, attribute]);
+	// Reset the form whenever the drawer (re)opens or the edited record changes —
+	// adjusted during render so the first open frame already shows fresh values.
+	const [formSource, setFormSource] = useState({ isOpen, attribute });
+	if (formSource.isOpen !== isOpen || formSource.attribute !== attribute) {
+		setFormSource({ isOpen, attribute });
+		if (isOpen) {
+			setForm(attribute ? formFromAttribute(attribute) : emptyForm());
+		}
+	}
 
 	function updateOption(index: number, patch: Partial<OptionFormRow>) {
 		setForm((prev) => {
@@ -425,7 +429,7 @@ export function AttributeEditor({ isOpen, onClose, attribute, category, brands, 
 												type="button"
 												onClick={() => removeOption(index)}
 												aria-label="Remove option"
-												className="rounded p-1 text-[var(--color-ink-500)] hover:bg-[var(--color-rose-100)] hover:text-[var(--color-rose-700)]"
+												className="rounded p-1 text-[var(--color-ink-500)] hover:bg-[var(--color-danger-100)] hover:text-[var(--color-danger-700)]"
 											>
 												<X size={14} />
 											</button>

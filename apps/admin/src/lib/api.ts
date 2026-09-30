@@ -37,7 +37,9 @@ export async function apiFetch<TResponse>(url: string, options: AdminFetchOption
 
 	if (response.status === 401 && typeof window !== "undefined") {
 		const callbackUrl = encodeURIComponent(window.location.pathname);
-		window.location.href = `/login?callbackUrl=${callbackUrl}`;
+		// Full reload (not router.push): apiFetch runs outside React, and the
+		// session is gone so every cached RSC payload is stale anyway.
+		window.location.assign(new URL(`/login?callbackUrl=${callbackUrl}`, window.location.origin).href);
 		throw new ApiError("Session expired. Redirecting…", 401);
 	}
 

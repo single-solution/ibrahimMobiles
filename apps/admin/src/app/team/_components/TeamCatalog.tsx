@@ -21,10 +21,9 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 import { pingNavigationProgress, useNavigationTransition } from "@/lib/navigation/navigationProgress";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { getInitials } from "@/lib/initials";
 import { ROLE_LABEL, ROLE_ORDER, ROLE_TONE } from "@/lib/roleCatalog";
-import { classNames, formatTimeAgo } from "@store/shared";
+import { classNames, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
 import type { AdminUser } from "@/types/models";
 import type { UserRole } from "@store/db";
 

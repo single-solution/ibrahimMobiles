@@ -15,19 +15,7 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 	showPasswordToggle?: boolean;
 }
 
-export function TextField({
-	label,
-	hint,
-	errorText,
-	leadingIcon,
-	trailingAddon,
-	containerClassName,
-	id,
-	className,
-	type,
-	showPasswordToggle = true,
-	...rest
-}: TextFieldProps) {
+export function TextField({ label, hint, errorText, leadingIcon, trailingAddon, containerClassName, id, className, type, showPasswordToggle = true, ...rest }: TextFieldProps) {
 	const inputId = id ?? `field-${label.toLowerCase().replace(/\s+/g, "-")}`;
 	const isPasswordField = type === "password";
 	const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -41,7 +29,7 @@ export function TextField({
 			<div
 				className={classNames(
 					"flex h-10 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-ink-200)] bg-[var(--color-surface)] px-3 shadow-[var(--shadow-sm)] transition-all hover:border-[var(--color-ink-300)] focus-within:border-[var(--color-accent-700)] focus-within:ring-2 focus-within:ring-[var(--color-accent-100)]",
-					errorText && "border-rose-300 focus-within:border-rose-400 focus-within:ring-rose-100",
+					errorText && "border-danger-300 focus-within:border-danger-400 focus-within:ring-danger-100",
 				)}
 			>
 				{Boolean(leadingIcon) && <span className="shrink-0 text-[var(--color-ink-400)]">{leadingIcon}</span>}
@@ -68,7 +56,9 @@ export function TextField({
 				) : null}
 				{Boolean(trailingAddon) && <span className="shrink-0 text-xs font-medium text-[var(--color-ink-500)]">{trailingAddon}</span>}
 			</div>
-			{Boolean(hint || errorText) && <p className={classNames("text-[10.5px] md:text-[11px]", errorText ? "text-rose-600" : "text-[var(--color-ink-500)]")}>{errorText ?? hint}</p>}
+			{Boolean(hint || errorText) && (
+				<p className={classNames("text-[10.5px] md:text-[11px]", errorText ? "text-danger-500" : "text-[var(--color-ink-500)]")}>{errorText ?? hint}</p>
+			)}
 		</div>
 	);
 }

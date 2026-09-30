@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -26,13 +27,8 @@ const WIDTH_CLASSES: Record<NonNullable<FlyoutProps["width"]>, string> = {
 };
 
 export function Flyout({ isOpen, onClose, side = "right", title, description, children, footer, width = "md", showCloseButton = true, contentClassName }: FlyoutProps) {
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	useEffect(() => {
 		if (!isOpen) {

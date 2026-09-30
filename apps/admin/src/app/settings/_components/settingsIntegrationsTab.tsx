@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CloudUpload, Gauge, MapPin, MessageCircle, Share2, Sparkles, Video } from "lucide-react";
-import { STORE_SETTING_GROUPS, type OtpIntegrationStatus, type OnlinePaymentIntegrationStatus, type StorageIntegrationStatus } from "@store/shared";
+import { STORE_SETTING_GROUPS, type OtpIntegrationStatus, type StorageIntegrationStatus } from "@store/shared";
 import { apiFetch } from "@/lib/api";
 import { FormSection } from "@/components/forms/FormSection";
 import { TextField } from "@/components/forms/TextField";
@@ -36,9 +36,7 @@ export function IntegrationsSettings({ draft, saved, setField, onSaved, canUpdat
 		let cancelled = false;
 		async function loadStatus() {
 			try {
-				const data = await apiFetch<{ otp: OtpIntegrationStatus; storage: StorageIntegrationStatus; onlinePayment: OnlinePaymentIntegrationStatus }>(
-					"/api/settings/integrations-status",
-				);
+				const data = await apiFetch<{ otp: OtpIntegrationStatus; storage: StorageIntegrationStatus }>("/api/settings/integrations-status");
 				if (!cancelled) {
 					setOtpStatus(data.otp);
 					setStorageStatus(data.storage);

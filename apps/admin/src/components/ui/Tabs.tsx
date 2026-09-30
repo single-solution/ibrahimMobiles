@@ -60,7 +60,7 @@ export function TabList({ tabs, activeId, onChange, compact = false, fillWhenFew
 						)}
 						{typeof tab.errorCount === "number" && tab.errorCount > 0 && (
 							<span
-								className="rounded-full bg-[var(--color-rose-600)] px-1.5 py-0.5 text-[10px] font-bold text-white"
+								className="rounded-full bg-[var(--color-danger-500)] px-1.5 py-0.5 text-[10px] font-bold text-white"
 								title={`${tab.errorCount} field${tab.errorCount === 1 ? "" : "s"} need attention`}
 							>
 								{tab.errorCount > 9 ? "9+" : tab.errorCount}

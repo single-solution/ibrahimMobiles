@@ -1,9 +1,10 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, conflict, isValidationError, isValidId, logger, noContent, normalizeStructuredContent, notFound, ok, parseBody, slugify, validateString } from "@store/shared";
 
-import { connectDB, Grade, handleMongoError } from "@store/db";
+import { connectDB, Grade, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { regenerateGradeSeo } from "@/lib/seo/regenerateGlossarySeo";
 import { syncCatalogSeoAfterGradeChange } from "@/lib/seo/syncCatalogSeoAfterGradeChange";
@@ -139,11 +140,13 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.label,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		await regenerateGradeSeo(id);
-		void syncCatalogSeoAfterGradeChange(id).catch((error) => {
-			logger.warn({ error, gradeId: id }, "grade-seo-cascade: background sync failed");
-		});
+		after(() =>
+			syncCatalogSeoAfterGradeChange(id).catch((error) => {
+				logger.warn({ error, gradeId: id }, "grade-seo-cascade: background sync failed");
+			}),
+		);
 		return ok(toGradeResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -162,6 +165,19 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 
 	await connectDB();
 	try {
+		const current = await Grade.findById(id).select("slug label categorySlug").lean<{ slug: string; label: string; categorySlug: string }>();
+		if (!current) {
+			return notFound("Grade not found");
+		}
+		// Variants reference grades by slug — deleting one in use would orphan
+		// them (no label, broken filters, unpriceable cart lines).
+		const productCount = await Product.countDocuments({ categorySlug: current.categorySlug, "variants.gradeSlug": current.slug });
+		if (productCount > 0) {
+			return conflict(
+				`Cannot delete grade "${current.label}" — ${productCount} product${productCount === 1 ? " has" : "s have"} variants in this grade. Move or remove those variants first, or mark the grade inactive.`,
+			);
+		}
+
 		const doc = await Grade.findByIdAndDelete(id).lean<GradeLean>();
 		if (!doc) {
 			return notFound("Grade not found");
@@ -173,7 +189,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.label,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

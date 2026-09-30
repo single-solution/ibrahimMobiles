@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { icons as lucideIcons, Search, X } from "lucide-react";
 
@@ -28,13 +29,8 @@ const LUCIDE_ICON_OPTIONS: LucideIconOption[] = Object.keys(lucideIcons)
 
 export function LucideIconPicker({ value, onChange, label = "Icon", description = "Search and pick any lucide icon." }: LucideIconPickerProps) {
 	const [isOpen, setIsOpen] = useState(false);
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const [query, setQuery] = useState("");
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	const trimmedQuery = query.trim().toLowerCase();
 	const visibleOptions = useMemo(() => {

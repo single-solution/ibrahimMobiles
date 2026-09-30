@@ -132,7 +132,7 @@ export function VideoUpload({ value, onChange, subjectKind, subjectId, label, hi
 							type="button"
 							onClick={handleRemove}
 							disabled={busy}
-							className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-rose-200)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--color-rose-700)] hover:bg-[var(--color-rose-50)] disabled:opacity-60"
+							className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-danger-200)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--color-danger-700)] hover:bg-[var(--color-danger-50)] disabled:opacity-60"
 						>
 							<Trash2 size={12} /> Remove
 						</button>
@@ -195,7 +195,7 @@ export function VideoUpload({ value, onChange, subjectKind, subjectId, label, hi
 				</div>
 			)}
 			{Boolean(error) && (
-				<p className="text-[12px] text-[var(--color-rose-700)]" role="alert">
+				<p className="text-[12px] text-[var(--color-danger-700)]" role="alert">
 					{error}
 				</p>
 			)}

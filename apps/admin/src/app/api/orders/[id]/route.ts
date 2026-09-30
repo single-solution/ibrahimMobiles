@@ -2,16 +2,106 @@ import { after } from "next/server";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { hasPermission } from "@/lib/permissions";
-import { badRequest, conflict, FIELD_LIMITS, forbidden, isValidId, noContent, notFound, ok, parseBody } from "@store/shared";
-import { applyOrderTransition, claimOrderStatusTransition, connectDB, fireOrderEventNotifications, getStoreSettings, handleMongoError, Order, ORDER_STATUSES, Product, releaseStock, reserveStock, type DeliveryMethod, type OrderStatus, type PaymentMethod } from "@store/db";
+import { badRequest, canTransitionOrderStatus, conflict, FIELD_LIMITS, forbidden, isValidId, noContent, notFound, ok, parseBody } from "@store/shared";
+import {
+	applyOrderDeletionSideEffects,
+	applyOrderTransition,
+	claimOrderStatusTransition,
+	connectDB,
+	fireOrderEventNotifications,
+	getStoreSettings,
+	handleMongoError,
+	Order,
+	ORDER_STATUSES,
+	Product,
+	releaseStock,
+	reserveStock,
+	type DeliveryMethod,
+	type OrderStatus,
+	type PaymentMethod,
+} from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS, bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toOrderResponse, type OrderLean } from "@/lib/serializers/order";
-import { pointsToRupees } from "@store/shared";
+import { computeCodSurchargeRupees, computeCourierShippingRupees, pointsEarnedFor, pointsToRupees, type StoreSettings } from "@store/shared";
 
 const ALLOWED_STATUSES = new Set<string>(ORDER_STATUSES);
 const FULFILLMENT_PATH: OrderStatus[] = ["pending-payment", "confirmed", "packed", "dispatched", "delivered"];
+
+interface StockDeltaLine {
+	productId: string;
+	variantId: string;
+	quantity: number;
+}
+
+/** Per-variant difference between the currently held lines and the edited lines. */
+function diffStockLines(previous: StockDeltaLine[], next: StockDeltaLine[]): { toReserve: StockDeltaLine[]; toRelease: StockDeltaLine[] } {
+	const delta = new Map<string, StockDeltaLine>();
+	const bump = (line: StockDeltaLine, sign: 1 | -1) => {
+		const key = `${line.productId}:${line.variantId}`;
+		const entry = delta.get(key) ?? { productId: line.productId, variantId: line.variantId, quantity: 0 };
+		entry.quantity += sign * line.quantity;
+		delta.set(key, entry);
+	};
+	for (const line of previous) {
+		bump(line, -1);
+	}
+	for (const line of next) {
+		bump(line, 1);
+	}
+	const toReserve: StockDeltaLine[] = [];
+	const toRelease: StockDeltaLine[] = [];
+	for (const entry of delta.values()) {
+		if (entry.quantity > 0) {
+			toReserve.push(entry);
+		} else if (entry.quantity < 0) {
+			toRelease.push({ ...entry, quantity: -entry.quantity });
+		}
+	}
+	return { toReserve, toRelease };
+}
+
+interface RecomputeTotalsInput {
+	items: ReadonlyArray<{ unitPriceRupees: number; quantity: number }>;
+	previous: { subtotalRupees: number; shippingRupees: number; discountRupees: number };
+	previousDelivery: DeliveryMethod;
+	payment: PaymentMethod;
+	delivery: DeliveryMethod;
+	pointsRedeemed: number;
+	settings: Pick<StoreSettings, "codSurchargePercent" | "freeDeliveryThresholdRupees" | "courierFlatFeeRupees">;
+}
+
+/**
+ * Recompute order totals with the same shared helpers checkout uses
+ * (`computeCodSurchargeRupees`, `computeCourierShippingRupees`). Offers are
+ * not re-evaluated on an admin edit: the placed offer discount is kept but
+ * clamped to the new subtotal, and an offer-granted free shipping is kept.
+ */
+function recomputeOrderTotals(input: RecomputeTotalsInput) {
+	const subtotalRupees = input.items.reduce((acc, item) => acc + item.unitPriceRupees * item.quantity, 0);
+	const discountRupees = Math.min(Math.max(0, input.previous.discountRupees ?? 0), subtotalRupees);
+	const subtotalAfterOffersRupees = subtotalRupees - discountRupees;
+	const previousAfterOffers = Math.max(0, (input.previous.subtotalRupees ?? 0) - (input.previous.discountRupees ?? 0));
+	const threshold = Math.max(0, Math.floor(input.settings.freeDeliveryThresholdRupees));
+	// A free courier order that wasn't over the free-delivery threshold was made
+	// free by an offer — keep honouring it.
+	const offerGrantsFreeShipping =
+		input.previousDelivery === "courier" &&
+		(input.previous.shippingRupees ?? 0) === 0 &&
+		(threshold <= 0 || previousAfterOffers < threshold) &&
+		input.settings.courierFlatFeeRupees > 0;
+	const shippingRupees = computeCourierShippingRupees({
+		isCourierDelivery: input.delivery === "courier",
+		subtotalAfterOffersRupees,
+		freeDeliveryThresholdRupees: input.settings.freeDeliveryThresholdRupees,
+		courierFlatFeeRupees: input.settings.courierFlatFeeRupees,
+		offerGrantsFreeShipping,
+	});
+	const paymentSurchargeRupees = input.payment === "cod" ? computeCodSurchargeRupees(subtotalAfterOffersRupees, input.settings.codSurchargePercent) : 0;
+	const totalRupees = Math.max(0, subtotalAfterOffersRupees + shippingRupees + paymentSurchargeRupees - pointsToRupees(input.pointsRedeemed));
+	return { subtotalRupees, discountRupees, shippingRupees, paymentSurchargeRupees, totalRupees };
+}
 
 interface RouteContext {
 	params: Promise<{ id: string }>;
@@ -98,6 +188,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 		const detailParts: string[] = [];
 		const previousStatus = order.status;
+		const previousDelivery = order.delivery;
+		let itemsChanged = false;
+		let paymentOrDeliveryChanged = false;
 		let nextStatus: OrderStatus | null = null;
 
 		if (typeof body.status === "string") {
@@ -133,6 +226,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			}
 
 			if (order.status !== candidate) {
+				if (!canTransitionOrderStatus(order.status, candidate)) {
+					return badRequest(`An order can't move from ${order.status} to ${candidate}.`);
+				}
 				if (candidate === "cancelled" && !hasPermission(actor, "order_cancel")) {
 					return forbidden("You do not have permission to cancel orders.");
 				}
@@ -211,32 +307,40 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			}
 
 			if (order.inventoryReserved) {
-				if (stockLines.length > 0) {
-					const swap = await reserveStock(stockLines);
-					if (!swap.ok) {
+				// Reserve/release only the per-variant delta so editing a line that
+				// holds the last unit doesn't fail (the old flow reserved the full
+				// new quantity before releasing the old one).
+				const { toReserve, toRelease } = diffStockLines(
+					order.items.map((line) => ({ productId: String(line.productId), variantId: String(line.variantId), quantity: line.quantity })),
+					stockLines,
+				);
+				if (toReserve.length > 0) {
+					const reservation = await reserveStock(toReserve);
+					if (!reservation.ok) {
 						return conflict("Not enough stock to apply the edited items.");
 					}
 				}
-				await releaseStock(
-					order.items.map((line) => ({
-						productId: line.productId,
-						variantId: line.variantId,
-						quantity: line.quantity,
-					})),
+				// Conditional write: only apply the new lines if the order is still
+				// pending and still holding stock — otherwise a concurrent cancel /
+				// confirm already moved the inventory and our delta would be wrong.
+				const loadedUpdatedAt = order.get("updatedAt") as Date | undefined;
+				const guarded = await Order.updateOne(
+					{ _id: order._id, status: "pending-payment", inventoryReserved: true, ...(loadedUpdatedAt ? { updatedAt: loadedUpdatedAt } : {}) },
+					{ $set: { items: newItems } },
 				);
+				if (guarded.matchedCount === 0) {
+					if (toReserve.length > 0) {
+						await releaseStock(toReserve);
+					}
+					return conflict("This order was updated by someone else. Refresh and try again.");
+				}
+				if (toRelease.length > 0) {
+					await releaseStock(toRelease);
+				}
 			}
 
 			order.set("items", newItems);
-			const subtotal = newItems.reduce((acc, item) => acc + item.unitPriceRupees * item.quantity, 0);
-			order.totals.subtotalRupees = subtotal;
-			order.totals.totalRupees = Math.max(
-				0,
-				subtotal +
-					(order.totals?.shippingRupees ?? 0) -
-					(order.totals?.discountRupees ?? 0) +
-					(order.totals?.paymentSurchargeRupees ?? 0) -
-					pointsToRupees(order.pointsRedeemed),
-			);
+			itemsChanged = true;
 
 			order.timeline.push({
 				status: order.status,
@@ -264,10 +368,12 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			}
 		}
 
-		if (typeof body.payment === "string" && (["bank-transfer", "card", "cod"] as const).includes(body.payment as "bank-transfer" | "card" | "cod")) {
+		// Online card payments are permanently off — only offline methods are editable.
+		if (typeof body.payment === "string" && (["bank-transfer", "cod"] as const).includes(body.payment as "bank-transfer" | "cod")) {
 			if (order.payment !== body.payment) {
 				const previousPayment = order.payment;
 				order.payment = body.payment as PaymentMethod;
+				paymentOrDeliveryChanged = true;
 				detailParts.push(`Payment → ${previousPayment} to ${body.payment}`);
 			}
 		}
@@ -276,8 +382,28 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			if (order.delivery !== body.delivery) {
 				const previousDelivery = order.delivery;
 				order.delivery = body.delivery as DeliveryMethod;
+				paymentOrDeliveryChanged = true;
 				detailParts.push(`Delivery → ${previousDelivery} to ${body.delivery}`);
 			}
+		}
+
+		if (itemsChanged || paymentOrDeliveryChanged) {
+			const settings = await getStoreSettings();
+			const totals = recomputeOrderTotals({
+				items: order.items,
+				previous: order.totals,
+				previousDelivery,
+				payment: order.payment,
+				delivery: order.delivery,
+				pointsRedeemed: order.pointsRedeemed,
+				settings,
+			});
+			order.totals.subtotalRupees = totals.subtotalRupees;
+			order.totals.discountRupees = totals.discountRupees;
+			order.totals.shippingRupees = totals.shippingRupees;
+			order.totals.paymentSurchargeRupees = totals.paymentSurchargeRupees;
+			order.totals.totalRupees = totals.totalRupees;
+			order.pointsEarned = pointsEarnedFor(totals.totalRupees, settings.loyaltyEarnPercent);
 		}
 
 		if (nextStatus) {
@@ -308,12 +434,14 @@ export async function PUT(request: Request, { params }: RouteContext) {
 				actor,
 			});
 			const notifyEvent = nextStatus === "cancelled" ? "cancelled" : "status_changed";
-			after(() => fireOrderEventNotifications({
-				event: notifyEvent,
-				order,
-				previousStatus,
-				nextStatus,
-			}).catch(() => undefined));
+			after(() =>
+				fireOrderEventNotifications({
+					event: notifyEvent,
+					order,
+					previousStatus,
+					nextStatus,
+				}).catch(() => undefined),
+			);
 		}
 
 		await recordActivity({
@@ -326,8 +454,14 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		});
 		// Status changes flip dashboard KPIs (orders-today, sales, pending,
 		// dispatched, refunds). Bust the admin cache so the operator sees
-		// their action reflected on the very next page load.
-		bustAdminCaches();
+		// their action reflected on the very next page load. The storefront
+		// only cares when stock moved (item edit on a reserved order, or a
+		// transition that reserves/releases inventory).
+		if ((itemsChanged && order.inventoryReserved) || nextStatus) {
+			bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		} else {
+			bustAdminOnlyCaches();
+		}
 
 		return ok(toOrderResponse(order.toObject() as unknown as OrderLean));
 	} catch (error) {
@@ -339,11 +473,10 @@ export async function PUT(request: Request, { params }: RouteContext) {
  * Hard-delete an order. Used by the admin to clear out test / legacy /
  * accidentally-created orders.
  *
- * Side-effect handling: orders hold stock from placement until they reach a
- * terminal state, and `delivered` orders have credited loyalty. So unless the
- * order is already cancelled/refunded, we first run the `cancelled` transition
- * (releasing reserved stock and reversing any loyalty credit), then hard-delete
- * the document. This keeps the catalog and customer balances accurate.
+ * Side-effect handling: open orders (pending → dispatched) hold stock, so we
+ * first run the `cancelled` transition (releasing reserved stock), then
+ * hard-delete the document. Settled orders — delivered, returned, cancelled,
+ * refunded — are deleted with no inventory or loyalty side effects.
  *
  * Gated by `order_delete` — only `owner` role today.
  */
@@ -367,16 +500,12 @@ export async function DELETE(request: Request, { params }: RouteContext) {
 
 		const orderNumber = order.orderNumber;
 		const previousStatus = order.status;
-		if (previousStatus !== "cancelled" && previousStatus !== "refunded") {
-			// Run the same side-effect ledger we'd run on a normal cancel so we
-			// don't leak reserved stock or strand loyalty credits.
-			await applyOrderTransition({
-				order,
-				previousStatus,
-				nextStatus: "cancelled",
-				actor,
-			});
-		}
+		// Settled orders (delivered / returned / ever-delivered) are deleted with
+		// no side effects — their units were sold and the loyalty ledger is final.
+		// Anything else runs the idempotent cancel side effects first so reserved
+		// stock isn't leaked.
+		const isSettled = previousStatus === "delivered" || previousStatus === "returned" || previousStatus === "cancelled" || previousStatus === "refunded";
+		await applyOrderDeletionSideEffects({ order, actor });
 
 		await order.deleteOne();
 
@@ -388,7 +517,11 @@ export async function DELETE(request: Request, { params }: RouteContext) {
 			resourceLabel: orderNumber,
 			detail: `was ${previousStatus}`,
 		});
-		bustAdminCaches();
+		if (isSettled) {
+			bustAdminOnlyCaches();
+		} else {
+			bustAdminCaches([STOREFRONT_TAGS.catalog]);
+		}
 
 		return noContent();
 	} catch (error) {

@@ -2,7 +2,7 @@ import { Brand, Category, connectDB, getStoreSettings, handleMongoError, Order, 
 import { badRequest, calculateProductSeoScore, conflict, isValidId, isValidationError, noContent, notFound, ok, parseBody, slugify, validateString } from "@store/shared";
 
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { type BrandLean } from "@/lib/serializers/brand";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { recordActivity } from "@/lib/services/activityLog";
@@ -11,6 +11,7 @@ import { parseSeoPayload } from "@/lib/api/seoPayload";
 import { regenerateProductSeo } from "@/lib/seo/regenerateProductSeo";
 import { syncIntentSurfacesForProduct } from "@/lib/seo/syncIntentSurfacesForProduct";
 import { validateProductAttributeConfig } from "@/lib/api/productAttributeConfigValidation";
+import { findVariantsOrphanedByConfig, orphanedVariantsConflict } from "@/lib/api/variantOrphanCheck";
 
 interface RouteContext {
 	params: Promise<{ id: string }>;
@@ -118,7 +119,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 	if (hasAttributeConfig) {
 		await connectDB();
-		const currentCategory = await Product.findById(id).select("categorySlug").lean<{ categorySlug: string }>();
+		const currentCategory = await Product.findById(id)
+			.select("name categorySlug variants._id variants.attributes")
+			.lean<{ name: string; categorySlug: string; variants?: Array<{ _id: { toString(): string }; attributes?: Record<string, string | string[]> }> }>();
 		if (!currentCategory) {
 			return notFound("Product not found");
 		}
@@ -128,6 +131,14 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		});
 		if (!configResult.ok) {
 			return badRequest(configResult.error);
+		}
+		// Same-category edits must not strand values existing variants use
+		// (a category change with variants is rejected further down).
+		if (categorySlug === currentCategory.categorySlug) {
+			const affected = findVariantsOrphanedByConfig({ id, name: currentCategory.name, variants: currentCategory.variants }, configResult.value);
+			if (affected.length > 0) {
+				return orphanedVariantsConflict("This attribute change", affected);
+			}
 		}
 		update.attributeSlugs = configResult.value.attributeSlugs;
 		update.attributeOptionPool = configResult.value.attributeOptionPool;
@@ -141,9 +152,17 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 	await connectDB();
 	try {
-		const current = await Product.findById(id).select("categorySlug brandSlug").lean<{ categorySlug: string; brandSlug: string }>();
+		const current = await Product.findById(id)
+			.select("categorySlug brandSlug variants._id")
+			.lean<{ categorySlug: string; brandSlug: string; variants?: Array<{ _id: unknown }> }>();
 		if (!current) {
 			return notFound("Product not found");
+		}
+		// Grades and attributes are per-category: moving a product with variants
+		// would leave every variant pointing at grades/options that don't exist
+		// in the new category.
+		if (typeof update.categorySlug === "string" && update.categorySlug !== current.categorySlug && (current.variants?.length ?? 0) > 0) {
+			return conflict("This product has variants built on its current category's grades and attributes. Remove its variants before changing the category.");
 		}
 		const categorySlug = typeof update.categorySlug === "string" ? update.categorySlug : current.categorySlug;
 		const brandSlug = typeof update.brandSlug === "string" ? update.brandSlug : current.brandSlug;
@@ -182,7 +201,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		const isSeoOnlyUpdate = Object.keys(update).length === 1 && "seo" in update;
 		if (!isSeoOnlyUpdate) {
 			await regenerateProductSeo(id);
@@ -234,7 +253,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.name,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

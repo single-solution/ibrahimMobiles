@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle } from "lucide-react";
 import { classNames } from "@store/shared";
-import { Button } from "@store/ui";
+import { Button, useIsHydrated } from "@store/ui";
 import { useOverlayPresence } from "@/components/ui/useOverlayPresence";
 
 interface ConfirmDialogProps {
@@ -19,13 +19,8 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({ isOpen, title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", tone = "default", onConfirm, onCancel }: ConfirmDialogProps) {
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	useEffect(() => {
 		if (!isOpen) {

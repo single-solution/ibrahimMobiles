@@ -42,7 +42,7 @@ export function CategoryOptionButton({ category, isSelected, onSelect }: { categ
 
 export function WizardFieldError({ message }: { message?: string }) {
 	if (!message) return null;
-	return <p className="mt-2 text-[12px] font-semibold text-[var(--color-rose-700)]">{message}</p>;
+	return <p className="mt-2 text-[12px] font-semibold text-[var(--color-danger-700)]">{message}</p>;
 }
 
 export function CategoriesEmptyHint() {

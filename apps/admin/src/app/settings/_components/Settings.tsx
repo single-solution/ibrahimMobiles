@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Settings as SettingsIcon } from "lucide-react";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import type { StoreSettings } from "@store/shared";
 import { SettingsCleanup } from "@/app/settings/_components/SettingsCleanup";
@@ -25,7 +24,7 @@ import {
 	type SettingsTabId,
 } from "@/app/settings/_components/settingsWorkspaceUi";
 import { useAdminPermissions } from "@/lib/permissionsContext";
-import { classNames } from "@store/shared";
+import { classNames, scheduleStateUpdate } from "@store/shared";
 import { WorkspaceFrame, WorkspaceListHeader, WorkspaceReadOnlyBanner } from "@/components/shared/workspaceUi";
 
 interface SettingsProps {
@@ -96,14 +95,7 @@ function SettingsInner({ initialSettings, envFallbackStorefrontUrl }: SettingsPr
 	}
 
 	const unifiedSeoTab = (
-		<SeoSettingsTab
-			draft={draft}
-			saved={savedSettings}
-			setField={setField}
-			onSaved={setSavedSettings}
-			canUpdate={canUpdate}
-			envFallbackStorefrontUrl={envFallbackStorefrontUrl}
-		/>
+		<SeoSettingsTab draft={draft} saved={savedSettings} setField={setField} onSaved={setSavedSettings} canUpdate={canUpdate} envFallbackStorefrontUrl={envFallbackStorefrontUrl} />
 	);
 
 	const tabContent: Record<SettingsTabId, ReactNode> = {

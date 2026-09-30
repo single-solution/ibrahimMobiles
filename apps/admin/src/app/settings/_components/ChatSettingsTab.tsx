@@ -8,7 +8,14 @@ import { SelectField } from "@/components/forms/SelectField";
 import { TextField } from "@/components/forms/TextField";
 import { TextArea } from "@/components/forms/TextArea";
 import { Switch } from "@/components/forms/Switch";
-import { SettingsFormPanel, SettingsLoadingPanel, SettingsSaveFooter, SettingsTabHero, type SettingsHeroMetric } from "@/app/settings/_components/settingsWorkspaceUi";
+import {
+	SettingsFormPanel,
+	SettingsLoadErrorPanel,
+	SettingsLoadingPanel,
+	SettingsSaveFooter,
+	SettingsTabHero,
+	type SettingsHeroMetric,
+} from "@/app/settings/_components/settingsWorkspaceUi";
 import { useToast } from "@/components/ui/Toast";
 import {
 	ASSISTANT_CORE_RULES,
@@ -46,6 +53,8 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 	const [providers, setProviders] = useState<ChatSettingsResponse["providers"] | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [isSaving, setIsSaving] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [reloadToken, setReloadToken] = useState(0);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -56,8 +65,9 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 				setDraft(data.settings);
 				setSaved(data.settings);
 				setProviders(data.providers);
+				setLoadError(null);
 			} catch (error) {
-				toast.danger(error instanceof Error ? error.message : "Failed to load chat settings");
+				if (!cancelled) setLoadError(error instanceof Error ? error.message : "Failed to load chat settings.");
 			} finally {
 				if (!cancelled) setIsLoading(false);
 			}
@@ -66,7 +76,7 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [toast]);
+	}, [reloadToken]);
 
 	const isDirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
@@ -75,7 +85,7 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 	}
 
 	async function handleSave() {
-		if (isSaving || !isDirty) return;
+		if (isSaving || !isDirty || loadError) return;
 		setIsSaving(true);
 		try {
 			const data = await apiFetch<ChatSettingsResponse>("/api/settings/chat", {
@@ -95,6 +105,18 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 
 	if (isLoading) {
 		return <SettingsLoadingPanel />;
+	}
+
+	if (loadError) {
+		return (
+			<SettingsLoadErrorPanel
+				message={loadError}
+				onRetry={() => {
+					setIsLoading(true);
+					setReloadToken((token) => token + 1);
+				}}
+			/>
+		);
 	}
 
 	const isEditable = !readOnly;
@@ -129,7 +151,13 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 			</div>
 			<div className="py-6">
 				<div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start px-4 md:px-6">
-					<Switch label="Enable Widget" description="Show floating chat button." checked={draft.enabled} onCheckedChange={(value) => setField("enabled", value)} disabled={!isEditable} />
+					<Switch
+						label="Enable Widget"
+						description="Show floating chat button."
+						checked={draft.enabled}
+						onCheckedChange={(value) => setField("enabled", value)}
+						disabled={!isEditable}
+					/>
 					<Switch
 						label="Idle Nudge"
 						description="Teaser bubble when a visitor lingers."
@@ -217,7 +245,10 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 
 					{draft.assistantEnabled && draft.enabled ? (
 						<div className="sm:col-span-2 lg:col-span-3 xl:col-span-4 space-y-4">
-							<FormSection title="Provider API keys" description="Optional database overrides. Leave blank to use server environment variables. Only the active provider is called at runtime.">
+							<FormSection
+								title="Provider API keys"
+								description="Optional database overrides. Leave blank to use server environment variables. Only the active provider is called at runtime."
+							>
 								<div className="grid gap-4 lg:grid-cols-3">
 									{(["openai", "google", "anthropic"] as const).map((providerId) => (
 										<ProviderKeyFields
@@ -226,31 +257,13 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 											label={CHAT_ASSISTANT_PROVIDER_LABELS[providerId]}
 											isActive={draft.assistantProvider === providerId}
 											configured={providers?.[providerId].configured ?? false}
-											apiKey={
-												providerId === "openai"
-													? draft.providerApiKeyOpenai
-													: providerId === "anthropic"
-														? draft.providerApiKeyAnthropic
-														: draft.providerApiKeyGoogle
-											}
-											model={
-												providerId === "openai"
-													? draft.assistantModelOpenai
-													: providerId === "anthropic"
-														? draft.assistantModelAnthropic
-														: draft.assistantModelGoogle
-											}
+											apiKey={providerId === "openai" ? draft.providerApiKeyOpenai : providerId === "anthropic" ? draft.providerApiKeyAnthropic : draft.providerApiKeyGoogle}
+											model={providerId === "openai" ? draft.assistantModelOpenai : providerId === "anthropic" ? draft.assistantModelAnthropic : draft.assistantModelGoogle}
 											onApiKeyChange={(value) =>
-												setField(
-													providerId === "openai" ? "providerApiKeyOpenai" : providerId === "anthropic" ? "providerApiKeyAnthropic" : "providerApiKeyGoogle",
-													value,
-												)
+												setField(providerId === "openai" ? "providerApiKeyOpenai" : providerId === "anthropic" ? "providerApiKeyAnthropic" : "providerApiKeyGoogle", value)
 											}
 											onModelChange={(value) =>
-												setField(
-													providerId === "openai" ? "assistantModelOpenai" : providerId === "anthropic" ? "assistantModelAnthropic" : "assistantModelGoogle",
-													value,
-												)
+												setField(providerId === "openai" ? "assistantModelOpenai" : providerId === "anthropic" ? "assistantModelAnthropic" : "assistantModelGoogle", value)
 											}
 											disabled={!isEditable}
 										/>
@@ -293,18 +306,18 @@ export function ChatSettingsTab({ readOnly = false }: { readOnly?: boolean }) {
 									value={draft.pollIntervalMsFocused}
 									onChange={(value) => setField("pollIntervalMsFocused", value)}
 									suffix="ms"
-									min={1000}
+									min={10000}
 									max={60000}
-									step={500}
+									step={1000}
 									disabled={!isEditable || !draft.enabled}
-									hint="Tab visible."
+									hint="Tab visible. Minimum 10 s."
 								/>
 								<NumberField
 									label="Poll (background)"
 									value={draft.pollIntervalMsBlurred}
 									onChange={(value) => setField("pollIntervalMsBlurred", value)}
 									suffix="ms"
-									min={5000}
+									min={10000}
 									max={300000}
 									step={1000}
 									disabled={!isEditable || !draft.enabled}

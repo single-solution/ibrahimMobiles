@@ -1,8 +1,7 @@
 "use client";
 
-import { useStoreSettings } from "@/lib/storeSettingsContext";
-
 import { AdminAlertsRow, useAdminAlerts } from "@/app/_components/dashboard/alertsUi";
+import { useStoreSettings } from "@store/ui";
 
 export function Footer() {
 	const { siteName } = useStoreSettings();

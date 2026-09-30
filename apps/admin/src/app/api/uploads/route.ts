@@ -5,9 +5,14 @@
  *   admin browser (`imageEncoder.ts`) already produced, validates each, and
  *   streams them to storage. Returns a fully-formed `StoredImage`. Resizing is
  *   client-side so the API only validates and streams to R2.
- * - `kind=video`: bypasses image processing and stores the original
- *   file directly. Returns `{ url, contentType, sizeBytes }` so the
- *   caller can persist a `Grade.video` URL.
+ * - `kind=video`: stores a small (≤ 4 MB) original video directly. Larger
+ *   videos must use `kind=presigned`. Returns `{ url, contentType, sizeBytes }`.
+ * - `kind=presigned`: signs direct browser → R2 PUTs so large bodies never
+ *   pass through the function (Vercel's 4.5 MB request limit).
+ *   `mediaKind=video` (default) takes `contentType` (mp4/webm) + `sizeBytes`;
+ *   `mediaKind=image` takes `size_<variant>`, `blurDataURL`, `width`,
+ *   `height` and returns one PUT ticket per variant plus the `StoredImage`.
+ *   Content types are allowlisted (no SVG/HTML) and declared sizes capped.
  *
  * Multipart form fields (image):
  *   - `variant_thumb|card|detail|full` — required WebP blobs
@@ -20,12 +25,22 @@
  * trusting the browser-supplied MIME (`security.md` § File Upload).
  */
 
-import { assertContentTypeMatches, badRequest, logger, ok, payloadTooLarge, serverError, SNIFF_BYTE_COUNT, unsupportedMediaType } from "@store/shared";
+import { assertContentTypeMatches, badRequest, logger, ok, payloadTooLarge, serverError, SNIFF_BYTE_COUNT, unsupportedMediaType, type StoredImage } from "@store/shared";
 import { resolveStorageProvider } from "@store/shared/server";
 
 import { requireSession } from "@/lib/api/requireSession";
-import { ALLOWED_VIDEO_MIME, MAX_VIDEO_BYTES, MAX_VIDEO_MB, type AllowedVideoMime, type ImageVariantName } from "@/lib/uploads/limits";
-import { storeImage, UploadValidationError } from "@/lib/uploads/storeImage";
+import {
+	ALLOWED_IMAGE_MIME,
+	ALLOWED_VIDEO_MIME,
+	MAX_SERVER_UPLOAD_BYTES,
+	MAX_VARIANT_BYTES,
+	MAX_VIDEO_BYTES,
+	MAX_VIDEO_MB,
+	type AllowedImageMime,
+	type AllowedVideoMime,
+	type ImageVariantName,
+} from "@/lib/uploads/limits";
+import { assertValidImageMeta, shortId, storeImage, UploadValidationError } from "@/lib/uploads/storeImage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +50,13 @@ function todayIsoDate(): string {
 }
 
 const MAX_SEGMENT_LENGTH = 64;
+const IMAGE_VARIANT_ORDER: ImageVariantName[] = ["thumb", "card", "detail", "full"];
+const IMAGE_EXTENSION_BY_MIME: Record<AllowedImageMime, string> = {
+	"image/jpeg": "jpg",
+	"image/png": "png",
+	"image/webp": "webp",
+	"image/avif": "avif",
+};
 
 function sanitizeSegment(value: string | null | undefined): string | null {
 	if (!value) return null;
@@ -82,22 +104,65 @@ export async function POST(request: Request) {
 			if (!storage.createPresignedUploadUrl) {
 				return badRequest("Direct presigned upload not available for current storage provider.");
 			}
-			const contentType = formData.get("contentType")?.toString() || "video/mp4";
+			const createPresignedUploadUrl = storage.createPresignedUploadUrl.bind(storage);
 			const keyPrefix = buildKeyPrefix(subjectKind, subjectId);
+			const mediaKind = (formData.get("mediaKind") ?? "video").toString();
+
+			if (mediaKind === "image") {
+				// Pre-encoded WebP ladder goes browser → R2 directly; the function
+				// only validates the declared sizes/meta and signs one PUT per variant.
+				const contentType = formData.get("contentType")?.toString() || "image/webp";
+				if (!ALLOWED_IMAGE_MIME.includes(contentType as AllowedImageMime)) {
+					return unsupportedMediaType(`Unsupported image type "${contentType}". Allowed: ${ALLOWED_IMAGE_MIME.join(", ")}.`);
+				}
+				const blurDataURL = formData.get("blurDataURL")?.toString() ?? "";
+				const width = Number(formData.get("width"));
+				const height = Number(formData.get("height"));
+				assertValidImageMeta(blurDataURL, width, height);
+				const extension = IMAGE_EXTENSION_BY_MIME[contentType as AllowedImageMime];
+				const variants = {} as Record<ImageVariantName, string>;
+				const uploads = {} as Record<ImageVariantName, { uploadUrl: string; publicUrl: string }>;
+				for (const name of IMAGE_VARIANT_ORDER) {
+					const declaredBytes = Number(formData.get(`size_${name}`));
+					if (!Number.isInteger(declaredBytes) || declaredBytes < 1) {
+						return badRequest(`Missing size for "${name}" image variant.`);
+					}
+					if (declaredBytes > MAX_VARIANT_BYTES) {
+						return payloadTooLarge(`"${name}" variant is too large.`);
+					}
+					const ticket = await createPresignedUploadUrl(`${keyPrefix}/${name}-${shortId()}.${extension}`, contentType, { contentLength: declaredBytes });
+					uploads[name] = ticket;
+					variants[name] = ticket.publicUrl;
+				}
+				const image: StoredImage = { variants, blurDataURL, width: Math.trunc(width), height: Math.trunc(height), alt: altTextBase || "image" };
+				logger.info({ userId, subjectKind, subjectId }, "uploads: presigned image urls generated");
+				return ok({ uploads, contentType, image });
+			}
+
+			const contentType = formData.get("contentType")?.toString() || "video/mp4";
+			if (!ALLOWED_VIDEO_MIME.includes(contentType as AllowedVideoMime)) {
+				return unsupportedMediaType(`Unsupported video type "${contentType}". Allowed: ${ALLOWED_VIDEO_MIME.join(", ")}.`);
+			}
+			const declaredBytes = Number(formData.get("sizeBytes"));
+			if (!Number.isInteger(declaredBytes) || declaredBytes < 1) {
+				return badRequest("Missing video size.");
+			}
+			if (declaredBytes > MAX_VIDEO_BYTES) {
+				return payloadTooLarge(`Video exceeds ${MAX_VIDEO_MB} MB.`);
+			}
 			const extension = contentType === "video/webm" ? "webm" : "mp4";
 			const RADIX_BASE36 = 36;
 			const key = `${keyPrefix}/video-${Date.now().toString(RADIX_BASE36)}.${extension}`;
-			const presigned = await storage.createPresignedUploadUrl(key, contentType);
+			const presigned = await createPresignedUploadUrl(key, contentType, { contentLength: declaredBytes });
 			logger.info({ userId, subjectKind, subjectId, key }, "uploads: presigned url generated");
-			return ok(presigned);
+			return ok({ ...presigned, contentType });
 		}
 
 		if (kind === "image") {
 			const storage = await resolveStorageProvider();
 			const keyPrefix = buildKeyPrefix(subjectKind, subjectId);
-			const variantOrder: ImageVariantName[] = ["thumb", "card", "detail", "full"];
 			const variants = {} as Record<ImageVariantName, Buffer>;
-			for (const name of variantOrder) {
+			for (const name of IMAGE_VARIANT_ORDER) {
 				const part = formData.get(`variant_${name}`);
 				if (!(part instanceof File)) {
 					return badRequest(`Missing "${name}" image variant.`);
@@ -126,8 +191,10 @@ export async function POST(request: Request) {
 		if (!ALLOWED_VIDEO_MIME.includes(fileType as AllowedVideoMime)) {
 			return unsupportedMediaType(`Unsupported video type "${fileType}". Allowed: ${ALLOWED_VIDEO_MIME.join(", ")}.`);
 		}
-		if (fileSize > MAX_VIDEO_BYTES) {
-			return payloadTooLarge(`Video exceeds ${MAX_VIDEO_MB} MB.`);
+		// Larger videos must use the presigned direct-to-R2 path — the function
+		// body limit would reject them anyway.
+		if (fileSize > MAX_SERVER_UPLOAD_BYTES) {
+			return payloadTooLarge("Video is too large for a server upload. Retry so it uploads directly to storage.");
 		}
 		const arrayBuffer = await file.arrayBuffer();
 		const buffer = Buffer.from(arrayBuffer);

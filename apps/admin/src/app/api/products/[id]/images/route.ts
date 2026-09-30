@@ -3,7 +3,7 @@ import { validateProductImages } from "@/lib/api/productImagesValidation";
 import { badRequest, isValidId, notFound, ok, parseBody } from "@store/shared";
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { type BrandLean } from "@/lib/serializers/brand";
@@ -62,7 +62,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceLabel: product.name,
 			detail: "Product photos updated",
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toProductResponse(updatedProduct, brand ?? undefined));
 	} catch (error) {
 		if (error instanceof Error && error.name === "ValidationError") {

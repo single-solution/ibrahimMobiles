@@ -1,9 +1,10 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, created, isValidationError, normalizeStructuredContent, ok, parseBody, slugify, normalizeIconName, validateString } from "@store/shared";
 import { Category, connectDB, handleMongoError } from "@store/db";
 
 import { CATEGORY_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { recordActivity } from "@/lib/services/activityLog";
 import { toCategoryResponse, type CategoryLean } from "@/lib/serializers/category";
@@ -114,14 +115,16 @@ export async function POST(request: Request) {
 		}
 		const doc = await Category.create(payload);
 
-		void recordActivity({
-			actor,
-			action: "created",
-			resourceType: "category",
-			resourceId: doc._id.toString(),
-			resourceLabel: doc.label,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "created",
+				resourceType: "category",
+				resourceId: doc._id.toString(),
+				resourceLabel: doc.label,
+			}),
+		);
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return created(toCategoryResponse(doc.toObject() as unknown as CategoryLean));
 	} catch (error) {
 		return handleMongoError(error);

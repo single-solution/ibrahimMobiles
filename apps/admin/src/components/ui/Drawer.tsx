@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useIsHydrated } from "@store/ui";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { classNames } from "@store/shared";
@@ -28,13 +29,8 @@ const WIDTH_CLASSES: Record<NonNullable<DrawerProps["width"]>, string> = {
 };
 
 export function Drawer({ isOpen, onClose, title, description, children, footer, topBar, width = "md", bodyClassName, ariaLabel }: DrawerProps) {
-	const [isHydrated, setIsHydrated] = useState(false);
+	const isHydrated = useIsHydrated();
 	const { isMounted, isClosing } = useOverlayPresence(isOpen);
-
-	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setIsHydrated(true);
-	}, []);
 
 	useEffect(() => {
 		if (!isOpen) {

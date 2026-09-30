@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { connectDB, Customer, handleMongoError, OtpCode } from "@store/db";
 import { hashOtpCode, OTP_CODE_LENGTH, badRequest, isValidId, notFound, ok, phoneFingerprint } from "@store/shared";
@@ -86,14 +87,16 @@ export async function POST(_request: Request, { params }: RouteContext) {
 			expiresAt,
 		});
 
-		void recordActivity({
-			actor,
-			action: "signin_code_issued",
-			resourceType: "customer",
-			resourceId: id,
-			resourceLabel: customer.name,
-			detail: `Issued a manual sign-in code (valid ${MANUAL_CODE_TTL_MINUTES} minutes)`,
-		});
+		after(() =>
+			recordActivity({
+				actor,
+				action: "signin_code_issued",
+				resourceType: "customer",
+				resourceId: id,
+				resourceLabel: customer.name,
+				detail: `Issued a manual sign-in code (valid ${MANUAL_CODE_TTL_MINUTES} minutes)`,
+			}),
+		);
 
 		return ok({
 			code,

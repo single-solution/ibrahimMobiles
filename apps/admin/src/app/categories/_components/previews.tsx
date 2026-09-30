@@ -7,12 +7,12 @@
 
 import type { ReactNode } from "react";
 import { formatAttributeOptionLabel, type IconName, type StructuredContent } from "@store/shared";
-import { ColoredPill } from "@/components/shared/ColoredPill";
 
 import type { AdminAttribute, AdminAttributeOption } from "@/types/models";
 import { LucideIconRenderer } from "@/components/icons/LucideIconRenderer";
 import { StructuredContentCompactPreview, StructuredContentFullPreview } from "@/components/forms/StructuredContentRenderer";
 import { formatRelativeDate } from "@store/shared";
+import { ColoredPill } from "@store/ui";
 
 /* --------------------------------------------------------------------------
  * CategoryCardPreview — homepage category grid tile
@@ -286,7 +286,7 @@ export function GradeShowcasePreview({ grade }: { grade: GradeDraft }) {
 				{grade.video ? (
 					<p className="mt-2 text-[10.5px] text-[var(--color-ink-500)]">Inspection video attached</p>
 				) : (
-					<p className="mt-2 text-[10.5px] italic text-[var(--color-rose-700)]">No inspection video yet</p>
+					<p className="mt-2 text-[10.5px] italic text-[var(--color-danger-700)]">No inspection video yet</p>
 				)}
 			</div>
 		</div>

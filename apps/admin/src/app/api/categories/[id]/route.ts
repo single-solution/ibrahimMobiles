@@ -16,7 +16,7 @@ import {
 
 import { Attribute, Brand, Category, connectDB, Grade, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 
 import { CATEGORY_FIELD_LIMITS } from "@/lib/api/fieldLimits";
@@ -175,7 +175,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.label,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toCategoryResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -211,10 +211,16 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 		Attribute.countDocuments({ categorySlug: doc.slug }),
 	]);
 
-	const blockingCounts = { productCount, brandCount, gradeCount, attributeCount };
 	const total = productCount + brandCount + gradeCount + attributeCount;
 	if (total > 0) {
-		return conflict(`Cannot delete a category with ${total} dependent records. Toggle isActive instead. (${JSON.stringify(blockingCounts)})`);
+		const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+		const parts = [
+			productCount > 0 ? plural(productCount, "product") : null,
+			brandCount > 0 ? plural(brandCount, "brand") : null,
+			gradeCount > 0 ? plural(gradeCount, "grade") : null,
+			attributeCount > 0 ? plural(attributeCount, "attribute") : null,
+		].filter(Boolean);
+		return conflict(`Cannot delete "${doc.label}" — it is still used by ${parts.join(", ")}. Remove those first or mark the category inactive.`);
 	}
 
 	try {
@@ -226,7 +232,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceId: id,
 			resourceLabel: doc.label,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

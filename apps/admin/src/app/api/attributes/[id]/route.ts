@@ -1,17 +1,19 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { badRequest, conflict, isValidationError, isValidId, logger, noContent, notFound, ok, parseBody, validateString } from "@store/shared";
 
-import { Attribute, connectDB, handleMongoError } from "@store/db";
+import { Attribute, connectDB, handleMongoError, Product } from "@store/db";
 import { ATTRIBUTE_CARD_POSITIONS } from "@store/db";
 
 import { ATTRIBUTE_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { regenerateAttributeSeo } from "@/lib/seo/regenerateGlossarySeo";
 import { syncCatalogSeoAfterAttributeChange } from "@/lib/seo/syncCatalogSeoAfterAttributeChange";
 import { toAttributeResponse, type AttributeLean } from "@/lib/serializers/attribute";
 import { parseAttributeOptions, parseAttributeUnit, parseAttributeVisibilityInput } from "@/lib/api/attributesPayload";
 import { cascadeAttributeSlugChange, slugFromCatalogLabel } from "@/lib/services/catalogSlugSync";
+import { findVariantsUsingValues, orphanedVariantsConflict } from "@/lib/api/variantOrphanCheck";
 
 async function hasAttributeSlugConflict(id: string, categorySlug: string, slug: string): Promise<boolean> {
 	const existing = await Attribute.exists({
@@ -112,9 +114,26 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 	await connectDB();
 	try {
-		const current = await Attribute.findById(id).select("categorySlug slug label").lean<{ categorySlug: string; slug: string; label: string }>();
+		const current = await Attribute.findById(id)
+			.select("categorySlug slug label options.value")
+			.lean<{ categorySlug: string; slug: string; label: string; options?: Array<{ value: string }> }>();
 		if (!current) {
 			return notFound("Attribute not found");
+		}
+
+		// Removing an option that variants still use would orphan their values.
+		if (Array.isArray(update.options)) {
+			const nextValues = new Set((update.options as Array<{ value: string }>).map((option) => option.value));
+			const removed = new Set((current.options ?? []).map((option) => option.value).filter((value) => !nextValues.has(value)));
+			if (removed.size > 0) {
+				const products = await Product.find({ categorySlug: current.categorySlug, [`variants.attributes.${current.slug}`]: { $in: [...removed] } })
+					.select({ name: 1, "variants._id": 1, [`variants.attributes.${current.slug}`]: 1 })
+					.lean<Array<{ _id: { toString(): string }; name: string; variants?: Array<{ _id: { toString(): string }; attributes?: Record<string, string | string[]> }> }>>();
+				const affected = findVariantsUsingValues(products, current.slug, removed);
+				if (affected.length > 0) {
+					return orphanedVariantsConflict(`Removing ${[...new Set(affected.flatMap((row) => row.values))].join(", ")} from "${current.label}"`, affected);
+				}
+			}
 		}
 
 		if (typeof update.label === "string") {
@@ -141,18 +160,22 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			await cascadeAttributeSlugChange(current.categorySlug, current.slug, update.slug as string);
 		}
 
-		void recordActivity({
-			actor,
-			action: "updated",
-			resourceType: "attribute",
-			resourceId: id,
-			resourceLabel: doc.label,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "updated",
+				resourceType: "attribute",
+				resourceId: id,
+				resourceLabel: doc.label,
+			}),
+		);
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		await regenerateAttributeSeo(id);
-		void syncCatalogSeoAfterAttributeChange(id).catch((error) => {
-			logger.warn({ error, attributeId: id }, "attribute-seo-cascade: background sync failed");
-		});
+		after(() =>
+			syncCatalogSeoAfterAttributeChange(id).catch((error) => {
+				logger.warn({ error, attributeId: id }, "attribute-seo-cascade: background sync failed");
+			}),
+		);
 		return ok(toAttributeResponse(doc));
 	} catch (error) {
 		return handleMongoError(error);
@@ -171,18 +194,36 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 
 	await connectDB();
 	try {
+		const current = await Attribute.findById(id).select("slug label categorySlug").lean<{ slug: string; label: string; categorySlug: string }>();
+		if (!current) {
+			return notFound("Attribute not found");
+		}
+		// Products opt into attributes by slug and variants store values keyed
+		// by it — deleting one in use would orphan those values.
+		const productCount = await Product.countDocuments({
+			categorySlug: current.categorySlug,
+			$or: [{ attributeSlugs: current.slug }, { [`variants.attributes.${current.slug}`]: { $exists: true } }],
+		});
+		if (productCount > 0) {
+			return conflict(
+				`Cannot delete attribute "${current.label}" — ${productCount} product${productCount === 1 ? " uses" : "s use"} it. Remove it from those products first, or mark the attribute inactive.`,
+			);
+		}
+
 		const doc = await Attribute.findByIdAndDelete(id).lean<AttributeLean>();
 		if (!doc) {
 			return notFound("Attribute not found");
 		}
-		void recordActivity({
-			actor,
-			action: "deleted",
-			resourceType: "attribute",
-			resourceId: id,
-			resourceLabel: doc.label,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "deleted",
+				resourceType: "attribute",
+				resourceId: id,
+				resourceLabel: doc.label,
+			}),
+		);
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return noContent();
 	} catch (error) {
 		return handleMongoError(error);

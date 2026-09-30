@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { classNames } from "@store/shared";
-import { CheckCircle2, Circle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, type LucideIcon } from "lucide-react";
 import { Button } from "@store/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -54,7 +54,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 			{
 				id: "payments",
 				label: "Payments & Bank",
-				description: "Toggle cash-on-delivery and online card payments, bank transfer details, and checkout surcharges.",
+				description: "Toggle cash-on-delivery and bank transfer, bank account details, and checkout surcharges.",
 			},
 			{
 				id: "delivery",
@@ -130,7 +130,7 @@ const ALL_KNOWN_TABS: Record<string, SettingsTabMeta> = {
 	payments: {
 		id: "payments",
 		label: "Payments & Bank",
-		description: "Toggle cash-on-delivery and online card payments, bank transfer details, and checkout surcharges.",
+		description: "Toggle cash-on-delivery and bank transfer, bank account details, and checkout surcharges.",
 	},
 	delivery: {
 		id: "delivery",
@@ -225,8 +225,8 @@ export interface SettingsHeroMetric {
 }
 
 const TONE_STYLES: Record<SettingsHeroMetricTone, string> = {
-	good: "bg-emerald-50 text-emerald-800 border-emerald-100",
-	warn: "bg-amber-50 text-amber-800 border-amber-100",
+	good: "bg-positive-50 text-positive-800 border-positive-100",
+	warn: "bg-caution-50 text-caution-800 border-caution-100",
 	neutral: "bg-[var(--color-canvas-deep)] text-[var(--color-ink-700)] border-[var(--color-ink-100)]",
 	off: "bg-[var(--color-canvas)] text-[var(--color-ink-500)] border-[var(--color-ink-100)]",
 };
@@ -367,6 +367,27 @@ export function SettingsSaveHeader(props: {
 	dirtyCount?: number;
 }) {
 	return <SettingsSaveActionBar {...props} position="top" />;
+}
+
+/**
+ * Shown when a settings tab failed to load. The form is NOT rendered — saving
+ * a form seeded with defaults would overwrite the real settings.
+ */
+export function SettingsLoadErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
+	return (
+		<SettingsFormPanel>
+			<div role="alert" className="flex flex-col items-start gap-3 py-6">
+				<div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-danger-700)]">
+					<AlertTriangle size={16} aria-hidden />
+					Couldn&apos;t load these settings
+				</div>
+				<p className="text-sm text-[var(--color-ink-600)]">{message} Saving is disabled until they load, so nothing is overwritten with defaults.</p>
+				<Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+					Retry
+				</Button>
+			</div>
+		</SettingsFormPanel>
+	);
 }
 
 export function SettingsLoadingPanel() {

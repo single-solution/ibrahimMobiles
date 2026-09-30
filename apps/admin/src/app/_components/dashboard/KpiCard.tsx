@@ -30,9 +30,9 @@ const TONE_CONTAINER: Record<KpiTone, string> = {
 const TONE_ICON_BADGE: Record<KpiTone, string> = {
 	default: "bg-[var(--color-canvas-deep)] text-[var(--color-ink-700)]",
 	accent: "bg-[var(--color-accent-500)] text-[var(--color-ink-900)]",
-	info: "bg-sky-500/10 text-sky-600",
-	warn: "bg-amber-500/12 text-amber-700",
-	danger: "bg-rose-500/12 text-rose-600",
+	info: "bg-notice-500/10 text-notice-600",
+	warn: "bg-caution-500/12 text-caution-700",
+	danger: "bg-danger-500/12 text-danger-500",
 };
 
 export function KpiCard({ label, value, changePercent, changeLabel, icon, spark, hint, tone = "default" }: KpiCardProps) {
@@ -62,7 +62,7 @@ export function KpiCard({ label, value, changePercent, changeLabel, icon, spark,
 				<div>
 					<p className="text-[24px] font-semibold leading-none tracking-tight text-[var(--color-ink-900)] sm:text-[28px]">{value}</p>
 					{typeof changePercent === "number" && (
-						<p className={classNames("mt-2 flex items-center gap-0.5 text-[11.5px] font-semibold", isPositive ? "text-[var(--color-accent-700)]" : "text-rose-600")}>
+						<p className={classNames("mt-2 flex items-center gap-0.5 text-[11.5px] font-semibold", isPositive ? "text-[var(--color-accent-700)]" : "text-danger-500")}>
 							{isPositive ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
 							{Math.abs(changePercent)}%
 						</p>

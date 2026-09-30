@@ -1,10 +1,10 @@
-import { ISO_DATE_LENGTH } from "@store/shared";
+import { STORE_TIME_ZONE } from "@store/shared";
 import { connectDB, Order } from "@store/db";
 
 import { PERFORMANCE_RANGE_LABELS, type PerformanceCompare, type PerformanceRange } from "@/lib/dashboard/performancePeriod";
 
 import { changePercent, aggregateOrderRange, type DailyRevenueRow } from "./dashboardAggregations";
-import { DAYS_PER_WEEK, startOfDay, startOfMonth, startOfWeek, startOfYear } from "./dashboardDateBounds";
+import { addStoreDays, addStoreMonths, addStoreYears, DAYS_PER_WEEK, startOfDay, startOfMonth, startOfWeek, startOfYear, toStoreDateKey } from "./dashboardDateBounds";
 
 export interface PerformancePeriod {
 	range: PerformanceRange;
@@ -24,28 +24,16 @@ export interface PerformancePeriod {
 function shiftRangeBack(start: Date, end: Date, range: PerformanceRange): { start: Date; end: Date } {
 	switch (range) {
 		case "today": {
-			const newEnd = new Date(start);
-			const newStart = new Date(start);
-			newStart.setDate(newStart.getDate() - 1);
-			return { start: newStart, end: newEnd };
+			return { start: addStoreDays(start, -1), end: new Date(start) };
 		}
 		case "week": {
-			const newStart = new Date(start);
-			newStart.setDate(newStart.getDate() - DAYS_PER_WEEK);
-			const newEnd = new Date(start);
-			return { start: newStart, end: newEnd };
+			return { start: addStoreDays(start, -DAYS_PER_WEEK), end: new Date(start) };
 		}
 		case "month": {
-			const newStart = new Date(start);
-			newStart.setMonth(newStart.getMonth() - 1);
-			const newEnd = new Date(start);
-			return { start: newStart, end: newEnd };
+			return { start: addStoreMonths(start, -1), end: new Date(start) };
 		}
 		case "year": {
-			const newStart = new Date(start);
-			newStart.setFullYear(newStart.getFullYear() - 1);
-			const newEnd = new Date(start);
-			return { start: newStart, end: newEnd };
+			return { start: addStoreYears(start, -1), end: new Date(start) };
 		}
 		default: {
 			const exhaustive: never = range;
@@ -88,11 +76,7 @@ export function resolvePerformancePeriod({ range, compare, now = new Date() }: {
 		compare === "previous"
 			? shiftRangeBack(currentStart, currentEnd, range)
 			: (() => {
-					const start = new Date(currentStart);
-					start.setFullYear(start.getFullYear() - 1);
-					const end = new Date(currentEnd);
-					end.setFullYear(end.getFullYear() - 1);
-					return { start, end };
+					return { start: addStoreYears(currentStart, -1), end: addStoreYears(currentEnd, -1) };
 				})();
 
 	return {
@@ -152,7 +136,7 @@ export async function loadPerformanceSummary(args: { range: PerformanceRange; co
 			{
 				$group: {
 					_id: {
-						$dateToString: { date: "$placedAt", format: "%Y-%m-%d" },
+						$dateToString: { date: "$placedAt", format: "%Y-%m-%d", timezone: STORE_TIME_ZONE },
 					},
 					rupees: { $sum: "$totals.totalRupees" },
 				},
@@ -170,11 +154,11 @@ export async function loadPerformanceSummary(args: { range: PerformanceRange; co
 	// single day with its value (or zero).
 	const dailyMap = new Map(dailyRows.map((row) => [row._id, row.rupees]));
 	const dailySeries: { date: string; rupees: number }[] = [];
-	const cursor = new Date(period.currentStart);
+	let cursor = new Date(period.currentStart);
 	while (cursor < period.currentEnd) {
-		const key = cursor.toISOString().slice(0, ISO_DATE_LENGTH);
+		const key = toStoreDateKey(cursor);
 		dailySeries.push({ date: key, rupees: dailyMap.get(key) ?? 0 });
-		cursor.setDate(cursor.getDate() + 1);
+		cursor = addStoreDays(cursor, 1);
 	}
 
 	return {

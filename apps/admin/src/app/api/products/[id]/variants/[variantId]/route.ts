@@ -1,10 +1,10 @@
 import { requireSession } from "@/lib/api/requireSession";
-import { badRequest, isValidId, notFound, ok, parseBody } from "@store/shared";
+import { badRequest, conflict, isValidId, notFound, ok, parseBody } from "@store/shared";
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
-import { validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
+import { findDuplicateVariantError, validateVariant, loadVariantValidationContext, type VariantInput } from "@/lib/api/variantValidation";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { type BrandLean } from "@/lib/serializers/brand";
 
@@ -26,7 +26,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 		return badRequest("Invalid variant ID.");
 	}
 
-	const body = await parseBody<VariantInput>(request);
+	const body = await parseBody<VariantInput & { expectedQuantity?: unknown }>(request);
 	if (body instanceof Response) {
 		return body;
 	}
@@ -36,10 +36,41 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	if (!context) {
 		return notFound("Product not found");
 	}
+	const currentVariant = context.existingVariants.find((variant) => variant.id === variantId);
+	if (!currentVariant) {
+		return notFound("Product or variant not found");
+	}
 
-	const result = await validateVariant(body, false, context);
+	const { expectedQuantity, ...variantInput } = body;
+	const result = await validateVariant(variantInput, false, context);
 	if (!result.ok) {
 		return badRequest(result.error);
+	}
+
+	if ("gradeSlug" in result.value || "attributes" in result.value) {
+		const duplicateError = findDuplicateVariantError(
+			context.existingVariants,
+			{
+				gradeSlug: String(result.value.gradeSlug ?? currentVariant.gradeSlug),
+				attributes: (result.value.attributes as Record<string, string | string[]> | undefined) ?? currentVariant.attributes,
+			},
+			variantId,
+		);
+		if (duplicateError) {
+			return conflict(duplicateError);
+		}
+	}
+
+	// Quantity is written as an absolute value, so guard it against concurrent
+	// checkout decrements: the write only applies while the stored quantity is
+	// still what the editor loaded (`expectedQuantity`).
+	let quantityGuard: number | null = null;
+	if ("quantity" in result.value && expectedQuantity !== undefined) {
+		const expected = Number(expectedQuantity);
+		if (!Number.isInteger(expected) || expected < 0) {
+			return badRequest("expectedQuantity must be a non-negative integer.");
+		}
+		quantityGuard = expected;
 	}
 
 	const set: Record<string, unknown> = {};
@@ -57,7 +88,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
 	try {
 		const updated = await Product.findOneAndUpdate(
-			{ _id: id, "variants._id": variantId },
+			quantityGuard === null ? { _id: id, "variants._id": variantId } : { _id: id, variants: { $elemMatch: { _id: variantId, quantity: quantityGuard } } },
 			{
 				...(Object.keys(set).length > 0 ? { $set: set } : {}),
 				...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
@@ -65,6 +96,12 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			{ returnDocument: "after", runValidators: true },
 		).lean<ProductLean>();
 		if (!updated) {
+			if (quantityGuard !== null) {
+				const stillExists = await Product.exists({ _id: id, "variants._id": variantId });
+				if (stillExists) {
+					return conflict("Stock for this variant changed while you were editing (an order may have just been placed). Reload the product and re-enter the quantity.");
+				}
+			}
 			return notFound("Product or variant not found");
 		}
 
@@ -80,7 +117,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceLabel: updated.name,
 			detail: `Variant ${variantId} updated`,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);
@@ -120,7 +157,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 			resourceLabel: updated.name,
 			detail: `Variant ${variantId} removed`,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return ok(toProductResponse(updated, brand ?? undefined));
 	} catch (error) {
 		return handleMongoError(error);

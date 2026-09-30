@@ -1,10 +1,10 @@
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { type BrandLean } from "@/lib/serializers/brand";
 import { toProductResponse, type ProductLean } from "@/lib/serializers/product";
 import { Brand, connectDB, handleMongoError, Product } from "@store/db";
-import { badRequest, isValidId, notFound, ok, parseBody } from "@store/shared";
+import { badRequest, conflict, isValidId, notFound, ok, parseBody } from "@store/shared";
 
 interface RouteContext {
 	params: Promise<{ id: string }>;
@@ -37,30 +37,27 @@ export async function PUT(request: Request, { params }: RouteContext) {
 	await connectDB();
 
 	try {
-		const doc = await Product.findById(id);
-		if (!doc) {
+		const current = await Product.findById(id).select({ variants: 1 }).lean<Pick<ProductLean, "variants">>();
+		if (!current) {
 			return notFound("Product not found");
 		}
 
-		const variants = doc.variants ?? [];
+		const variants = current.variants ?? [];
 		if (variants.length === 0) {
 			return badRequest("Add at least one variant before changing stock.");
 		}
-
-		for (const variant of variants) {
-			if (body.inStock) {
-				if ((variant.quantity ?? 0) === 0) {
-					variant.quantity = 1;
-				}
-			} else {
-				variant.quantity = 0;
-			}
+		if (body.inStock && variants.every((variant) => (variant.quantity ?? 0) <= 0)) {
+			return conflict("Every variant has 0 units. Set a quantity on at least one variant to put it back on sale.");
 		}
 
-		doc.markModified("variants");
-		await doc.save();
+		// Toggle the sell switch only — never rewrite `quantity`. Absolute
+		// quantity writes here used to overwrite concurrent checkout decrements
+		// ("sold out" wiped counts, "in stock" invented a unit).
+		const lean = await Product.findByIdAndUpdate(id, { $set: { "variants.$[].forceOutOfStock": !body.inStock } }, { returnDocument: "after" }).lean<ProductLean>();
+		if (!lean) {
+			return notFound("Product not found");
+		}
 
-		const lean = doc.toObject() as unknown as ProductLean;
 		const brand = await Brand.findOne({
 			slug: lean.brandSlug,
 			categorySlugs: lean.categorySlug,
@@ -74,7 +71,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 			resourceLabel: lean.name,
 			detail: body.inStock ? "Marked in stock" : "Marked sold out",
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 
 		return ok(toProductResponse(lean, brand ?? undefined));
 	} catch (error) {

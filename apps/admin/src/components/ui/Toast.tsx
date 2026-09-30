@@ -23,9 +23,9 @@ const ToastContext = createContext<ToastApi | null>(null);
 
 const TONE_CLASSES: Record<ToastTone, string> = {
 	success: "border-[var(--color-accent-200)] bg-[var(--color-accent-50)] text-[var(--color-accent-800)]",
-	info: "border-sky-200 bg-sky-50 text-sky-800",
-	warn: "border-amber-200 bg-amber-50 text-amber-800",
-	danger: "border-rose-200 bg-rose-50 text-rose-800",
+	info: "border-notice-200 bg-notice-50 text-notice-800",
+	warn: "border-caution-200 bg-caution-50 text-caution-800",
+	danger: "border-danger-200 bg-danger-50 text-danger-800",
 };
 
 const TONE_ICONS: Record<ToastTone, ReactNode> = {

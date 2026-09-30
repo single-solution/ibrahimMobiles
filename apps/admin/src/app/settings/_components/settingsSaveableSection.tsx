@@ -69,10 +69,7 @@ export function SaveableSection({ fields, draft, saved, setField, onSaved, canUp
 	};
 
 	return (
-		<SettingsFormPanel
-			header={canUpdate && isDirty ? <SettingsSaveHeader {...saveProps} /> : undefined}
-			footer={canUpdate ? <SettingsSaveFooter {...saveProps} /> : undefined}
-		>
+		<SettingsFormPanel header={canUpdate && isDirty ? <SettingsSaveHeader {...saveProps} /> : undefined} footer={canUpdate ? <SettingsSaveFooter {...saveProps} /> : undefined}>
 			{hero ? <div className="pt-4 md:pt-5">{hero}</div> : null}
 			{children}
 		</SettingsFormPanel>

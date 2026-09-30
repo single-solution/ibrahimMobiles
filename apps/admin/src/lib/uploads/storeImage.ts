@@ -39,20 +39,25 @@ export interface StoreImageInput {
 	storage: StorageProvider;
 }
 
-/** Short random suffix that keeps generated object keys unique. */
-function shortId(): string {
-	return globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-}
-
-export async function storeImage(input: StoreImageInput): Promise<StoredImage> {
-	const { variants, blurDataURL, width, height, alt, keyPrefix, storage } = input;
-
+/** Validate the browser-reported blur placeholder + source dimensions. */
+export function assertValidImageMeta(blurDataURL: string, width: number, height: number): void {
 	if (!blurDataURL.startsWith(BLUR_DATA_URL_PREFIX) || blurDataURL.length > MAX_BLUR_DATA_URL_LENGTH) {
 		throw new UploadValidationError("Invalid blur placeholder.", 400);
 	}
 	if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
 		throw new UploadValidationError("Invalid image dimensions.", 400);
 	}
+}
+
+/** Short random suffix that keeps generated object keys unique. */
+export function shortId(): string {
+	return globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+}
+
+export async function storeImage(input: StoreImageInput): Promise<StoredImage> {
+	const { variants, blurDataURL, width, height, alt, keyPrefix, storage } = input;
+
+	assertValidImageMeta(blurDataURL, width, height);
 
 	const stored = { thumb: "", card: "", detail: "", full: "" } as Record<ImageVariantName, string>;
 	const persisted: string[] = [];

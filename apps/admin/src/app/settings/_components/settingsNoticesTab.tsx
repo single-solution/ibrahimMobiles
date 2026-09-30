@@ -23,25 +23,27 @@ export function NoticesSettings({ draft, saved, setField, onSaved, canUpdate }: 
 	];
 	return (
 		<SaveableSection
-			fields={[
-				"globalDeliveryNote",
-				"storeNoticeText",
-				"storeNoticeEnabled",
-				"heroHeadlineLine1",
-				"heroHeadlineLine1Hidden",
-				"heroHeadlineLine2",
-				"heroHeadlineLine2Hidden",
-				"heroFloatingProductsEnabled",
-				"heroBadgeText",
-				"heroBadgeHidden",
-				"heroVideoWhoWeAreUrl",
-				"heroVideoWhoWeAreHidden",
-				"heroVideoHowWeDeliverUrl",
-				"heroVideoHowWeDeliverHidden",
-				"heroVideoButtonsHidden",
-				"heroBackgroundVideoUrl",
-				"heroBackgroundVideoOpacity",
-			] as const}
+			fields={
+				[
+					"globalDeliveryNote",
+					"storeNoticeText",
+					"storeNoticeEnabled",
+					"heroHeadlineLine1",
+					"heroHeadlineLine1Hidden",
+					"heroHeadlineLine2",
+					"heroHeadlineLine2Hidden",
+					"heroFloatingProductsEnabled",
+					"heroBadgeText",
+					"heroBadgeHidden",
+					"heroVideoWhoWeAreUrl",
+					"heroVideoWhoWeAreHidden",
+					"heroVideoHowWeDeliverUrl",
+					"heroVideoHowWeDeliverHidden",
+					"heroVideoButtonsHidden",
+					"heroBackgroundVideoUrl",
+					"heroBackgroundVideoOpacity",
+				] as const
+			}
 			draft={draft}
 			saved={saved}
 			setField={setField}
@@ -49,10 +51,7 @@ export function NoticesSettings({ draft, saved, setField, onSaved, canUpdate }: 
 			canUpdate={canUpdate}
 			hero={<SettingsTabHero metrics={heroMetrics} />}
 		>
-			<FormSection
-				title="Home Banner Headline & Text"
-				description="Manage the primary animated hero lockup text and visibility on the storefront."
-			>
+			<FormSection title="Home Banner Headline & Text" description="Manage the primary animated hero lockup text and visibility on the storefront.">
 				<div className="space-y-6">
 					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-3 rounded-lg border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4">
@@ -122,10 +121,7 @@ export function NoticesSettings({ draft, saved, setField, onSaved, canUpdate }: 
 				</div>
 			</FormSection>
 
-			<FormSection
-				title="Home Banner Background Video"
-				description="Ambient, muted background video that plays seamlessly behind the main storefront hero banner."
-			>
+			<FormSection title="Home Banner Background Video" description="Ambient, muted background video that plays seamlessly behind the main storefront hero banner.">
 				<div className="space-y-4">
 					<VideoUpload
 						value={draft.heroBackgroundVideoUrl}
@@ -153,10 +149,7 @@ export function NoticesSettings({ draft, saved, setField, onSaved, canUpdate }: 
 				</div>
 			</FormSection>
 
-			<FormSection
-				title="Hero Video Action Buttons"
-				description="Manage video preview links and visibility for the two interactive buttons on the hero banner."
-			>
+			<FormSection title="Hero Video Action Buttons" description="Manage video preview links and visibility for the two interactive buttons on the hero banner.">
 				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					{/* Button 1: Who We Are */}
 					<div className="space-y-3 rounded-lg border border-[var(--color-ink-100)] bg-[var(--color-surface)] p-4">

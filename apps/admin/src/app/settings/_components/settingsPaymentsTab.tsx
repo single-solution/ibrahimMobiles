@@ -9,6 +9,8 @@ import { FormGrid, SettingsTabHero, type SettingsHeroMetric } from "@/app/settin
 import { NumberField, SaveableSection } from "@/app/settings/_components/settingsSaveableSection";
 import type { SectionProps } from "@/app/settings/_components/settingsSectionProps";
 
+const OFFLINE_PAYMENT_FIELDS = STORE_SETTING_GROUPS.payments;
+
 export function PaymentSettings({ draft, saved, setField, onSaved, canUpdate }: SectionProps) {
 	const enabledCount = [draft.paymentBankTransferEnabled, draft.paymentCodEnabled].filter(Boolean).length;
 	const heroMetrics: SettingsHeroMetric[] = [
@@ -42,24 +44,15 @@ export function PaymentSettings({ draft, saved, setField, onSaved, canUpdate }: 
 
 	return (
 		<SaveableSection
-			fields={STORE_SETTING_GROUPS.payments}
-			draft={{ ...draft, paymentCardEnabled: false }}
-			saved={{ ...saved, paymentCardEnabled: false }}
-			setField={(field, value) => {
-				if (field === "paymentCardEnabled") {
-					setField("paymentCardEnabled", false);
-					return;
-				}
-				setField(field, value);
-			}}
-			onSaved={(settings) => onSaved({ ...settings, paymentCardEnabled: false })}
+			fields={OFFLINE_PAYMENT_FIELDS}
+			draft={draft}
+			saved={saved}
+			setField={setField}
+			onSaved={onSaved}
 			canUpdate={canUpdate}
 			hero={<SettingsTabHero metrics={heroMetrics} />}
 		>
-			<FormSection
-				title="Methods enabled at checkout"
-				description="Bank transfer (manual confirmation) and cash on delivery / pickup. Online card gateways are not enabled for this shop."
-			>
+			<FormSection title="Methods enabled at checkout" description="Bank transfer (manual confirmation) and cash on delivery / pickup. Online card payments are not offered.">
 				<FormGrid>
 					<Switch
 						label="Bank transfer"
@@ -80,13 +73,7 @@ export function PaymentSettings({ draft, saved, setField, onSaved, canUpdate }: 
 
 			<FormSection title="Bank account details" description="Shown at checkout and on pending bank-transfer orders.">
 				<FormGrid>
-					<TextField
-						label="Bank name"
-						value={draft.bankName}
-						onChange={(event) => setField("bankName", event.target.value)}
-						placeholder="e.g. Meezan Bank"
-						disabled={!canUpdate}
-					/>
+					<TextField label="Bank name" value={draft.bankName} onChange={(event) => setField("bankName", event.target.value)} placeholder="e.g. Meezan Bank" disabled={!canUpdate} />
 					<TextField
 						label="Account title"
 						value={draft.bankAccountTitle}

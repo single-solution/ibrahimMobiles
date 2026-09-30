@@ -4,13 +4,7 @@
 
 import { requireSession } from "@/lib/api/requireSession";
 import { getIntegrationSettings } from "@store/db";
-import {
-	ok,
-	readOtpIntegrationStatus,
-	readOnlinePaymentIntegrationStatus,
-	readStorageIntegrationStatus,
-	resolveIntegrationSettings,
-} from "@store/shared";
+import { ok, readOtpIntegrationStatus, readStorageIntegrationStatus, resolveIntegrationSettings } from "@store/shared";
 
 export async function GET() {
 	const { response } = await requireSession("settings_view");
@@ -23,7 +17,5 @@ export async function GET() {
 	return ok({
 		otp: readOtpIntegrationStatus(resolved),
 		storage: readStorageIntegrationStatus(resolved),
-		onlinePayment: readOnlinePaymentIntegrationStatus(resolved),
 	});
 }
-

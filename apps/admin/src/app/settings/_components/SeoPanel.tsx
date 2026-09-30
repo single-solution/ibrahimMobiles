@@ -38,9 +38,9 @@ function clampLength(value: string, max: number): string {
 
 function counterTone(len: number, min: number, max: number): string {
 	if (len === 0) return "text-[color:var(--color-ink-400)]";
-	if (len < min) return "text-amber-600";
-	if (len > max) return "text-rose-600";
-	return "text-emerald-600";
+	if (len < min) return "text-caution-600";
+	if (len > max) return "text-danger-500";
+	return "text-positive-600";
 }
 
 export function SeoPanel({ value, onChange, contextLabel, previewSlot, checklist }: SeoPanelProps) {

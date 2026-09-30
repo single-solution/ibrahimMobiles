@@ -27,21 +27,10 @@ interface ResetPasswordBody {
 }
 
 export async function POST(request: Request) {
-	const parsed = await parseBody<ResetPasswordBody>(request);
-	if (parsed instanceof Response) {
-		return parsed;
-	}
-
-	const { token, password } = parsed;
-
-	if (!token || typeof token !== "string") {
-		return badRequest("Invalid or missing token.");
-	}
-
 	// Rate limit the token submission attempt to prevent brute-forcing tokens
 	const ip = getClientIp(request);
 	const rateLimitKey = `${ip}`; // Rate limit by IP for reset attempts
-	const rateLimit = checkRateLimit({
+	const rateLimit = await checkRateLimit({
 		scope: RESET_PASSWORD_RATE_LIMIT_SCOPE,
 		key: rateLimitKey,
 		max: LOGIN_RATE_LIMIT_ATTEMPTS,
@@ -54,6 +43,17 @@ export async function POST(request: Request) {
 			{ error: "Too many attempts. Please try again later." },
 			{ status: 429, headers: { "Retry-After": String(Math.ceil(rateLimit.retryAfterMs / MS_PER_SECOND)) } },
 		);
+	}
+
+	const parsed = await parseBody<ResetPasswordBody>(request);
+	if (parsed instanceof Response) {
+		return parsed;
+	}
+
+	const { token, password } = parsed;
+
+	if (!token || typeof token !== "string") {
+		return badRequest("Invalid or missing token.");
 	}
 
 	const validationResult = validatePassword(password);
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
 
 		invalidateSessionCache(String(user._id));
 
-		clearRateLimit(RESET_PASSWORD_RATE_LIMIT_SCOPE, rateLimitKey);
+		await clearRateLimit(RESET_PASSWORD_RATE_LIMIT_SCOPE, rateLimitKey, LOGIN_RATE_LIMIT_WINDOW_MS);
 
 		logger.info({ userId: String(user.id) }, "User password successfully reset via token");
 

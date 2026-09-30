@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, MessageSquare } from "lucide-react";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { WorkspaceEmptyPane, WorkspaceFrame, WorkspacePaneHeader, WorkspaceSearchField } from "@/components/shared/workspaceUi";
@@ -12,14 +11,14 @@ import { apiFetch } from "@/lib/api";
 import { useInfiniteList } from "@/lib/useInfiniteList";
 import { useUrlParams } from "@/lib/url/useUrlParams";
 import { getInitials } from "@/lib/initials";
-import { classNames, formatTimeAgo } from "@store/shared";
+import { classNames, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
 import type { ListResponse } from "@/lib/api/listOptions";
 import type { AdminInquirySummary, AdminUser } from "@/types/models";
 import type { InquiriesPageAccess } from "@/app/inquiries/page";
 import type { PermissionKey } from "@/lib/permissionsCatalog";
 
 import { refreshSidebarSummary } from "@/lib/sidebarSummaryContext";
-import { InquiryConversationPanel } from "./inquiryConversationPanel";
+import { InquiryConversationPanel } from "./InquiryConversationPanel";
 import { STATUS_LABELS, STATUS_TONE } from "./inquiriesStatus";
 
 /** Debounce before a typed search is pushed to the URL (which refetches the seed). */
@@ -151,7 +150,7 @@ function InquiriesInner({ initial, access }: InquiriesProps) {
 				if (cancelled) return;
 				setTeamById(new Map(data.items.map((member) => [member.id, member.name])));
 			} catch {
-				// ignore — assignee names fall back to "Assigned"
+				// Intentionally best-effort: assignee names fall back to "Assigned".
 			}
 		}
 		void loadTeam();
@@ -208,6 +207,9 @@ function InquiriesInner({ initial, access }: InquiriesProps) {
 				<section className={classNames("flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-canvas)]", !activeInquiryId && "hidden lg:flex")}>
 					{activeInquiryId ? (
 						<InquiryConversationPanel
+							// Remount per thread so no state (notes, pending saves,
+							// poll cursor) leaks from the previous conversation.
+							key={activeInquiryId}
 							inquiryId={activeInquiryId}
 							actorId={access.actorId}
 							actorName={access.actorName}
@@ -321,11 +323,7 @@ function ThreadListItem({
 			onClick={onSelect}
 			className={classNames(
 				"tap flex w-full gap-3 border-b border-l-2 border-[var(--color-ink-100)] px-3 py-3 text-left transition-colors",
-				inquiry.assistantPaused
-					? inquiry.assistantPauseReason === "manual"
-						? "border-l-[var(--color-warn-600)]"
-						: "border-l-[var(--color-danger-600)]"
-					: "border-l-transparent",
+				inquiry.assistantPaused ? (inquiry.assistantPauseReason === "manual" ? "border-l-[var(--color-warn-600)]" : "border-l-[var(--color-danger-600)]") : "border-l-transparent",
 				isActive ? "bg-[var(--color-accent-50)]" : "hover:bg-[var(--color-canvas-deep)]",
 			)}
 		>

@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, UserCircle } from "lucide-react";
-import { scheduleStateUpdate } from "@/lib/scheduleStateUpdate";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { useToast } from "@/components/ui/Toast";
@@ -27,7 +26,7 @@ import { useUrlParams } from "@/lib/url/useUrlParams";
 import { useAdminPermissions } from "@/lib/permissionsContext";
 import { pingNavigationProgress, useNavigationTransition } from "@/lib/navigation/navigationProgress";
 import { getInitials } from "@/lib/initials";
-import { classNames, formatPrice, formatTimeAgo } from "@store/shared";
+import { classNames, formatPrice, formatTimeAgo, scheduleStateUpdate } from "@store/shared";
 import type { ListResponse } from "@/lib/api/listOptions";
 import type { CustomerListCounts, CustomerSegment } from "@/lib/server/customerListQuery";
 import type { AdminCustomerSummary } from "@/types/models";
@@ -119,6 +118,7 @@ function CustomersCatalogInner({ initial, programmeRupeesPerPoint }: CustomersCa
 		(id: string | null) => {
 			setActiveId(id);
 			if (id) {
+				// Intentionally best-effort: "seen" only clears the unread dot.
 				void apiFetch(`/api/customers/${id}/seen`, { method: "POST" }).catch(() => {});
 			}
 			const params = new URLSearchParams(searchParams.toString());

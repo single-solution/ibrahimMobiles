@@ -6,7 +6,7 @@ import type { SeoSettings, StoredImage } from "@store/shared";
 import { isStoredImage } from "@store/shared";
 
 import { apiFetch } from "@/lib/api";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
+import { useStoreSettings } from "@store/ui";
 
 interface AdminSettingRow {
 	key: string;
@@ -56,6 +56,7 @@ export function useSeoSettings(): {
 					defaultOgImageUrl: ogUrlFromStoredImage(ogDefault),
 				});
 			} catch {
+				// Intentionally best-effort: the SERP preview falls back to store defaults.
 				if (!cancelled) {
 					setSeoOverrides({
 						seoStoreName: "",

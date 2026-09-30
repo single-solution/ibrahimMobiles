@@ -149,7 +149,7 @@ export function ImageGallery({ value, onChange, altTextBase, maxImages = DEFAULT
 				)}
 			</div>
 			{Boolean(error) && (
-				<p className="text-[12px] text-[var(--color-rose-700)]" role="alert">
+				<p className="text-[12px] text-[var(--color-danger-700)]" role="alert">
 					{error}
 				</p>
 			)}

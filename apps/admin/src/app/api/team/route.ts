@@ -1,10 +1,11 @@
+import { after } from "next/server";
 import { badRequest, created, FIELD_LIMITS, forbidden, hashPassword, isValidationError, ok, parseBody, validateEmail, validatePassword, validateString } from "@store/shared";
 import { connectDB, handleMongoError, User, USER_ROLES, type UserRole } from "@store/db";
 
 import { requireSession } from "@/lib/api/requireSession";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminOnlyCaches } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 
 import { toUserResponse, type UserLean } from "@/lib/serializers/user";
@@ -109,15 +110,17 @@ export async function POST(request: Request) {
 			isActive: body.isActive !== false,
 			isSuperAdmin,
 		});
-		void recordActivity({
-			actor,
-			action: "invited",
-			resourceType: "team",
-			resourceId: doc._id.toString(),
-			resourceLabel: doc.name,
-			detail: `Role: ${role}`,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "invited",
+				resourceType: "team",
+				resourceId: doc._id.toString(),
+				resourceLabel: doc.name,
+				detail: `Role: ${role}`,
+			}),
+		);
+		bustAdminOnlyCaches();
 		return created(toUserResponse(doc.toObject() as unknown as UserLean));
 	} catch (error) {
 		return handleMongoError(error);

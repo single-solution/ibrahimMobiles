@@ -9,7 +9,9 @@
  *   2. MongoDB connection pre-warm — the Atlas TLS handshake + auth costs
  *      ~10–15s on a cold connection. Doing it at boot moves that latency
  *      out of the first user request's critical path.
+
  */
+import type { Instrumentation } from "next";
 
 export async function register(): Promise<void> {
 	if (process.env.NEXT_RUNTIME !== "nodejs") {
@@ -25,3 +27,29 @@ export async function register(): Promise<void> {
 		// doesn't unhandled-reject the worker.
 	});
 }
+
+/** Error-monitoring hook: uncaught server errors as structured pino JSON (see storefront). */
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
+	if (process.env.NEXT_RUNTIME !== "nodejs") {
+		return;
+	}
+	try {
+		const { logger, requestIdFrom } = await import("@store/shared");
+		const err = error instanceof Error ? error : new Error(String(error));
+		const digest = typeof (error as { digest?: unknown })?.digest === "string" ? (error as { digest: string }).digest : undefined;
+		logger.error(
+			{
+				requestId: requestIdFrom(request.headers),
+				path: request.path,
+				method: request.method,
+				digest,
+				routePath: context.routePath,
+				routeType: context.routeType,
+				error: { name: err.name, message: err.message, stack: err.stack },
+			},
+			"Unhandled request error",
+		);
+	} catch {
+		// Never let the error hook itself throw.
+	}
+};

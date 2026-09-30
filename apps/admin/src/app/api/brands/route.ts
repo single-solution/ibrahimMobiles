@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { requireSession } from "@/lib/api/requireSession";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { BRAND_FIELD_LIMITS } from "@/lib/api/fieldLimits";
@@ -5,7 +6,7 @@ import { badRequest, conflict, created, isValidationError, ok, parseBody, valida
 
 import { Brand, connectDB, handleMongoError } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { slugify } from "@store/shared";
 
@@ -127,14 +128,16 @@ export async function POST(request: Request) {
 			isActive: body.isActive !== false,
 			...(seo ? { seo } : {}),
 		});
-		void recordActivity({
-			actor,
-			action: "created",
-			resourceType: "brand",
-			resourceId: doc._id.toString(),
-			resourceLabel: doc.name,
-		});
-		bustAdminCaches();
+		after(() =>
+			recordActivity({
+				actor,
+				action: "created",
+				resourceType: "brand",
+				resourceId: doc._id.toString(),
+				resourceLabel: doc.name,
+			}),
+		);
+		bustAdminCaches([STOREFRONT_TAGS.catalog]);
 		return created(toBrandResponse(doc.toObject() as unknown as BrandLean));
 	} catch (error) {
 		return handleMongoError(error);

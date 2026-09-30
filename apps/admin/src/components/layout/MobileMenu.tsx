@@ -10,8 +10,8 @@ import { useAdminPermissions } from "@/lib/permissionsContext";
 import { classNames } from "@store/shared";
 
 import { formatRole, getInitials } from "@/lib/initials";
-import { useStoreSettings } from "@/lib/storeSettingsContext";
 import { AdminAlertsRow, useAdminAlerts } from "@/app/_components/dashboard/alertsUi";
+import { useStoreSettings } from "@store/ui";
 
 interface MobileMenuProps {
 	isOpen: boolean;

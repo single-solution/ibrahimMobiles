@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Bold, Italic, Link2, List, ListOrdered, Pilcrow, Underline } from "lucide-react";
-import { classNames } from "@store/shared";
+import { classNames, sanitizePolicyHtml } from "@store/shared";
 
 interface RichHtmlEditorProps {
 	value: string;
@@ -45,7 +45,10 @@ export function RichHtmlEditor({ value, onChange, disabled, placeholder }: RichH
 		if (!node || node.innerHTML === value) {
 			return;
 		}
-		node.innerHTML = value;
+		// Stored policy HTML is rendered into a live contentEditable in the
+		// admin origin — sanitize with the same allowlist the storefront uses
+		// so a tampered value can't run script here.
+		node.innerHTML = sanitizePolicyHtml(value);
 		lastEmittedRef.current = value;
 	}, [value]);
 
@@ -64,6 +67,11 @@ export function RichHtmlEditor({ value, onChange, disabled, placeholder }: RichH
 		}
 		const url = window.prompt("Link URL");
 		if (!url?.trim()) {
+			return;
+		}
+		// Only web, mail, phone and on-site links — never `javascript:` etc.
+		if (!/^(?:https?:|mailto:|tel:|\/(?!\/)|#)/i.test(url.trim())) {
+			window.alert("Links must start with https://, mailto:, tel: or /.");
 			return;
 		}
 		runCommand("createLink", url.trim());

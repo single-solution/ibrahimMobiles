@@ -6,7 +6,7 @@
  * admin types (deferred to avoid stalling input).
  */
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import type { IconName, SeoMeta, StructuredContent } from "@store/shared";
 
 import { DEFAULT_ICON, emptyStructuredContent, normalizeStructuredContent, slugify } from "@store/shared";
@@ -68,11 +68,15 @@ export function CategoryEditor({ isOpen, onClose, category, onSaved }: CategoryE
 	const [form, setForm] = useState<FormState>(() => (category ? formFromCategory(category) : emptyForm()));
 	const [submitting, setSubmitting] = useState(false);
 
-	useEffect(() => {
-		if (!isOpen) return;
-		// eslint-disable-next-line react-hooks/set-state-in-effect -- reset form on drawer open; the drawer is the external system here
-		setForm(category ? formFromCategory(category) : emptyForm());
-	}, [isOpen, category]);
+	// Reset the form whenever the drawer (re)opens or the edited record changes —
+	// adjusted during render so the first open frame already shows fresh values.
+	const [formSource, setFormSource] = useState({ isOpen, category });
+	if (formSource.isOpen !== isOpen || formSource.category !== category) {
+		setFormSource({ isOpen, category });
+		if (isOpen) {
+			setForm(category ? formFromCategory(category) : emptyForm());
+		}
+	}
 
 	const deferredForm = useDeferredValue(form);
 	const draft: CategoryDraft = useMemo(

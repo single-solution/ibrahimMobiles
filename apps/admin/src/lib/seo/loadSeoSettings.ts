@@ -24,7 +24,9 @@ function seoSettingsFromStore(store: StoreSettings, map: Map<string, unknown>): 
 	const ogImageDefault = map.get("seo.ogImageDefault");
 	const storeLogo = map.get("store.logo");
 	const fallbackOgUrl =
-		(store.brandLogoLight.trim() || store.brandLogoDark.trim() || "") ||
+		store.brandLogoLight.trim() ||
+		store.brandLogoDark.trim() ||
+		"" ||
 		(isStoredImage(ogImageDefault) ? ogImageDefault.variants.detail : isStoredImage(storeLogo) ? storeLogo.variants.detail : "") ||
 		"";
 

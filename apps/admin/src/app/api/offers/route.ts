@@ -1,11 +1,26 @@
 import { requireSession } from "@/lib/api/requireSession";
 import { readListOptions, type ListResponse } from "@/lib/api/listOptions";
 import { OFFER_FIELD_LIMITS } from "@/lib/api/fieldLimits";
-import { badRequest, conflict, created, isValidationError, normalizeOfferConstraintsForScope, normalizeStructuredContent, ok, parseBody, validateCatalogOfferRules, validateString, type OfferAction, type OfferCondition, type OfferConstraints } from "@store/shared";
+import {
+	badRequest,
+	conflict,
+	created,
+	isValidationError,
+	normalizeOfferConstraintsForScope,
+	normalizeStructuredContent,
+	ok,
+	parseBody,
+	validateCatalogOfferRules,
+	validateString,
+	type OfferAction,
+	type OfferCondition,
+	type OfferConstraints,
+} from "@store/shared";
 
 import { connectDB, handleMongoError, Offer } from "@store/db";
 
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
+import { validateOfferActionValue } from "@/lib/api/offerActionValidation";
 import { validateOfferCatalogScopeConflict } from "@/lib/api/offerScopeValidation";
 import { recordActivity } from "@/lib/services/activityLog";
 import { slugify } from "@store/shared";
@@ -136,9 +151,12 @@ export async function POST(request: Request) {
 
 	const candidateConditions: OfferCondition[] = Array.isArray(body.conditions) ? body.conditions : [];
 	const candidateAction: OfferAction =
-		typeof body.action === "object" && body.action !== null
-			? (body.action as OfferAction)
-			: { type: "percentage_discount", value: 10, target: "matched_items" };
+		typeof body.action === "object" && body.action !== null ? (body.action as OfferAction) : { type: "percentage_discount", value: 10, target: "matched_items" };
+
+	const actionValueError = validateOfferActionValue(candidateAction);
+	if (actionValueError) {
+		return badRequest(actionValueError);
+	}
 
 	const catalogValidationError = validateCatalogOfferRules(candidateConditions, candidateAction);
 	if (catalogValidationError) {
@@ -177,7 +195,7 @@ export async function POST(request: Request) {
 			resourceId: doc._id.toString(),
 			resourceLabel: doc.title,
 		});
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.offers, STOREFRONT_TAGS.catalog]);
 		return created(toOfferResponse(doc.toObject() as unknown as OfferLean));
 	} catch (error) {
 		return handleMongoError(error);

@@ -86,7 +86,10 @@ export function ContactSettings({ draft, saved, setField, onSaved, canUpdate }: 
 				/>
 			}
 		>
-			<FormSection title="Store contact" description="Support phone is for calls. WhatsApp number is separate — customer chat links only (footer, PDP, orders). Staff alert numbers live under Integrations.">
+			<FormSection
+				title="Store contact"
+				description="Support phone is for calls. WhatsApp number is separate — customer chat links only (footer, PDP, orders). Staff alert numbers live under Integrations."
+			>
 				<FormGrid cols={3}>
 					<TextField
 						label="Support phone"
@@ -125,7 +128,7 @@ export function ContactSettings({ draft, saved, setField, onSaved, canUpdate }: 
 						onChange={(event) => setField("whatsappNumber", event.target.value)}
 						placeholder="923204862403"
 						inputMode="tel"
-						hint="Storefront chat only — separate from support phone and from staff WhatsApp in Integrations. Footer chat button appears when this is valid."
+						hint="Storefront chat only — separate from support phone. Footer chat button appears when this is valid."
 						errorText={whatsappInvalid ? "Use 10–15 digits (e.g. 923204862403)." : undefined}
 						leadingIcon={<MessageCircle size={14} />}
 						disabled={!canUpdate}

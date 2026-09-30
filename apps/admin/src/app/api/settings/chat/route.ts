@@ -1,9 +1,10 @@
+import { after } from "next/server";
 /**
  * Typed bulk read/write for `chat.*` inquiry widget settings.
  */
 
 import { requireSession } from "@/lib/api/requireSession";
-import { bustAdminCaches } from "@/lib/cached";
+import { bustAdminCaches, STOREFRONT_TAGS } from "@/lib/cached";
 import { recordActivity } from "@/lib/services/activityLog";
 import { connectDB, handleMongoError, invalidateStoreSettingsCache, Setting } from "@store/db";
 import {
@@ -105,11 +106,7 @@ export async function PUT(request: Request) {
 		}
 		let incoming = body[field];
 		if (secretFields.has(field) && typeof incoming === "string") {
-			incoming = mergeIntegrationSecretUpdate(
-				field as Parameters<typeof mergeIntegrationSecretUpdate>[0],
-				incoming,
-				existing[field] as string,
-			);
+			incoming = mergeIntegrationSecretUpdate(field as Parameters<typeof mergeIntegrationSecretUpdate>[0], incoming, existing[field] as string);
 		}
 		const coerced = coerceChatSettingValue(field, incoming);
 		if (coerced === null) {
@@ -141,16 +138,18 @@ export async function PUT(request: Request) {
 		);
 
 		invalidateStoreSettingsCache();
-		bustAdminCaches();
+		bustAdminCaches([STOREFRONT_TAGS.settings]);
 
-		void recordActivity({
-			actor,
-			action: "updated",
-			resourceType: "settings",
-			resourceId: "chat",
-			resourceLabel: "Inquiry settings",
-			detail: updates.map(({ field }) => field).join(", "),
-		});
+		after(() =>
+			recordActivity({
+				actor,
+				action: "updated",
+				resourceType: "settings",
+				resourceId: "chat",
+				resourceLabel: "Inquiry settings",
+				detail: updates.map(({ field }) => field).join(", "),
+			}),
+		);
 
 		const docs = await Setting.find({ key: { $in: CHAT_SETTING_DB_KEY_LIST } })
 			.select({ key: 1, value: 1 })

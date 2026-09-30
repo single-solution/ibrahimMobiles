@@ -191,7 +191,7 @@ export function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete:
 			<button
 				type="button"
 				onClick={onDelete}
-				className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-rose-200)] px-2 py-1 text-[11px] font-semibold text-[var(--color-rose-700)] transition-colors hover:bg-[var(--color-rose-50)]"
+				className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-danger-200)] px-2 py-1 text-[11px] font-semibold text-[var(--color-danger-700)] transition-colors hover:bg-[var(--color-danger-50)]"
 			>
 				<Trash2 size={13} aria-hidden />
 				<span className="hidden md:inline">Delete</span>
@@ -223,7 +223,7 @@ export function IconButton({
 			className={classNames(
 				"grid size-7 place-items-center rounded-[var(--radius-md)] transition-colors disabled:opacity-40",
 				tone === "danger"
-					? "text-[var(--color-rose-600)] hover:bg-[var(--color-rose-50)]"
+					? "text-[var(--color-danger-500)] hover:bg-[var(--color-danger-50)]"
 					: "text-[var(--color-ink-500)] hover:bg-[var(--color-canvas-deep)] hover:text-[var(--color-ink-900)]",
 			)}
 		>
