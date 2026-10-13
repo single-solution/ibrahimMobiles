@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, ListChecks, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import { useAdminPermissions } from "@/lib/permissionsContext";
@@ -49,6 +49,9 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 	const { can } = useAdminPermissions();
 	const canUpdate = can("order_update");
 	const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+	// A deep link (`/orders?order=<id>` from a notification, customer or dashboard)
+	// opens that order even when it isn't on the (cached) first list page.
+	const deepLinkedOrderId = useRef(searchParams.get("order"));
 
 	const canExport = can("data_export");
 	const statusParam = searchParams.get("status") ?? "";
@@ -161,7 +164,7 @@ function OrdersCatalogInner({ initial }: OrdersCatalogProps) {
 	useEffect(() => {
 		scheduleStateUpdate(() => {
 			const fromUrl = searchParams.get("order");
-			if (fromUrl && orders.some((order) => order.id === fromUrl)) {
+			if (fromUrl && (fromUrl === deepLinkedOrderId.current || orders.some((order) => order.id === fromUrl))) {
 				setActiveOrderId(fromUrl);
 				return;
 			}

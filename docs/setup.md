@@ -194,7 +194,7 @@ npm test             # Vitest — root vitest.config.ts, colocated *.test.ts
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs exactly these five steps on pushes/PRs to `main`, with a dummy `MONGODB_URI`.
+CI (`.github/workflows/ci.yml`) runs exactly these five steps on pushes/PRs to `main`, with a dummy `MONGODB_URI`, then the Playwright E2E job (below).
 
 **Production build:** static generation reads MongoDB when reachable. SEO/metadata loaders, `SiteJsonLd` and the `/` redirect **fall back** when Mongo is unavailable, so the build completes without a database (CI proves this). Set `MONGODB_URI` on each Vercel project for both **Build** and **Runtime** so production prerender uses live admin settings.
 
@@ -204,6 +204,37 @@ Per-app builds:
 npm run build --workspace=@store/web
 npm run build --workspace=@store/admin
 ```
+
+### E2E tests
+
+Playwright suite in `e2e/` — storefront (desktop Chrome + Pixel 7), admin, and cross-app order flows — against a **throwaway in-memory MongoDB replica set**. It never reads `.env.local`'s database: every app env var is set explicitly by `e2e/support/env.ts`, and both the suite and the apps refuse a non-loopback `MONGODB_URI`.
+
+```bash
+npm run test:e2e:install     # once: Playwright Chromium
+npm run test:e2e             # seed + next build + next start both apps + run (≈2–4 min)
+npm run test:e2e:ui          # Playwright UI mode
+E2E_DEV=1 npm run test:e2e   # next dev instead of a production build (faster iteration)
+E2E_SKIP_BUILD=1 npm run test:e2e   # reuse the last production build in apps/*/.next
+npx playwright show-report e2e/.report
+```
+
+How it boots (`e2e/playwright.config.ts`):
+
+1. `webServer[0]` = `e2e/support/stack.ts`: starts a single-node `MongoMemoryReplSet` (transactions) on `127.0.0.1:27517`, runs the deterministic seed (`e2e/seed.ts`), builds both apps, then answers `GET :3199/ready`.
+2. `webServer[1..2]` = `next start` for the storefront on **:3100** and admin on **:3101** with the test env (test-only `AUTH_SECRET` / `REVALIDATE_SECRET` / `CRON_SECRET` / `SETTINGS_ENCRYPTION_KEY`, per-app `AUTH_URL`, `STOREFRONT_BASE_URL` for admin → storefront revalidation, every third-party integration blanked).
+3. `globalSetup` asserts the apps are wired to the seeded loopback DB; the `setup` project logs in the seeded **owner** and **support_staff** admins once and saves `e2e/.auth/*.json`.
+
+**Seed** (`e2e/seed.ts`): store settings (bank transfer + COD, bank details, site URL, a fake Meta pixel + consent banner), `phones` (requires IMEI) and `accessories` categories, brands, grades, a storage attribute, products with variants (one sold out; one product per mutating flow so parallel specs never share stock), a 10%-off accessories offer, and two admin users whose test passwords exist only in the seed.
+
+**OTP sign-in** uses the test-only `e2e-capture` provider (`apps/web/src/lib/otp/e2eCaptureProvider.ts`), which writes the code to an `e2e_otp_captures` collection the specs read. It only activates when **all** hold: `OTP_PROVIDER=e2e-capture`, `E2E_TEST_MODE=1`, a loopback `mongodb://` URI, not `VERCEL_ENV=production`, and no Connectivity.pk gateway configured — otherwise OTP issuing throws (fails closed). It is never auto-selected.
+
+**Hermetic by default:** every request to a host other than the two local apps is aborted (no fonts/pixels/CDNs), and each test gets its own synthetic client IP (`x-e2e-client-ip`, trusted via `CLIENT_IP_HEADER`) so per-IP rate limits never bleed between tests.
+
+Specs: `specs/storefront/*` (smoke: SSR listing, filters, PDP gallery/price/selector, variant URL sync, 404s, robots/sitemap, JSON-LD; consent; policy pages; a11y basics), `specs/flows/*` (COD checkout with OTP → awaiting confirmation + stock decrement; customer cancel restores stock; bank transfer → admin records payment & confirms; confirmed → packed → IMEI → dispatched with tracking → delivered → loyalty credited; offer total parity; wishlist; review → moderation → PDP), `specs/admin/*` (role permissions).
+
+Conventions: role/label locators first, `data-testid` only where no accessible hook exists (`checkout-total`); web-first assertions and `expect.poll` against the DB — no fixed sleeps. New mutating flows get their own seeded product and customer phone in `e2e/seed.ts`.
+
+CI: the `e2e` job in `.github/workflows/ci.yml` runs after `verify`, caches Mongo binaries and Playwright browsers, and uploads the HTML report and traces on failure. Ports can be moved with `E2E_WEB_PORT`, `E2E_ADMIN_PORT`, `E2E_MONGO_PORT`, `E2E_STACK_PORT`.
 
 ---
 

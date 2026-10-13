@@ -102,10 +102,10 @@ Every new feature, route, or UI surface **must** follow these project rules in a
 | Status        | Policy                                                                                                                                                                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Unit tests    | **Vitest** — root `vitest.config.ts`, colocated `*.test.ts` in `packages/*/src` and `apps/*/src` (pricing, offers, order lifecycle, validation, rate limit, OTP hash, …). `TZ=UTC` pinned so Asia/Karachi logic is proven host-independent |
-| CI runs       | `.github/workflows/ci.yml` on pushes/PRs to `main`: `format:check` → `typecheck` (apps + packages) → `lint` (apps + packages) → `npm test` → `build` (dummy `MONGODB_URI`; Node from `.nvmrc`, 22)                                         |
-| Not automated | E2E (checkout, OTP sign-in) — manual smoke per [go-live.md](go-live.md) and [website-audit.md](website-audit.md)                                                                                                                           |
+| CI runs       | `.github/workflows/ci.yml` on pushes/PRs to `main`: `format:check` → `typecheck` (apps + packages) → `lint` (apps + packages) → `npm test` → `build` (dummy `MONGODB_URI`; Node from `.nvmrc`, 22), then the `e2e` job (Playwright; report + traces uploaded on failure)                                         |
+| E2E tests     | **Playwright** — `e2e/` (`npm run test:e2e`): in-memory MongoDB replica set + deterministic seed, both apps via `next build`/`next start`, OTP via the fenced test-only `e2e-capture` provider. Covers storefront smoke/SEO/a11y/consent, COD + bank-transfer checkout, cancel, admin fulfilment to delivered + loyalty, offer parity, wishlist, reviews, role permissions. See [setup.md → E2E tests](setup.md#e2e-tests) |
 
-Behavior changes **must** include tests per vibeCodingRules `testing.md`.
+Behavior changes **must** include tests per vibeCodingRules `testing.md`. New customer- or staff-facing flows also get an E2E spec: role/label locators (`data-testid` only as a last resort), web-first assertions, no fixed sleeps, and a dedicated seeded product + customer phone per mutating flow.
 
 ---
 
@@ -345,7 +345,6 @@ Audit date: June 2026; re-verified September 2026 (audit rows #110/#111 in [audi
 | Pre-commit hooks (Husky / lint-staged)                                      | git-workflow.md         |
 | DB migration framework (one-off `scripts/*.mjs` only; Mongoose schema-only) | database.md             |
 | Unified client cache (SWR/React Query)                                      | frontend.md, caching.md |
-| E2E tests on checkout/auth                                                  | testing.md              |
 
 ### 3.10 Intentional / acceptable deviations (do not break without ADR)
 
@@ -385,9 +384,8 @@ Use when scheduling post-launch hardening. **New features should not copy patter
 
 | Priority | Item                                                                                                                                           |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1        | E2E tests on checkout + OTP sign-in (Playwright)                                                                                               |
-| 2        | CSP nonces on already-dynamic routes (`/account`, `/checkout`) to drop `'unsafe-inline'` there — not on cached pages (would make them dynamic) |
-| 3        | Naming/structure refactors (panels → domain names) — large effort                                                                              |
+| 1        | CSP nonces on already-dynamic routes (`/account`, `/checkout`) to drop `'unsafe-inline'` there — not on cached pages (would make them dynamic) |
+| 2        | Naming/structure refactors (panels → domain names) — large effort                                                                              |
 
 ---
 
@@ -427,5 +425,5 @@ Use when scheduling post-launch hardening. **New features should not copy patter
 | Security core (pricing, transactional orders, sessions, RBAC, shared rate limits, OTP caps) | Implemented                                                         |
 | Performance stack (static/ISR, cross-app tags, CDN JSON, images, polling budget)            | Implemented                                                         |
 | 100% vibeCodingRules compliance                                                             | No — see §3                                                         |
-| Automated tests                                                                             | Unit (Vitest) yes; E2E no — manual smoke required                   |
+| Automated tests                                                                             | Unit (Vitest) + E2E (Playwright, in-memory DB) in CI; live-gateway smoke still manual |
 | Production ready                                                                            | Yes **after** [go-live.md](go-live.md) integrations + one E2E order |

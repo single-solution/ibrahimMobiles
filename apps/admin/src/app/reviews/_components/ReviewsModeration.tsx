@@ -130,7 +130,7 @@ function ReviewRow({ review, onUpdated }: { review: AdminReview; onUpdated: (rev
 			</div>
 			<p className="text-[11.5px] text-[var(--color-ink-500)]">
 				{review.reviewerName} · order{" "}
-				<a href={`/orders?order=${encodeURIComponent(review.orderNumber)}`} className="font-mono hover:underline">
+				<a href={`/orders?query=${encodeURIComponent(review.orderNumber)}`} className="font-mono hover:underline">
 					{review.orderNumber}
 				</a>{" "}
 				· {formatStoreDateTime(review.createdAt, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}

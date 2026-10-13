@@ -119,7 +119,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 				}
 
 				await connectDB();
-				const user = await User.findOne({ email, isActive: true }).select("+passwordHash passwordChangedAt twoFactorEnabled");
+				// `+passwordHash` only adds the hidden hash to the default projection. Listing
+				// other paths here would turn it into an inclusion projection and drop
+				// name / role / email from the session and the audit entry.
+				const user = await User.findOne({ email, isActive: true }).select("+passwordHash");
 				if (!user) {
 					// Run a real verify against a decoy hash so this branch takes the
 					// same time as the "bad password" branch below — no account

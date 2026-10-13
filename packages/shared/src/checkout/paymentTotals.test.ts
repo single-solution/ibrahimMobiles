@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computeCheckoutTotals, computeCodSurchargeRupees, type CheckoutTotalsInput } from "./paymentTotals";
+import { computeCheckoutTotals, computeCodSurchargeRupees, roundOfferDiscountRupees, type CheckoutTotalsInput } from "./paymentTotals";
 import { computeCourierShippingRupees } from "./shippingTotals";
 
 describe("computeCodSurchargeRupees", () => {
@@ -15,6 +15,16 @@ describe("computeCodSurchargeRupees", () => {
 		expect(computeCodSurchargeRupees(1_049, 1)).toBe(10); // 10.49 → 10
 		expect(computeCodSurchargeRupees(99_999, 2.5)).toBe(2_500); // 2499.975
 	});
+});
+
+describe("roundOfferDiscountRupees", () => {
+	it("rounds half up and clamps to [0, subtotal]", () => {
+		expect(roundOfferDiscountRupees(12_345, 1_234.5)).toBe(1_235);
+		expect(roundOfferDiscountRupees(12_345, 1_234.49)).toBe(1_234);
+		expect(roundOfferDiscountRupees(1_000, 1_500)).toBe(1_000);
+		expect(roundOfferDiscountRupees(1_000, -5)).toBe(0);
+	});
+
 });
 
 describe("computeCourierShippingRupees", () => {
@@ -50,6 +60,11 @@ describe("computeCheckoutTotals", () => {
 		offerGrantsFreeShipping: false,
 		pointsRedeemed: 0,
 		...overrides,
+	});
+
+	it("matches the checkout post-offer subtotal (cart ↔ checkout parity)", () => {
+		const totals = computeCheckoutTotals(input({ subtotalRupees: 12_345, offerDiscountRupees: 1_234.5 }));
+		expect(12_345 - roundOfferDiscountRupees(12_345, 1_234.5)).toBe(totals.subtotalAfterOffersRupees);
 	});
 
 	it("passes a plain pickup bank-transfer order straight through", () => {

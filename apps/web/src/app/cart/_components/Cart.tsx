@@ -15,7 +15,7 @@ import { useCartOfferPricing } from "@/lib/pricing/useCartOfferPricing";
 import { useToast } from "@/components/ui/Toast";
 import type { CartItem } from "@/lib/cart/types";
 import type { DiscountApplication } from "@store/shared";
-import { formatPrice } from "@store/shared";
+import { formatPrice, roundOfferDiscountRupees } from "@store/shared";
 
 /**
  * Full-page cart. Mirrors the cart drawer's content but at full width — used
@@ -25,6 +25,9 @@ import { formatPrice } from "@store/shared";
 export function Cart() {
 	const cart = useCart();
 	const { pricing, appliedOffers } = useCartOfferPricing();
+	// Same arithmetic as checkout / the order API (`computeCheckoutTotals`): round the
+	// offer discount first, so the cart total never differs from checkout by a rupee.
+	const totalAfterOffersRupees = cart.subtotalRupees - roundOfferDiscountRupees(cart.subtotalRupees, pricing.totalDiscount);
 	const catalogDiscountTotal = useMemo(() => {
 		const checkoutDiscountTotal = pricing.cartDiscounts.reduce((sum, discount) => sum + discount.discountAmount, 0);
 		return Math.max(0, pricing.totalDiscount - checkoutDiscountTotal);
@@ -112,7 +115,7 @@ export function Cart() {
 							)}
 							<div className="mt-2 flex items-baseline justify-between border-t border-[var(--color-ink-100)] pt-2">
 								<span className="text-[14px] font-semibold text-[var(--color-ink-900)]">Total</span>
-								<span className="text-[16px] font-bold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(pricing.finalTotal)}</span>
+								<span className="text-[16px] font-bold tabular-nums tracking-tight text-[var(--color-ink-900)]">{formatPrice(totalAfterOffersRupees)}</span>
 							</div>
 							<p className="mt-2 max-w-prose text-[12px] text-[var(--color-ink-500)]">
 								Delivery, payment discount, and {pricing.isLoyaltyPointsAllowed ? "loyalty points" : "loyalty points (disabled for these offers)"} are applied at the next step.

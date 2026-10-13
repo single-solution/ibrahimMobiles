@@ -10,6 +10,14 @@ export function computeCodSurchargeRupees(subtotalRupees: number, codSurchargePe
 	return Math.round((subtotalRupees * percent) / 100);
 }
 
+/**
+ * Offer discount rounded to whole rupees (clamped to the subtotal) — the rule
+ * checkout, the order API and the cart all share, so they show the same rupee.
+ */
+export function roundOfferDiscountRupees(subtotalRupees: number, offerDiscountRupees: number): number {
+	return Math.min(Math.max(0, subtotalRupees), Math.max(0, Math.round(offerDiscountRupees)));
+}
+
 export interface CheckoutTotalsInput {
 	/** Sum of list price × quantity. */
 	subtotalRupees: number;
@@ -43,7 +51,7 @@ export interface CheckoutTotals {
  */
 export function computeCheckoutTotals(input: CheckoutTotalsInput): CheckoutTotals {
 	const subtotalRupees = Math.max(0, input.subtotalRupees);
-	const offerDiscountRupees = Math.min(subtotalRupees, Math.max(0, Math.round(input.offerDiscountRupees)));
+	const offerDiscountRupees = roundOfferDiscountRupees(subtotalRupees, input.offerDiscountRupees);
 	const subtotalAfterOffersRupees = subtotalRupees - offerDiscountRupees;
 	const paymentSurchargeRupees = input.isCashOnDelivery ? computeCodSurchargeRupees(subtotalAfterOffersRupees, input.codSurchargePercent) : 0;
 	const shippingRupees = computeCourierShippingRupees({

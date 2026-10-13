@@ -18,7 +18,7 @@ import { useFocusTrap } from "@store/ui";
 import { useToast } from "@/components/ui/Toast";
 import type { CartItem } from "@/lib/cart/types";
 import type { DiscountApplication } from "@store/shared";
-import { classNames, formatPrice } from "@store/shared";
+import { classNames, formatPrice, roundOfferDiscountRupees } from "@store/shared";
 
 interface CartDropdownProps {
 	open: boolean;
@@ -62,7 +62,7 @@ export function CartDropdown({ open, onClose }: CartDropdownProps) {
 	if (!isPresent || !isHydrated) {
 		return null;
 	}
-	const totals = { subtotal: cart.subtotalRupees, itemCount: cart.itemCount, finalTotal: pricing.finalTotal, totalDiscount: pricing.totalDiscount };
+	const totals = { subtotal: cart.subtotalRupees, itemCount: cart.itemCount, finalTotal: cart.subtotalRupees - roundOfferDiscountRupees(cart.subtotalRupees, pricing.totalDiscount), totalDiscount: pricing.totalDiscount };
 	const lines = cart.items;
 
 	const overlay = (

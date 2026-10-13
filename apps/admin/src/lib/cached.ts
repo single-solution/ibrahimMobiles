@@ -154,7 +154,11 @@ async function postStorefrontRevalidate(tags: readonly string[]): Promise<void> 
 	}
 	const settings = await getStoreSettings().catch(() => null);
 	const baseUrl = resolvePublicSiteUrl(settings?.publicSiteUrl);
-	if (process.env.NODE_ENV === "production" && isLocalPublicSiteUrlFallback(baseUrl)) {
+	// A loopback storefront under `next start` means "not configured" — except in
+	// the Playwright E2E stack (explicit E2E_TEST_MODE, never on Vercel production),
+	// where both apps really run on localhost. The target stays loopback either way.
+	const isE2eLoopbackStack = process.env.E2E_TEST_MODE === "1" && process.env.VERCEL_ENV !== "production";
+	if (process.env.NODE_ENV === "production" && isLocalPublicSiteUrlFallback(baseUrl) && !isE2eLoopbackStack) {
 		logger.warn({ tags }, "storefront-revalidate: storefront URL not configured; skipping");
 		return;
 	}
